@@ -104,6 +104,7 @@ describe('host profiles & identity', () => {
       assert.equal(roleFromAgentType(`${SLUG}:${agentNameForRole(role)}`), role);
     }
     assert.equal(roleFromAgentType('plugin:sub:aps-draft-writer-2'), 'draft-writer-2');
+    assert.equal(roleFromAgentType('aps_draft_writer'), 'draft-writer', 'Codex-style underscore agent names');
     assert.equal(roleFromAgentType('Explore'), null);
     assert.equal(roleFromAgentType('aps-not-a-role'), null);
     assert.equal(roleFromAgentType(undefined), null);

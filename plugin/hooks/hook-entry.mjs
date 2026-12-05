@@ -135,9 +135,13 @@ export function runHook({ host, event, payload, env = process.env } = {}) {
   return event === 'pre-tool' ? preTool(adapter, hostId, obj, env) : stopGate(adapter, hostId, event, obj, env);
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
-if (isMain) {
-  const flags = parseSafeFlags(process.argv.slice(2));
+/**
+ * Process entry: reads the hook JSON from stdin and writes the decision. Exported so shell-agnostic launchers can
+ * call it, e.g. Codex `commandWindows`:
+ *   node -e "import(require('url').pathToFileURL(require('path').join(process.env.PLUGIN_ROOT,'hooks','hook-entry.mjs')).href).then(m=>m.cli(['--host','codex','--event','pre-tool']))"
+ */
+export function cli(argv = process.argv.slice(2)) {
+  const flags = parseSafeFlags(argv);
   let raw = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => {
@@ -155,3 +159,6 @@ if (isMain) {
     process.exitCode = out.exitCode || 0;
   });
 }
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+if (isMain) cli();

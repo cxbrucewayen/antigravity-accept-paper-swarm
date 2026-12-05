@@ -1,0 +1,5 @@
+# accept-paper-swarm（Gemini CLI 扩展，{{VERSION}}）
+
+- **何时启用**：用户点名 accept-paper-swarm，或要求它的五大学术模式之一（A 写投稿级 LaTeX 论文 / B PDF 批量转 Markdown / C 按章写作标准包 / D `.bib` 与引用核查 / E 审稿人或导师意见限域返修与回信）时，激活 skill `{{SLUG}}`（总控），并读取本扩展的 `runtime/gemini-cli.md`。主代理即总控，按规程派出 `aps-<role>` 子代理；也可以用命令 `/{{SLUG}} <任务>` 启动。
+- **何时不用**：与论文无关的任务（软件开发、新的 GPU 训练、普通聊天）或用户点名了其他 swarm，都不要启用本扩展。
+- **绝不**：修改 `src/`、`data/`、`inputs/`、`results/` 或 `*.cls/*.sty/*.bst`；改动模式 E 的原论文目录或合同外内容；在论文正文里写审稿回复腔；捏造引用或数值。

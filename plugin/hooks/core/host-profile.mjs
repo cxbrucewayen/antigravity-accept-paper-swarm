@@ -85,7 +85,8 @@ export function hostProfile(host) {
  */
 export function roleFromAgentType(agentType) {
   if (typeof agentType !== 'string') return null;
-  const last = agentType.trim().split(':').pop().toLowerCase();
+  // Codex agent names conventionally use underscores (`aps_draft_writer`); normalize them to the role spelling
+  const last = agentType.trim().split(':').pop().toLowerCase().replace(/_/g, '-');
   if (!last.startsWith(AGENT_NAME_PREFIX)) return null;
   const role = last.slice(AGENT_NAME_PREFIX.length);
   return PAPER_SWARM_ROLES.includes(baseShardRole(role)) ? role : null;

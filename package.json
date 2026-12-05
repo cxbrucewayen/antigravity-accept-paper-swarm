@@ -17,6 +17,9 @@
   },
   "scripts": {
     "validate": "node scripts/validate-plugin.mjs",
+    "build:targets": "node scripts/build-targets.mjs --host all",
+    "validate:targets": "node scripts/validate-targets.mjs --host all",
+    "install:host": "node scripts/install.mjs",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "scaffold": "node scripts/scaffold.mjs"
   },

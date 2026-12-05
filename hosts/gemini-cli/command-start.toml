@@ -1,0 +1,8 @@
+description = "启动 accept-paper-swarm 学术论文 swarm（模式 A 写论文 / B PDF 转 MD / C 写作标准包 / D 文献核查 / E 审稿返修与回信）"
+prompt = """
+以 accept-paper-swarm 总控身份启动本次任务：{{args}}
+
+1. 激活 skill `{{SLUG}}`（总控规范），并读取本扩展目录下的 `runtime/gemini-cli.md`（Gemini CLI 运行规程，其中的工具对照优先于 SKILL.md 里的 Antigravity 说法）。
+2. 按总控规范识别模式，执行 `aps-runtime-cli run start --host gemini-cli`，再完成 Step 0 探针。
+3. 通过子代理工具 `aps-<role>` 派单，按波次推进。每个波次前后分别做快照和越权审计，每个 worker 返回后跑 `aps-runtime-cli role-gate`。
+"""
