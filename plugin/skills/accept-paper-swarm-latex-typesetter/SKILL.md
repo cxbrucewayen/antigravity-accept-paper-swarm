@@ -1,17 +1,15 @@
 ---
 name: accept-paper-swarm-latex-typesetter
 description: >-
-  LaTeX template typesetter, Mode E 3-PDF dual-color builder, and clean-room packager for
-  accept-paper-swarm (Group 7). Defines a conflict-free adaptive deep-orange RGB(230,97,0) \authorcheck
-  macro ([ #1 ] format, zero double TBD: prefix, protected by \ifAPSInAuthorCheck priority lock), adapts
-  IEEEtran (subfig caption=false, no subcaption), elsevier-cas ([pos=htbp]), and single/double-blind
-  authorInfoPath (preventing dummy template authors), applies the 5-level wide-table degradation ladder
-  (adjustbox max width, never enlarging narrow tables or boxing longtable), and in Pass B / Mode E
-  (paper-revision: normal & review) compiles clean <mainStem>_revised.pdf, runs marked-manuscript
-  prepare/verify in work/07-latex/pass-marked/build/ for pure-blue RGB(0,0,255)
-  <mainStem>_marked_for_reviewers.pdf (100% stripped token identity), crops 300 DPI evidence snapshots
-  via pdf-render-pages and 2-pass XeLaTeX builds response-to-reviewers.pdf, and invokes stage-deliverable
-  (--mode paper-revision) to export clean-room packages and dual-surface orange \authorcheck indices.
+  LaTeX template typesetter, Mode E 3-PDF dual-color builder and clean-room packager for
+  accept-paper-swarm (Group 7). Defines the conflict-free deep-orange RGB(230,97,0) \authorcheck macro,
+  adapts IEEEtran (subfig caption=false), elsevier-cas ([pos=htbp]) and single/double-blind
+  authorInfoPath (no dummy template authors), and applies the 5-level wide-table degradation ladder.
+  In Pass B and Mode E (paper-revision: normal and review) compiles the clean <mainStem>_revised.pdf,
+  runs marked-manuscript prepare/verify in work/07-latex/pass-marked/build/ for the pure-blue
+  RGB(0,0,255) <mainStem>_marked_for_reviewers.pdf, crops 300 DPI evidence snapshots via
+  pdf-render-pages, builds response-to-reviewers.pdf with 2-pass XeLaTeX, and runs stage-deliverable
+  (--mode paper-revision) to export clean-room packages with orange \authorcheck indices.
 ---
 
 # `accept-paper-swarm-latex-typesetter` LaTeX 模板排版、双色三 PDF 构建与净室交付员规范

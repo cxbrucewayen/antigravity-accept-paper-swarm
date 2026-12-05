@@ -307,19 +307,34 @@ export function pluginRoot() {
   return process.env.PLUGIN_ROOT || path.resolve(import.meta.dirname, '..');
 }
 
+/**
+ * Bundle manifests probed (in order) to resolve the plugin slug. `plugin.json` is the Antigravity / Codex
+ * manifest; generated Claude Code and Gemini CLI bundles carry their own manifests plus `aps-bundle.json`
+ * (see scripts/build-targets.mjs), so a host's versioned cache directory name is never mistaken for the slug.
+ */
+const SLUG_MANIFEST_CANDIDATES = Object.freeze([
+  ['plugin.json'],
+  ['.claude-plugin', 'plugin.json'],
+  ['gemini-extension.json'],
+  ['aps-bundle.json'],
+]);
+
 export function pluginSlug() {
   if (process.env.SWARM_PLUGIN_SLUG) return process.env.SWARM_PLUGIN_SLUG.trim();
   const root = pluginRoot();
   if (cachedPluginSlug && cachedPluginSlugRoot === root) return cachedPluginSlug;
-  try {
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
-    if (typeof manifest?.name === 'string' && manifest.name.trim()) {
-      cachedPluginSlugRoot = root;
-      cachedPluginSlug = manifest.name.trim();
-      return cachedPluginSlug;
+  for (const segs of SLUG_MANIFEST_CANDIDATES) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, ...segs), 'utf8'));
+      const name = typeof manifest?.slug === 'string' && manifest.slug.trim() ? manifest.slug : manifest?.name;
+      if (typeof name === 'string' && name.trim()) {
+        cachedPluginSlugRoot = root;
+        cachedPluginSlug = name.trim();
+        return cachedPluginSlug;
+      }
+    } catch {
+      /* try next manifest */
     }
-  } catch {
-    /* fallback below */
   }
   cachedPluginSlugRoot = root;
   cachedPluginSlug = path.basename(root) === 'plugin' ? 'accept-paper-swarm' : path.basename(root) || 'accept-paper-swarm';
@@ -834,7 +849,8 @@ function pushManifestRelGlob(out, rawVal) {
   }
 }
 
-function readDynamicSourcePaperGlobs(baseDir) {
+/** Workspace-relative globs of the in-workspace `<source_paper_dir>` recorded in resources-manifest.json (Mode E). */
+export function readDynamicSourcePaperGlobs(baseDir) {
   if (!baseDir || typeof baseDir !== 'string') return [];
   const manifestPath = path.join(baseDir, 'work', 'blackboard', 'resources-manifest.json');
   const st = fs.statSync(manifestPath, { bigint: true, throwIfNoEntry: false });
@@ -1050,59 +1066,37 @@ function workspaceRelative(normFile, baseDir) {
 }
 
 /**
- * Evaluates whether a `write_file` / `edit_file` target is allowed under THIS plugin's rules.
- * Unrelated conversations exit through the fast path so multiple Swarm plugins coexist safely.
+ * Workspace-internal scratch area every role may write on hosts that have no private per-agent scratch
+ * directory (Claude Code, Codex, Gemini CLI). It plays the role of Antigravity's `<appData>/brain/<id>/scratch`.
  */
-export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, cwd, toolName = '', appendMode = false } = {}) {
-  if (!filePath || typeof filePath !== 'string') return { allowed: true, skipped: true };
-  const slug = pluginSlug();
-  const baseDir = cwd || process.cwd();
-  const sRoot = stateRoot();
+export const WORKSPACE_SCRATCH_GLOBS = Object.freeze(['work/.scratch/**']);
 
-  // --- Fast path (< 5 ms): no session lock/freeze, no ownership manifest, transcript not ours ---
-  let sessFreeze = '';
-  let lockFile = '';
-  let hasFreeze = false;
-  let hasLock = false;
+function isUnderNormDir(normFile, normDir) {
+  return Boolean(normDir) && (normFile === normDir || normFile.startsWith(normDir + '/'));
+}
+
+function probeSessionGuardFiles(conversationId, sRoot) {
+  const out = { hasFreeze: false, hasLock: false, sessFreeze: '', lockFile: '' };
   if (conversationId && fs.existsSync(sRoot)) {
     const cleanConv = sanitizeId(conversationId);
-    sessFreeze = path.join(sRoot, 'freeze-sessions', `${cleanConv}.txt`);
-    lockFile = path.join(sRoot, 'locks', `${cleanConv}.json`);
-    hasFreeze = fs.existsSync(sessFreeze);
-    hasLock = fs.existsSync(lockFile);
+    out.sessFreeze = path.join(sRoot, 'freeze-sessions', `${cleanConv}.txt`);
+    out.lockFile = path.join(sRoot, 'locks', `${cleanConv}.json`);
+    out.hasFreeze = fs.existsSync(out.sessFreeze);
+    out.hasLock = fs.existsSync(out.lockFile);
   }
-  const repoOwnership = ownershipFilePath(baseDir);
-  const hasOwnershipFile = fs.existsSync(repoOwnership);
-  const head = readTranscriptHead(transcriptPath);
-  const foreignTag = initialSwarmTag(head);
-  const isForeignSwarm = Boolean(foreignTag) && foreignTag !== slug.toLowerCase();
-  const inThisTranscript = !isForeignSwarm && transcriptMatchesThisPlugin(head, slug);
+  return out;
+}
 
-  if (!hasFreeze && !hasLock && ((!hasOwnershipFile && !inThisTranscript) || isForeignSwarm)) {
-    return { allowed: true, skipped: true };
-  }
-
-  const absCandidate = path.resolve(baseDir, filePath);
-  const normFile = normalizePosix(filePath, baseDir);
-  const brainDir = normalizePosix(path.join(homeDir(), '.gemini', 'antigravity', 'brain')).replace(/\/+$/, '');
-  const ownStateDir = normalizePosix(sRoot).replace(/\/+$/, '');
-  const isOwnStateTarget = Boolean(ownStateDir) && (normFile === ownStateDir || normFile.startsWith(ownStateDir + '/'));
-  const hasAdsStream = hasWindowsAdsStream(filePath, absCandidate);
-
-  if (hasAdsStream) {
-    return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
-  }
-  // Brain/artifact writes (screenshots, scratch) are always allowed
-  if (!isOwnStateTarget && (normFile === brainDir || normFile.startsWith(brainDir + '/'))) {
-    return { allowed: true };
-  }
-
-  // 1. Session-scoped freeze
-  if (hasFreeze) {
+/**
+ * Applies the session freeze (may only narrow; returns null to continue evaluation) and the explicit lock
+ * (always settles the decision). Returns a decision object or null.
+ */
+function applySessionGuards({ guards, conversationId, normFile, filePath, baseDir, slug, isOwnStateTarget }) {
+  if (guards.hasFreeze) {
     if (isOwnStateTarget) return deny(slug, `Zero-Trust TCB Guard: frozen session cannot modify plugin state "${filePath}".`);
     let rawFreeze = '';
     try {
-      rawFreeze = fs.readFileSync(sessFreeze, 'utf8').trim();
+      rawFreeze = fs.readFileSync(guards.sessFreeze, 'utf8').trim();
     } catch {
       rawFreeze = '';
     }
@@ -1111,40 +1105,69 @@ export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, 
       return { allowed: false, reason: `[${slug} session-freeze] Blocked: "${filePath}" is outside this session's frozen directory "${frozenDir || '<empty>'}".` };
     }
   }
-
-  // 2. Explicit per-conversation lock
-  if (hasLock) {
+  if (guards.hasLock) {
     if (isOwnStateTarget) return deny(slug, `Zero-Trust TCB Guard: locked session cannot modify plugin state "${filePath}".`);
     let rule;
     try {
-      rule = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+      rule = JSON.parse(fs.readFileSync(guards.lockFile, 'utf8'));
     } catch {
-      return deny(slug, `Corrupt lock file ${lockFile} (fail closed).`);
+      return deny(slug, `Corrupt lock file ${guards.lockFile} (fail closed).`);
     }
-    if (!isPlainObject(rule)) return deny(slug, `Corrupt lock file ${lockFile}: root must be a JSON object (fail closed).`);
+    if (!isPlainObject(rule)) return deny(slug, `Corrupt lock file ${guards.lockFile}: root must be a JSON object (fail closed).`);
     const workerName = typeof rule.worker === 'string' && rule.worker.trim() ? rule.worker.trim() : conversationId;
     return applyRule(rule, workerName, normFile, filePath, baseDir, slug, { trustRuleCwd: true, enforceInsideBase: false });
   }
+  return null;
+}
 
-  if (isForeignSwarm || (!hasOwnershipFile && !inThisTranscript)) return { allowed: true, skipped: true };
+/**
+ * Host-neutral session guard entry point (used by hook-entry.mjs for Claude Code / Codex / Gemini CLI, where the
+ * host's session id plays the role of Antigravity's conversationId). Returns a decision object, or null when no
+ * freeze/lock exists for the session or the freeze allows the write to continue to role evaluation.
+ */
+export function evaluateSessionGuards({ conversationId, filePath, cwd } = {}) {
+  if (!conversationId || !filePath || typeof filePath !== 'string') return null;
+  const slug = pluginSlug();
+  const baseDir = cwd || process.cwd();
+  const sRoot = stateRoot();
+  const guards = probeSessionGuardFiles(conversationId, sRoot);
+  if (!guards.hasFreeze && !guards.hasLock) return null;
+  const normFile = normalizePosix(filePath, baseDir);
+  const isOwnStateTarget = isUnderNormDir(normFile, normalizePosix(sRoot).replace(/\/+$/, ''));
+  return applySessionGuards({ guards, conversationId, normFile, filePath, baseDir, slug, isOwnStateTarget });
+}
 
-  // 3. Role detection (Coordinator => null => never locked)
-  const role = detectSwarmWorkerRole(conversationId, transcriptPath, head);
-  if (!role) return { allowed: true };
+/**
+ * Host-neutral write decision for a KNOWN worker role (identity already resolved by the caller):
+ * NTFS ADS fail-closed -> control-plane state guard -> workspace scratch allowance -> 5 hard kernel invariants
+ * -> `.accept-paper-swarm/ownership.json` (fail closed on corruption) -> allow.
+ */
+export function evaluateWorkerWrite({ role, filePath, cwd, toolName = '', slug = pluginSlug() } = {}) {
+  if (!filePath || typeof filePath !== 'string' || !role) return { allowed: true, skipped: true };
+  const baseDir = cwd || process.cwd();
   const baseRole = baseShardRole(role);
-
-  if (isOwnStateTarget) {
+  const absCandidate = path.resolve(baseDir, filePath);
+  if (hasWindowsAdsStream(filePath, absCandidate)) {
+    return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
+  }
+  const normFile = normalizePosix(filePath, baseDir);
+  if (isUnderNormDir(normFile, normalizePosix(stateRoot()).replace(/\/+$/, ''))) {
     return deny(slug, `Zero-Trust TCB Guard: worker "@${role}" cannot modify plugin control-plane state "${filePath}".`);
   }
 
-  // 4. Hard Kernel Invariants (cannot be overridden by ownership.json)
   const rel = workspaceRelative(normFile, baseDir);
-  const hard = enforceHardKernelInvariants({ role, baseRole, rel, normFile, filePath, baseDir, slug, toolName, appendMode });
+  if (String(toolName || '').toLowerCase() !== 'read_file' && matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) {
+    return { allowed: true };
+  }
+
+  // Hard Kernel Invariants (cannot be overridden by ownership.json)
+  const hard = enforceHardKernelInvariants({ role, baseRole, rel, normFile, filePath, baseDir, slug, toolName });
   if (hard) return hard;
   if (String(toolName || '').toLowerCase() === 'read_file') return { allowed: true };
 
-  // 5. Declarative ownership matrix (`.accept-paper-swarm/ownership.json`), fail-closed on corruption
-  if (hasOwnershipFile) {
+  // Declarative ownership matrix (`.accept-paper-swarm/ownership.json`), fail-closed on corruption
+  const repoOwnership = ownershipFilePath(baseDir);
+  if (fs.existsSync(repoOwnership)) {
     let map;
     try {
       map = JSON.parse(fs.readFileSync(repoOwnership, 'utf8'));
@@ -1163,6 +1186,94 @@ export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, 
       return applyRule(roleRule, role, normFile, filePath, baseDir, slug, { trustRuleCwd: false, enforceInsideBase: true });
     }
   }
-
   return { allowed: true };
+}
+
+/**
+ * Role-agnostic write decision for hosts whose pre-write hook cannot tell which subagent is writing (Codex,
+ * Gemini CLI). Enforces only the invariants that bind EVERY worker regardless of role: NTFS ADS fail-closed,
+ * control-plane state, Invariant I (user source/data, frozen revision TCB, plugin control dir, dynamic source
+ * paper dir) and the official-template guard. Per-role rules are enforced after the fact by
+ * `aps-runtime-cli ownership-audit` and the SubagentStop delivery gate.
+ */
+export function evaluateRoleAgnosticWrite({ filePath, cwd, slug = pluginSlug() } = {}) {
+  if (!filePath || typeof filePath !== 'string') return { allowed: true, skipped: true };
+  const baseDir = cwd || process.cwd();
+  const absCandidate = path.resolve(baseDir, filePath);
+  if (hasWindowsAdsStream(filePath, absCandidate)) {
+    return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
+  }
+  const normFile = normalizePosix(filePath, baseDir);
+  if (isUnderNormDir(normFile, normalizePosix(stateRoot()).replace(/\/+$/, ''))) {
+    return deny(slug, `Zero-Trust TCB Guard: swarm agents cannot modify plugin control-plane state "${filePath}".`);
+  }
+  const rel = workspaceRelative(normFile, baseDir);
+  if (matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) return { allowed: true };
+  const dynSrcGlobs = readDynamicSourcePaperGlobs(baseDir);
+  if (
+    matchesAnyRel(rel, USER_READ_ONLY_GLOBS) ||
+    matchesAnyRel(rel, REVISION_TCB_READ_ONLY_GLOBS) ||
+    (dynSrcGlobs.length > 0 && matchesAnyRel(rel, dynSrcGlobs)) ||
+    matchesAnyRel(rel, [`.${slug}/**`])
+  ) {
+    return deny(slug, `Invariant I (Read-Only Source & TCB Guard): while an ${slug} run is active, agents cannot modify user source/data, the frozen revision baseline/contract, or plugin control files ("${filePath}"). Ask the coordinator to obtain the author's decision instead.`);
+  }
+  if (TEMPLATE_READ_ONLY_EXT_RE.test(normFile)) {
+    return deny(slug, `Invariant I (Official Template Guard): agents cannot write .cls/.sty/.bst files ("${filePath}"). Never patch official venue templates.`);
+  }
+  return { allowed: true };
+}
+
+/**
+ * Evaluates whether a `write_file` / `edit_file` target is allowed under THIS plugin's rules.
+ * Unrelated conversations exit through the fast path so multiple Swarm plugins coexist safely.
+ */
+export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, cwd, toolName = '', appendMode = false } = {}) {
+  if (!filePath || typeof filePath !== 'string') return { allowed: true, skipped: true };
+  void appendMode; // accepted for payload compatibility; append writes are evaluated like any other write
+  const slug = pluginSlug();
+  const baseDir = cwd || process.cwd();
+  const sRoot = stateRoot();
+
+  // --- Fast path (< 5 ms): no session lock/freeze, no ownership manifest, transcript not ours ---
+  const guards = probeSessionGuardFiles(conversationId, sRoot);
+  const { hasFreeze, hasLock } = guards;
+  const repoOwnership = ownershipFilePath(baseDir);
+  const hasOwnershipFile = fs.existsSync(repoOwnership);
+  const head = readTranscriptHead(transcriptPath);
+  const foreignTag = initialSwarmTag(head);
+  const isForeignSwarm = Boolean(foreignTag) && foreignTag !== slug.toLowerCase();
+  const inThisTranscript = !isForeignSwarm && transcriptMatchesThisPlugin(head, slug);
+
+  if (!hasFreeze && !hasLock && ((!hasOwnershipFile && !inThisTranscript) || isForeignSwarm)) {
+    return { allowed: true, skipped: true };
+  }
+
+  const absCandidate = path.resolve(baseDir, filePath);
+  const normFile = normalizePosix(filePath, baseDir);
+  const brainDir = normalizePosix(path.join(homeDir(), '.gemini', 'antigravity', 'brain')).replace(/\/+$/, '');
+  const ownStateDir = normalizePosix(sRoot).replace(/\/+$/, '');
+  const isOwnStateTarget = isUnderNormDir(normFile, ownStateDir);
+  const hasAdsStream = hasWindowsAdsStream(filePath, absCandidate);
+
+  if (hasAdsStream) {
+    return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
+  }
+  // Brain/artifact writes (screenshots, scratch) are always allowed
+  if (!isOwnStateTarget && (normFile === brainDir || normFile.startsWith(brainDir + '/'))) {
+    return { allowed: true };
+  }
+
+  // 1. Session-scoped freeze (narrows) and 2. explicit per-conversation lock (settles)
+  const guardDecision = applySessionGuards({ guards, conversationId, normFile, filePath, baseDir, slug, isOwnStateTarget });
+  if (guardDecision) return guardDecision;
+
+  if (isForeignSwarm || (!hasOwnershipFile && !inThisTranscript)) return { allowed: true, skipped: true };
+
+  // 3. Role detection (Coordinator => null => never locked)
+  const role = detectSwarmWorkerRole(conversationId, transcriptPath, head);
+  if (!role) return { allowed: true };
+
+  // 4. Hard kernel invariants + 5. declarative ownership matrix (host-neutral core)
+  return evaluateWorkerWrite({ role, filePath, cwd: baseDir, toolName, slug });
 }

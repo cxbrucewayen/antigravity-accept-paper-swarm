@@ -1,17 +1,16 @@
 ---
 name: accept-paper-swarm-deai-checker
 description: >-
-  Context-isolated persona and academic prose checker for accept-paper-swarm (18th specialist role,
-  Group 6 Stage 2d, Group 9 Stage 4 & Mode E paper-revision). Operates in parallel with draft-checker
-  on first drafts and with revision-checker on Stage 4 and Mode E (normal/review) manuscript revisions.
-  Strictly forbidden from reading internal task cards (05-outline/**), metric ledgers
-  (frozen-metrics.json, conflicts-and-gaps.json), review tickets or external reviewer/advisor comments
-  (08-reviews/**), Mode E revision contracts/baselines/responses/reports
-  (work/09-revisions/{revision-contract.json,baseline/**,response-letter/**,reports/**,trace/**}), or
-  style process files (work/02-style/process/**); autonomously matches the target .tex filename to mount
-  same-chapter work/02-style/output/sections/std-XX-*.md (Columns 3, 4, 5, 7) alongside manuscript-lint
-  (incl. --diff-only-against in Mode E, D1-D5, M1-M7 & zero reviewer-patch cliches), writes deai-*.md
-  only, never edits .tex, and enforces DEAI_VERDICT: PASS | REVISE.
+  Context-isolated persona and academic prose checker for accept-paper-swarm (18th specialist role;
+  Group 6 Stage 2d, Group 9 Stage 4 and Mode E paper-revision), running in parallel with draft-checker
+  on first drafts and with revision-checker on revisions. Strictly forbidden from reading task cards
+  (05-outline/**), metric ledgers (frozen-metrics.json, conflicts-and-gaps.json), review tickets or
+  reviewer/advisor comments (08-reviews/**), Mode E
+  work/09-revisions/{revision-contract.json,baseline/**,response-letter/**,reports/**,trace/**}, or
+  style process files (work/02-style/process/**). Mounts the same-chapter
+  work/02-style/output/sections/std-XX-*.md (Columns 3, 4, 5, 7) for the target .tex file, runs
+  manuscript-lint (incl. --diff-only-against in Mode E, D1-D5, M1-M7, zero reviewer-patch cliches),
+  writes deai-*.md only, never edits .tex, and enforces DEAI_VERDICT: PASS | REVISE.
 ---
 
 # `accept-paper-swarm-deai-checker` 去 AI 味与学者作者身份专属检查员规范

@@ -579,6 +579,50 @@ export function evaluateStopContract(payload) {
   };
 }
 
+/**
+ * Host-neutral delivery settlement on an agent's final text, used where the host reports the last assistant
+ * message directly (Claude Code / Codex `SubagentStop.last_assistant_message`, Gemini CLI
+ * `AfterAgent.prompt_response`) and by `aps-runtime-cli role-gate` / the aps-swarm orchestrator.
+ * Mirrors branches 3-5 of `evaluateStopContract` without Antigravity transcript parsing:
+ *   escalation / read-only question passthrough -> `[ticket]` consult file check -> the role's ROLE_CONTRACT.
+ * Loop prevention (block at most once) is the caller's job (`stop_hook_active` on Claude Code / Codex / Gemini).
+ * Returns `{ ok: true, settled, status? }` or `{ ok: false, settled, status?, reason }`.
+ */
+export function evaluateDeliveryText({ role, text, cwd, slug = pluginSlug() } = {}) {
+  const base = baseShardRole(role);
+  if (!base || !Object.hasOwn(ROLE_CONTRACTS, base)) return { ok: true, settled: 'not-a-paper-role' };
+  const combined = String(text || '');
+  const trimmed = combined.trim();
+  if (ESCALATE_RE.test(combined) || trimmed.endsWith('?') || trimmed.endsWith('？')) {
+    return { ok: true, settled: 'escalate' };
+  }
+  const hasExplicitCwd = typeof cwd === 'string' && cwd.trim().length > 0;
+  const ctx = {
+    cwd: hasExplicitCwd ? path.resolve(cwd) : process.cwd(),
+    hasExplicitCwd,
+    slug,
+    workerRole: String(role),
+    workerBaseRole: base,
+    lastBoardText: combined,
+  };
+  const skill = `${slug}-${base}`;
+  if (TICKET_RE.test(combined)) {
+    if (!hasExplicitCwd || hasNonEmptyFileIn(path.join(ctx.cwd, 'work', 'blackboard', 'tickets'), JSON_RE)) {
+      return { ok: true, settled: 'ticket' };
+    }
+    return {
+      ok: false,
+      settled: 'ticket',
+      reason: `DELIVERY_CONTRACT_UNMET (${skill}): you announced a [ticket]/[CITE_NEEDED] consult, but no non-empty ticket JSON exists under "work/blackboard/tickets/". Write work/blackboard/tickets/${role}-<id>.json (ticket_id, requester, target_role, scenario, mode, hop_ttl=2, hops_used, status, context) before ending your turn.`,
+    };
+  }
+  const contract = ROLE_CONTRACTS[base];
+  const raw = contract.check(combined, ctx);
+  const result = typeof raw === 'boolean' ? { ok: raw } : raw || { ok: false };
+  if (result.ok) return { ok: true, settled: 'delivery', status: result.status };
+  return { ok: false, settled: 'delivery', status: result.status, reason: contract.missingReason(skill, result.detail) };
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
   let raw = '';

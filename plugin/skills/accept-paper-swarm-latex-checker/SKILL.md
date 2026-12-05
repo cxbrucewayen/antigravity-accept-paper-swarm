@@ -1,17 +1,15 @@
 ---
 name: accept-paper-swarm-latex-checker
 description: >-
-  Compile, visual, and clean-room deliverable checker for accept-paper-swarm (Group 7), paired 1:1 with
-  the LaTeX typesetter across Pass A, Pass B, and Mode E (paper-revision: normal & review). Runs upgraded
-  log-audit (catching Float too large, Too many unprocessed floats, and caption class conflicts),
-  manuscript-lint (T1-T10 booktabs/float rules, double-blind & dummy-author guards), and bib-audit
-  --forbid-uncited; performs zero-tamper word diff; inspects rendered page PNGs for pseudo-booktabs
-  rules, bitmap jaggedness, color+linestyle/marker dual encoding, cross-figure palette consistency, and
-  downward-metric bolding direction; verifies Pass B deliverables/<initial-title> paper/ and .cls/.sty/.bst
-  SHA-256 checksums; and in Mode E audits all 3 PDFs (marked-manuscript --action verify 100% stripped
-  token identity, 3x log-audit, .cls/.sty/.bst & response-template.sty SHA-256, and 300 DPI paired PNG
-  visual checks in scratch/ for pure blue RGB(0,0,255), bold deep-orange RGB(230,97,0) \authorcheck,
-  intact booktabs, and zero cross-page tcolorbox / caption breakage).
+  Compile, visual and clean-room deliverable checker for accept-paper-swarm (Group 7), paired 1:1 with
+  the LaTeX typesetter across Pass A, Pass B and Mode E (paper-revision: normal and review). Runs
+  log-audit (Float too large, unprocessed floats, caption class conflicts), manuscript-lint (T1-T10
+  booktabs/float rules, double-blind and dummy-author guards) and bib-audit --forbid-uncited; performs
+  a zero-tamper word diff; inspects rendered page PNGs for pseudo-booktabs rules, bitmap jaggedness,
+  color+marker dual encoding, palette consistency and metric bolding direction; verifies Pass B
+  deliverables and .cls/.sty/.bst SHA-256 checksums; in Mode E audits all 3 PDFs (marked-manuscript
+  --action verify token identity, log-audit, response-template.sty SHA-256, 300 DPI paired PNG checks
+  for pure blue RGB(0,0,255), deep-orange RGB(230,97,0) \authorcheck and intact booktabs).
 ---
 
 # `accept-paper-swarm-latex-checker` 排版编译、视觉无障碍与三 PDF 净室成品检查员规范

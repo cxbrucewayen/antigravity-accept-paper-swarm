@@ -1,18 +1,16 @@
 ---
 name: accept-paper-swarm-revision-checker
 description: >-
-  Final revision closure, scope-lock, and conservation checker for accept-paper-swarm (Group 9, Stage 4
-  & Mode E paper-revision), fanning in P:1 over paper-reviser shards in parallel with blind
-  @deai-checker. In Mode A: audits single-chapter revisions against sections/std-XX-*.md Columns 0, 6, 7
-  and full-manuscript 6-surface closure (incl. Title) against sections/std-cross-check.md (strictly never
-  reading work/02-style/process/**), enforcing word-diffs vs Pass A, 100% MUST_FIX closure, continuous
-  context re-reading, toy-example math verification, anti-whitewashing of negative findings, incremental
-  citation-map checks, and manuscript-lint conservation. In Mode E (normal & review): enforces Audit
-  Mode triple deterministic gates—revision-scope-audit (untouched source dir, SHA-256 lock on
-  unauthorized/template files, (0,0,0) report_only lock, in-anchor bounds), manuscript-lint
-  --diff-only-against, and response-letter-lint (RL-1..RL-12: pairing, zero AI/path leaks, present-
-  perfect tense, peer tone, verbatim revisedexcerpt sync)—catches lazy fake \authorcheck placeholders,
-  audits the 4-section revision-changelog.md, and co-signs with @deai-checker.
+  Final revision closure and scope-lock checker for accept-paper-swarm (Group 9, Stage 4 and Mode E
+  paper-revision), fanning in over paper-reviser shards in parallel with blind @deai-checker. Mode A:
+  audits chapter revisions against sections/std-XX-*.md Columns 0, 6, 7 and 6-surface closure (incl.
+  Title) against sections/std-cross-check.md (never reading work/02-style/process/**), enforcing word
+  diffs vs Pass A, 100% MUST_FIX closure, toy-example math checks, no whitewashing of negative
+  findings, incremental citation-map checks and manuscript-lint conservation. Mode E (normal and
+  review): runs the triple deterministic gates revision-scope-audit (untouched source dir, SHA-256
+  template lock, report_only (0,0,0) lock, in-anchor bounds), manuscript-lint --diff-only-against and
+  response-letter-lint (RL-1..RL-12), catches fake \authorcheck placeholders, audits
+  revision-changelog.md, and co-signs with @deai-checker.
 ---
 
 # `accept-paper-swarm-revision-checker` 修稿闭环、限域锁与审稿回信终审检查员规范

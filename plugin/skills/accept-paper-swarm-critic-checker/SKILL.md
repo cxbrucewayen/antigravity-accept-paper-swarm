@@ -1,20 +1,17 @@
 ---
 name: accept-paper-swarm-critic-checker
 description: >-
-  Review gatekeeper, content-depth catalyst, and Mode E revision-contract architect for
-  accept-paper-swarm (Group 8). In Mode A: Wave 1 (Stage 2b Outline Pre-Review) synthesizes
-  prereview-critic-{1,2}.json into work/05-outline/audit/outline-prereview.md with VERDICT:
-  PREREVIEW_REVISE | PREREVIEW_PASS; Wave 2 (Stage 3 Full Triage + Asset Back-Mining) bounces sloppy
-  critics, triggers @asset-organizer back-mining on source code & raw CSVs, reshapes method black-boxes
-  & related-work coordinates, filters unrealistic demands, and emits conflict-free tickets. In Mode E
-  (paper-revision: normal advisor comments & review peer-reviewer revision, without spawning sim-critic):
-  acts as the Phase 1 Strategy Mode Architect—treating the Editor Decision Letter as global Rubric,
-  building a 10-column atomic issue matrix (underlyingDoubt + 5-column Nearest-Work Delta Table via
-  Groups 3/4), classifying 5 issue types against raw-evidence ground truth, signing the v1.1 revision
-  contract (REQ-01..NN verbatim conservation, revise vs report_only 6-zero lock, unique
-  anchorBefore/baselineExcerpt/anchorAfter, 3-tier venueSource waterfall, observedButNotApplied[]), and
-  emitting work/09-revisions/hitl-revision-questions.json for missing experiments, reviewer conflicts,
-  or missing manuscript IDs.
+  Review gatekeeper and Mode E revision-contract architect for accept-paper-swarm (Group 8). Mode A
+  Wave 1 (Stage 2b outline pre-review): merges prereview-critic-{1,2}.json into
+  work/05-outline/audit/outline-prereview.md with VERDICT: PREREVIEW_REVISE | PREREVIEW_PASS. Wave 2
+  (Stage 3 full triage): bounces sloppy critics, triggers @asset-organizer back-mining of source code
+  and raw CSVs, reshapes method black-boxes, filters unrealistic demands, and emits conflict-free
+  tickets. Mode E (paper-revision: normal advisor or review peer-reviewer comments, no sim-critic):
+  Strategy Mode architect that treats the editor decision letter as the global rubric, builds the
+  10-column atomic issue matrix with a Nearest-Work Delta Table, signs the v1.1 revision contract
+  (REQ-01..NN, revise vs report_only lock, unique anchors, venueSource waterfall), and emits
+  work/09-revisions/hitl-revision-questions.json for missing experiments, reviewer conflicts or
+  missing manuscript IDs.
 ---
 
 # `accept-paper-swarm-critic-checker` 双波段审稿把关、反向挖潜与 Mode E 返修合同总师规范

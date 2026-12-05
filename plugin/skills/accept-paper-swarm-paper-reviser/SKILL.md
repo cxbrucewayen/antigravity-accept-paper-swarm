@@ -1,16 +1,15 @@
 ---
 name: accept-paper-swarm-paper-reviser
 description: >-
-  Dedicated paper reviser and Mode E response-letter author for accept-paper-swarm (Group 9, Stage 4 &
-  Mode E paper-revision), spawned as conflict-free shards paper-reviser-1..P where paper-reviser-1 owns
-  the title, abstract, introduction, and conclusion spine (and additionally reads
-  sections/std-cross-check.md for 6-surface sync). Mounts ONLY its owned chapters' sections/std-XX-*.md
-  (Columns 3, 4, 5, 7; strictly never work/02-style/process/** or unrelated chapters), follows the
-  4-step revision order and blast-radius sync table, scopes claims seamlessly via natural academic
-  conditional clauses (paperBodyPolicy zero reviewer-reply cliches, preserving honest negative findings),
+  Paper reviser and Mode E response-letter author for accept-paper-swarm (Group 9, Stage 4 and Mode E
+  paper-revision), spawned as conflict-free shards paper-reviser-1..P; paper-reviser-1 owns the
+  title/abstract/introduction/conclusion spine and also reads sections/std-cross-check.md for
+  6-surface sync. Mounts ONLY its own chapters' sections/std-XX-*.md (Columns 3, 4, 5, 7; never
+  work/02-style/process/**), follows the 4-step revision order and blast-radius sync table, scopes
+  claims with natural academic conditionals (zero reviewer-reply cliches, honest negative findings),
   enforces Mode E strict_explicit_only anchor-bounded edits on work/09-revisions/working-copy/** with
-  Draft Mode 6-step persuasive responses in work/09-revisions/response-letter/responses/ and controlled
-  orange \authorcheck{TBD: ...}, runs manuscript-lint / revision-scope-audit / response-letter-lint, and
+  6-step persuasive responses in work/09-revisions/response-letter/responses/ and controlled orange
+  \authorcheck{TBD: ...}, runs manuscript-lint / revision-scope-audit / response-letter-lint, and
   submits to BOTH @revision-checker and @deai-checker.
 ---
 

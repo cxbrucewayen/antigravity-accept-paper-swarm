@@ -5,6 +5,9 @@
  * NTFS ADS interception and session-scoped freezes strictly for sessions belonging to THIS plugin.
  * Supports both object and JSON-serialized `toolCall.args` / `toolCall.arguments`, and forwards
  * `toolName` and the `Append` flag to the ownership engine.
+ *
+ * Other hosts (Claude Code, Codex, Gemini CLI) use `hook-entry.mjs --host <host> --event pre-tool`, which shares
+ * the same host-neutral ownership core.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -41,23 +44,20 @@ function pickPath(args) {
   return typeof p === 'string' ? p.trim().replace(/^"(.*)"$/s, '$1') : '';
 }
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  raw += chunk;
-});
-process.stdin.on('end', () => {
+/**
+ * Evaluates one Antigravity PreToolUse payload (object, or the raw stdin JSON string). Returns the hook decision
+ * object (`{ decision: 'allow' }` or `{ decision: 'deny', reason }`). Fails closed on internal errors (including
+ * unparseable stdin) ONLY when a guard or worker transcript for THIS plugin is actually active.
+ */
+export function evaluateAntigravityPreTool(payloadOrRaw) {
   let payload = {};
   try {
-    payload = JSON.parse(raw || '{}');
+    payload = typeof payloadOrRaw === 'string' ? JSON.parse(payloadOrRaw || '{}') : payloadOrRaw || {};
     const toolCall = payload?.toolCall || payload?.tool_call || {};
     const rawArgs = toolCall.args ?? toolCall.arguments;
     const argsObj = parseToolArgs(rawArgs);
     const filePath = pickPath(argsObj);
-    if (!filePath) {
-      process.stdout.write('{"decision":"allow"}\n');
-      return;
-    }
+    if (!filePath) return { decision: 'allow' };
     const res = checkSwarmOwnership({
       conversationId: payload?.conversationId || '',
       transcriptPath: payload?.transcriptPath || '',
@@ -66,13 +66,9 @@ process.stdin.on('end', () => {
       toolName: String(toolCall.name || ''),
       appendMode: Boolean(argsObj.Append),
     });
-    if (!res.allowed) {
-      process.stdout.write(JSON.stringify({ decision: 'deny', reason: res.reason }) + '\n');
-      return;
-    }
-    process.stdout.write('{"decision":"allow"}\n');
+    if (!res.allowed) return { decision: 'deny', reason: res.reason };
+    return { decision: 'allow' };
   } catch (err) {
-    // Fail closed ONLY when a guard or worker transcript for THIS plugin is actually active
     const cwd = payload?.cwd || process.cwd();
     const convId = payload?.conversationId || '';
     const transcriptPath = payload?.transcriptPath || '';
@@ -91,14 +87,24 @@ process.stdin.on('end', () => {
       hasActiveGuard = true;
     }
     if (hasActiveGuard) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: `[swarm-hook] Hook error while active guard is present (fail closed): ${err instanceof Error ? err.message : String(err)}`,
-        }) + '\n'
-      );
-    } else {
-      process.stdout.write('{"decision":"allow"}\n');
+      return {
+        decision: 'deny',
+        reason: `[swarm-hook] Hook error while active guard is present (fail closed): ${err instanceof Error ? err.message : String(err)}`,
+      };
     }
+    return { decision: 'allow' };
   }
-});
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+if (isMain) {
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    raw += chunk;
+  });
+  process.stdin.on('end', () => {
+    const res = evaluateAntigravityPreTool(raw);
+    process.stdout.write((res.decision === 'allow' ? '{"decision":"allow"}' : JSON.stringify(res)) + '\n');
+  });
+}
