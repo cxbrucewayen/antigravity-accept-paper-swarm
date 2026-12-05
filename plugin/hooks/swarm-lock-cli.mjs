@@ -44,7 +44,8 @@ if (cmd === 'set') {
   const dir = locksDir();
   if (flags.all) {
     for (const e of fs.readdirSync(dir)) {
-      if (e.endsWith('.json')) fs.unlinkSync(path.join(dir, e));
+      // Lock records only: never wipe dotfiles such as the immutable worker-identity `.role-cache.json`
+      if (e.endsWith('.json') && !e.startsWith('.')) fs.unlinkSync(path.join(dir, e));
     }
     console.log(`SWARM_LOCK_CLEARED [${slug}]: all`);
   } else if (flags.id) {

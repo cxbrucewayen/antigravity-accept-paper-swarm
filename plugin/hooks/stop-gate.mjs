@@ -13,6 +13,7 @@
  *      (status token + on-disk non-empty artifact checks), even when `swarm_wait` was called.
  *   4. Blocks at most once per `(lastWakeIdx, loadedSkill)` turn.
  */
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -407,6 +408,10 @@ export function evaluateStopContract(payload) {
   const transcriptPath = payload?.transcriptPath;
   if (typeof transcriptPath !== 'string' || !transcriptPath || !fs.existsSync(transcriptPath)) return {};
   const convId = payload?.conversationId || 'unknown';
+  // Per-turn record id: never share one `unknown.json` between sessions that arrive without a conversationId
+  const recordId = payload?.conversationId
+    ? convId
+    : `transcript-${crypto.createHash('sha256').update(path.resolve(transcriptPath)).digest('hex').slice(0, 24)}`;
   const slug = pluginSlug();
 
   // Foreign swarm fast path: workers briefed with another plugin's `[swarm:<other>]` marker are never gated
@@ -517,7 +522,7 @@ export function evaluateStopContract(payload) {
   if (ESCALATE_RE.test(combined) || (!hasPostMessage && (plannerTrim.endsWith('?') || plannerTrim.endsWith('？')))) return {};
 
   const gateDir = path.join(stateRoot(), 'stop-gate');
-  const recordFile = path.join(gateDir, `${sanitizeId(convId)}.json`);
+  const recordFile = path.join(gateDir, `${sanitizeId(recordId)}.json`);
   const rec = loadRecord(recordFile);
   const turnKey = `${lastWakeIdx}:${loadedSkill}`;
   if (Object.hasOwn(rec, turnKey) && rec[turnKey]) return {};
