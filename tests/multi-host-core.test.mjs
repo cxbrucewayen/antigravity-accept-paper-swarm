@@ -286,6 +286,22 @@ describe('unified hook entry (runHook)', () => {
     stopRun({ cwd: ws });
   });
 
+  test('Codex: subagent PreToolUse carrying agent_type gets full per-role rules (observed on codex-cli 0.173)', () => {
+    // Real payload shape captured from codex exec (subagent apply_patch)
+    const payload = {
+      session_id: '01a2470d-f6cf-7b61-830f-9f8adfebf166',
+      agent_id: '01a2470f-26ab-7c73-8b7e-0bb5183c9297',
+      agent_type: 'aps-draft-checker',
+      cwd: ws,
+      hook_event_name: 'PreToolUse',
+      tool_name: 'apply_patch',
+      tool_input: { command: '*** Begin Patch\n*** Update File: work/06-drafts/sections/sec-01.tex\n*** End Patch' },
+    };
+    const denied = hook('codex', 'pre-tool', payload); // no active run needed: identity is known
+    assert.match(denied.hookSpecificOutput.permissionDecisionReason, /Invariant III.*@draft-checker/);
+    assert.deepEqual(hook('codex', 'pre-tool', { ...payload, agent_type: 'aps-draft-writer' }), {});
+  });
+
   test('Codex: SubagentStop gate via agent_type', () => {
     const p = { session_id: 'x1', cwd: ws, hook_event_name: 'SubagentStop', agent_type: 'aps-draft-writer', stop_hook_active: false, last_assistant_message: 'DRAFT_STATUS: READY_FOR_CHECK' };
     assert.equal(hook('codex', 'subagent-stop', p).decision, 'block');

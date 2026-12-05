@@ -283,18 +283,10 @@ function buildClaudeCode(outRoot, meta) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Shell-agnostic Codex hook launcher: Node resolves `PLUGIN_ROOT` itself, so the same string works whether Codex runs
- * hook commands through bash, cmd.exe or PowerShell (no `$`, `%`, `>` or backslashes to be reinterpreted).
+ * Codex note: Codex CLI does not load hooks bundled inside a plugin installed with `codex plugin add`; the guards are
+ * installed per paper workspace instead (`aps-runtime-cli workspace-hooks install`, run by `install.mjs --host codex
+ * --workspace <ws>`). The plugin therefore ships skills + role agents only.
  */
-export function codexHookLauncher(event) {
-  return `node -e "import(require('url').pathToFileURL(require('path').join(process.env.PLUGIN_ROOT,'hooks','hook-entry.mjs')).href).then(function(m){m.cli(['--host','codex','--event','${event}'])})"`;
-}
-
-function codexHookCommand(event) {
-  const launcher = codexHookLauncher(event);
-  return { type: 'command', command: launcher, commandWindows: launcher, timeout: 15 };
-}
-
 function buildCodex(outRoot, meta) {
   const host = 'codex';
   const bundleRoot = path.join(outRoot, meta.slug);
@@ -311,7 +303,6 @@ function buildCodex(outRoot, meta) {
     keywords: meta.keywords,
     extensions: {
       'com.openai': {
-        hooks: './hooks/hooks.json',
         interface: {
           displayName: meta.displayName,
           shortDescription: 'Clean-room academic paper swarm (Modes A-E)',
@@ -333,14 +324,6 @@ function buildCodex(outRoot, meta) {
     if (name === meta.slug) continue;
     writeText(path.join(bundleRoot, 'skills', name, 'agents', 'openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
   }
-  writeJson(path.join(bundleRoot, 'hooks', 'hooks.json'), {
-    description: 'accept-paper-swarm zero-trust guards for Codex: role-agnostic write invariants during a run and subagent delivery gate',
-    hooks: {
-      PreToolUse: [{ matcher: 'apply_patch|Edit|Write', hooks: [codexHookCommand('pre-tool')] }],
-      SubagentStop: [{ hooks: [codexHookCommand('subagent-stop')] }],
-      Stop: [{ hooks: [codexHookCommand('stop')] }],
-    },
-  });
   const agentTmpl = readText(path.join(HOSTS_DIR, host, 'agent.toml.tmpl'));
   for (const role of PAPER_SWARM_ROLES) {
     const vars = roleVars(host, meta, role);

@@ -136,9 +136,11 @@ function checkCodex(outRoot, meta, errors) {
   const manifest = readJsonSafe(path.join(root, 'plugin.json'), errors, host);
   if (manifest) {
     if (manifest.name !== meta.slug || manifest.version !== meta.version) errors.push(`${host}: plugin.json name/version mismatch`);
-    if (manifest.extensions?.['com.openai']?.hooks !== './hooks/hooks.json') errors.push(`${host}: plugin.json must declare extensions["com.openai"].hooks`);
+    if (manifest.extensions?.['com.openai']?.hooks) errors.push(`${host}: plugin.json must not declare plugin hooks (Codex CLI ignores them; guards are installed per workspace)`);
   }
-  checkHooks(host, root, ['PreToolUse', 'SubagentStop', 'Stop'], errors);
+  if (!fs.existsSync(path.join(root, 'hooks', 'hook-entry.mjs')) || !fs.existsSync(path.join(root, 'hooks', 'core', 'codex-workspace.mjs'))) {
+    errors.push(`${host}: bundle must ship hooks/hook-entry.mjs and hooks/core/codex-workspace.mjs for workspace-level hooks`);
+  }
   for (const role of PAPER_SWARM_ROLES) {
     const f = path.join(root, 'codex-agents', `${agentNameForRole(role)}.toml`);
     if (!fs.existsSync(f)) {

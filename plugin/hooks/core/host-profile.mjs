@@ -58,8 +58,11 @@ export const HOST_PROFILES = Object.freeze({
     label: 'OpenAI Codex CLI',
     writeTools: Object.freeze(['apply_patch', 'Edit', 'Write']),
     readTools: Object.freeze([]),
-    /** PreToolUse has no subagent identity; SubagentStart/SubagentStop carry `agent_type`. */
-    preToolIdentity: 'none',
+    /**
+     * Observed on codex-cli 0.173: PreToolUse and SubagentStop inside a subagent carry `agent_id` + `agent_type`
+     * (the docs only list them for SubagentStart/Stop). Older builds without them fall back to role-agnostic rules.
+     */
+    preToolIdentity: 'agent_type',
     subagentStop: true,
   }),
   'gemini-cli': Object.freeze({

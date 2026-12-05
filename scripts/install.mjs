@@ -176,6 +176,16 @@ function codexAgentsDir(ctx) {
   return ctx.workspace ? path.join(ctx.workspace, '.codex', 'agents') : path.join(process.env.CODEX_HOME || path.join(home(), '.codex'), 'agents');
 }
 
+function codexWorkspaceHooks(ctx, dir, meta, action) {
+  const cli = path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs');
+  if (!ctx.workspace) return [];
+  ctx.log(`${action} Codex workspace hooks in ${path.join(ctx.workspace, '.codex', 'hooks.json')}`);
+  if (ctx.dryRun) return [];
+  const r = spawnSync(process.execPath, [cli, 'workspace-hooks', action, '--cwd', ctx.workspace], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`workspace-hooks ${action} failed: ${(r.stderr || r.stdout || '').trim()}`);
+  return [];
+}
+
 function installCodex(ctx, meta) {
   const dir = stage(ctx, 'codex');
   const mkt = marketplaceName(meta);
@@ -189,11 +199,20 @@ function installCodex(ctx, meta) {
       fs.copyFileSync(path.join(dir, meta.slug, 'codex-agents', f), path.join(agentsDir, f));
     }
   }
+  codexWorkspaceHooks(ctx, dir, meta, 'install');
+  const hooksCli = `node "${path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs')}" workspace-hooks install --cwd "<paper-workspace>"`;
   const manual = [`codex plugin marketplace add "${dir}"`, `codex plugin add ${id}`];
-  const notes = [
-    '  Codex runs plugin hooks only after you trust them once: open Codex, run /hooks and approve the accept-paper-swarm hooks.',
-    '  Role subagents use Codex multi-agent support; if `codex features list` shows multi_agent disabled, enable it in ~/.codex/config.toml.',
-  ];
+  const notes = ctx.workspace
+    ? [
+        `  Guards installed in ${path.join(ctx.workspace, '.codex', 'hooks.json')}. Codex loads them only in a trusted project:`,
+        '  trust the folder when Codex asks (headless: codex exec --trust) and approve the hooks once via /hooks',
+        '  (headless: --dangerously-bypass-hook-trust).',
+      ]
+    : [
+        '  Codex CLI ignores hooks bundled in plugins. Install the zero-trust guards into each paper workspace:',
+        `    node scripts/install.mjs --host codex --workspace <paper-workspace>   (or: ${hooksCli})`,
+      ];
+  notes.push('  Role subagents use Codex multi-agent support ([agents] enabled = true in ~/.codex/config.toml).');
   if (ctx.stageOnly || !hasCli(ctx, 'codex')) {
     return ['Codex CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
@@ -209,6 +228,8 @@ function installCodex(ctx, meta) {
 
 function uninstallCodex(ctx, meta) {
   const mkt = marketplaceName(meta);
+  const dir = stagingRoot('codex');
+  if (ctx.workspace && fs.existsSync(path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs'))) codexWorkspaceHooks(ctx, dir, meta, 'remove');
   if (!ctx.stageOnly && hasCli(ctx, 'codex')) {
     const bin = hostBin('codex');
     runCli(ctx, bin, ['plugin', 'remove', `${meta.slug}@${mkt}`], { allowFail: true });
@@ -220,7 +241,6 @@ function uninstallCodex(ctx, meta) {
     ctx.log(`remove ${f}`);
     if (!ctx.dryRun) fs.rmSync(f, { force: true });
   }
-  const dir = stagingRoot('codex');
   if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
   return [`Codex: uninstalled ${meta.slug}@${mkt} and its role agents`];
 }

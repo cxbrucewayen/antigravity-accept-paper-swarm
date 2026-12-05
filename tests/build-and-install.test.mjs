@@ -11,8 +11,9 @@ import * as path from 'node:path';
 import { PLUGIN_DIR, REPO_ROOT, SLUG, isolatedHookEnv, makeTmpDir, rmrf, writeRel } from './helpers/swarm-fixtures.mjs';
 import { PAPER_SWARM_ROLES, atomicWriteJson, buildDefaultOwnership } from '../plugin/hooks/lib-swarm-scope.mjs';
 import { agentNameForRole } from '../plugin/hooks/core/host-profile.mjs';
-import { SKILL_DESCRIPTION_MAX, buildTargets, codexHookLauncher, parseSkill } from '../scripts/build-targets.mjs';
+import { SKILL_DESCRIPTION_MAX, buildTargets, parseSkill } from '../scripts/build-targets.mjs';
 import { validateTargets } from '../scripts/validate-targets.mjs';
+import { CODEX_HOOK_MARKER } from '../plugin/hooks/core/codex-workspace.mjs';
 
 const INSTALL = path.join(REPO_ROOT, 'scripts', 'install.mjs');
 const roots = [];
@@ -78,22 +79,35 @@ describe('build-targets', () => {
     assert.deepEqual(manifest.network.hosts.sort(), ['api.crossref.org', 'api.openalex.org', 'api.unpaywall.org', 'export.arxiv.org']);
   });
 
-  test('Codex: shell-agnostic launcher denies a protected write when executed from the built bundle', () => {
-    const launcher = codexHookLauncher('pre-tool');
-    assert.doesNotMatch(launcher, /[$%>\\]/, 'launcher must not depend on shell expansion or redirection syntax');
-    const script = /^node -e "(.*)"$/s.exec(launcher)[1];
+  test('Codex: workspace hooks merge with foreign hooks, are idempotent, deny a protected write, and uninstall cleanly', () => {
+    const cli = path.join(bundle('codex'), 'hooks', 'aps-runtime-cli.mjs');
+    assert.ok(!fs.existsSync(path.join(bundle('codex'), 'hooks', 'hooks.json')), 'Codex plugin must not ship ignored plugin hooks');
     const ws = makeTmpDir('aps-cx-');
     roots.push(ws);
     atomicWriteJson(path.join(ws, `.${SLUG}`, 'ownership.json'), buildDefaultOwnership());
     writeRel(ws, `.${SLUG}/active-run.json`, '{"host":"codex"}');
+    const foreign = { type: 'command', command: 'echo other-tool', timeout: 5 };
+    writeRel(ws, '.codex/hooks.json', JSON.stringify({ hooks: { PreToolUse: [{ hooks: [foreign] }], SessionStart: [{ hooks: [foreign] }] } }));
+    const env = isolatedHookEnv({ SWARM_STATE_ROOT: path.join(ws, '.state') });
+    const run = (...a) => spawnSync(process.execPath, [cli, ...a], { encoding: 'utf8', env });
+    assert.equal(run('workspace-hooks', 'install', '--cwd', ws).status, 0);
+    assert.equal(run('workspace-hooks', 'install', '--cwd', ws).status, 0, 'second install is idempotent');
+    const doc = JSON.parse(fs.readFileSync(path.join(ws, '.codex', 'hooks.json'), 'utf8'));
+    const ours = (ev) => doc.hooks[ev].flatMap((g) => g.hooks).filter((h) => h.statusMessage === CODEX_HOOK_MARKER);
+    assert.equal(ours('PreToolUse').length, 1);
+    assert.equal(ours('SubagentStop').length, 1);
+    assert.ok(doc.hooks.PreToolUse.some((g) => g.hooks.some((h) => h.command === 'echo other-tool')), 'foreign hook preserved');
+    const cmd = ours('PreToolUse')[0].command;
+    assert.match(cmd, /^node ".+\/hooks\/hook-entry\.mjs" --host codex --event pre-tool$/);
+    const entry = /^node "(.+)" --host/.exec(cmd)[1];
     const payload = { session_id: 'cx', cwd: ws, tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Add File: inputs/x.md\n+x\n*** End Patch' } };
-    const r = spawnSync(process.execPath, ['-e', script], {
-      input: JSON.stringify(payload),
-      encoding: 'utf8',
-      env: isolatedHookEnv({ PLUGIN_ROOT: bundle('codex'), SWARM_STATE_ROOT: path.join(ws, '.state') }),
-    });
+    const r = spawnSync(process.execPath, [entry, '--host', 'codex', '--event', 'pre-tool'], { input: JSON.stringify(payload), encoding: 'utf8', env });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(run('workspace-hooks', 'remove', '--cwd', ws).status, 0);
+    const after = JSON.parse(fs.readFileSync(path.join(ws, '.codex', 'hooks.json'), 'utf8'));
+    assert.ok(!JSON.stringify(after).includes(CODEX_HOOK_MARKER));
+    assert.equal(after.hooks.SessionStart[0].hooks[0].command, 'echo other-tool');
     const toml = fs.readFileSync(path.join(bundle('codex'), 'codex-agents', 'aps-lit-checker.toml'), 'utf8');
     assert.match(toml, /^name = "aps-lit-checker"$/m);
     assert.match(toml, /^developer_instructions = '''$/m);
@@ -185,16 +199,23 @@ describe('install / uninstall (fake host CLIs, isolated HOME)', () => {
     assert.ok(sb.calls().some((a) => a.join(' ').startsWith(`plugin uninstall ${SLUG}@${SLUG}-local`)));
   });
 
-  test('codex: plugin add + 18 role agents in CODEX_HOME/agents; uninstall removes them', () => {
+  test('codex: plugin add + 18 role agents in CODEX_HOME/agents + workspace hooks; uninstall removes them', () => {
     const sb = sandbox();
-    const r = sb.install('--host', 'codex');
+    const ws = path.join(sb.root, 'paper');
+    fs.mkdirSync(ws);
+    const r = sb.install('--host', 'codex', '--workspace', ws);
     assert.equal(r.status, 0, r.stderr + r.stdout);
-    const agents = path.join(sb.homeDir, '.codex', 'agents');
+    const agents = path.join(ws, '.codex', 'agents');
     assert.equal(fs.readdirSync(agents).filter((f) => f.startsWith('aps-')).length, 18);
     assert.ok(sb.calls().some((a) => a.join(' ') === `plugin add ${SLUG}@${SLUG}-local`));
-    assert.match(r.stdout, /\/hooks/);
-    sb.install('--host', 'codex', '--uninstall');
+    assert.ok(fs.readFileSync(path.join(ws, '.codex', 'hooks.json'), 'utf8').includes(CODEX_HOOK_MARKER));
+    assert.match(r.stdout, /trusted project/);
+    sb.install('--host', 'codex', '--workspace', ws, '--uninstall');
     assert.equal(fs.readdirSync(agents).filter((f) => f.startsWith('aps-')).length, 0);
+    assert.ok(!fs.existsSync(path.join(ws, '.codex', 'hooks.json')));
+    const global = sb.install('--host', 'codex');
+    assert.equal(fs.readdirSync(path.join(sb.homeDir, '.codex', 'agents')).filter((f) => f.startsWith('aps-')).length, 18);
+    assert.match(global.stdout, /ignores hooks bundled in plugins/);
   });
 
   test('gemini-cli: extensions install --consent from the staged extension', () => {

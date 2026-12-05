@@ -155,6 +155,17 @@ export function cli(argv = process.argv.slice(2)) {
       process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
       out = { stdout: '', exitCode: 0 };
     }
+    // Opt-in diagnostics: APS_HOOK_LOG=<file> appends every invocation (host, event, raw input, decision)
+    if (process.env.APS_HOOK_LOG) {
+      try {
+        fs.appendFileSync(
+          process.env.APS_HOOK_LOG,
+          JSON.stringify({ ts: new Date().toISOString(), host: flags.host, event: flags.event, input: raw.slice(0, 4000), output: out.stdout }) + '\n'
+        );
+      } catch {
+        /* diagnostics must never affect the decision */
+      }
+    }
     if (out.stdout) process.stdout.write(out.stdout + '\n');
     process.exitCode = out.exitCode || 0;
   });

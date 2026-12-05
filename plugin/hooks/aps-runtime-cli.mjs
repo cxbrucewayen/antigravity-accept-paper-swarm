@@ -11,6 +11,7 @@
  *   node aps-runtime-cli.mjs snapshot --cwd <ws> [--out <file>] [--no-backup]
  *   node aps-runtime-cli.mjs ownership-audit --cwd <ws> --before <snapshot.json> [--roles r1,r2] [--revert] [--strict] [--json]
  *   node aps-runtime-cli.mjs register-session --session-id <id> --role <role> [--host <host>] | unregister-session --session-id <id>
+ *   node aps-runtime-cli.mjs workspace-hooks install|remove --cwd <ws> [--host codex]
  *
  * Exit codes: 0 ok / gate passed / audit clean, 1 gate blocked / audit violations, 2 bad arguments.
  */
@@ -36,6 +37,7 @@ import { evaluateDeliveryText } from './stop-gate.mjs';
 import { HOSTS, neutralStateRoot, normalizeHost } from './core/host-profile.mjs';
 import { normalizeRoleValue, registerSessionRole, unregisterSessionRole } from './core/identity.mjs';
 import { readActiveRun, startRun, stopRun } from './core/run-state.mjs';
+import { installCodexWorkspaceHooks, uninstallCodexWorkspaceHooks } from './core/codex-workspace.mjs';
 
 export class RuntimeCliError extends Error {
   constructor(message, exitCode = 2) {
@@ -176,7 +178,7 @@ export function roleGate({ cwd, role, text }) {
 // ---------------------------------------------------------------------------------------------
 
 const SKIP_DIR_NAMES = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.mypy_cache', '.pytest_cache']);
-const SKIP_REL_PREFIXES = ['work/.scratch', 'work/.quarantine'];
+const SKIP_REL_PREFIXES = ['work/.scratch', 'work/.quarantine', 'work/.aps-swarm'];
 const ALWAYS_ALLOWED_GLOBS = [...WORKSPACE_SCRATCH_GLOBS, 'work/blackboard/board.jsonl'];
 const HASH_MAX_BYTES = 8 * 1024 * 1024;
 const BACKUP_MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -474,9 +476,29 @@ export function main(argv = process.argv.slice(2)) {
       print({ removed: ok }, asJson, [ok ? 'APS_SESSION_UNREGISTERED' : 'APS_SESSION_NOT_FOUND']);
       return 0;
     }
+    case 'workspace-hooks': {
+      const cwd = resolveCwd(flags);
+      const host = normalizeHost(flags.host || 'codex');
+      if (host !== 'codex') throw usage('workspace-hooks: only --host codex needs workspace-level hooks');
+      if (sub === 'install') {
+        const res = installCodexWorkspaceHooks({ workspace: cwd, hookEntry: path.join(import.meta.dirname, 'hook-entry.mjs') });
+        print(res, asJson, [
+          `APS_WORKSPACE_HOOKS_INSTALLED ${res.file} (${res.events.join(', ')})`,
+          'Codex loads them only in a trusted project: trust this folder when Codex asks (headless: codex exec --trust),',
+          'then approve the accept-paper-swarm hooks once via /hooks (headless: --dangerously-bypass-hook-trust).',
+        ]);
+        return 0;
+      }
+      if (sub === 'remove') {
+        const res = uninstallCodexWorkspaceHooks({ workspace: cwd });
+        print(res, asJson, [res.removed ? `APS_WORKSPACE_HOOKS_REMOVED ${res.file}` : `APS_WORKSPACE_HOOKS_NOT_FOUND ${res.file}`]);
+        return 0;
+      }
+      throw usage('workspace-hooks: expected install | remove');
+    }
     default:
       process.stdout.write(
-        'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot | ownership-audit | register-session | unregister-session\n'
+        'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot | ownership-audit | register-session | unregister-session | workspace-hooks install|remove\n'
       );
       return cmd ? 2 : 0;
   }
