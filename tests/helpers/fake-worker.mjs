@@ -78,7 +78,18 @@ function researcherWork(callNo) {
         venue: e.fields.booktitle || e.fields.journal || '',
       },
       raw_bibtex: e.raw,
-      overall_citation_verdict: 'SUPPORTED',
+      evidence_quotes: [{ location: 'Abstract', summary: `Fake evidence for ${key}.`, source_excerpt: 'fake excerpt', source_url: 'https://example.org/fake' }],
+      citation_verdicts: ((map.byKey && map.byKey[key] && map.byKey[key].occurrences) || []).map((o) => ({
+        occurrence_index: o.occurrenceIndex,
+        file: o.file,
+        line: o.line,
+        verdict: 'SUPPORTED',
+        tier_used: 'tier1_abstract',
+        claim_assessment: 'fake',
+        source_excerpt: 'fake excerpt',
+        source_location: 'Abstract',
+      })),
+      overall_citation_verdict: map.byKey && map.byKey[key] && map.byKey[key].citedCount > 0 ? 'SUPPORTED' : 'UNCITED',
     }, null, 2));
   }
   writeRel('work/04-literature/references.bib', fs.readFileSync(path.join(cwd, ...map.bibPath.split('/')), 'utf8'));

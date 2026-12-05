@@ -121,7 +121,10 @@ describe('aps-swarm run --mode bib-audit (fake workers)', () => {
     assert.ok(fs.existsSync(path.join(sb.ws, 'refs', 'references.bib.bak')));
     assert.equal(fs.readFileSync(path.join(sb.ws, 'paper', 'main.tex'), 'utf8'), TEX, 'manuscript untouched');
     assert.ok(!fs.existsSync(path.join(sb.ws, '.accept-paper-swarm', 'active-run.json')), 'run marker removed');
-    assert.match(r.stdout, /\[done\] bib-audit VERDICT: PASS/);
+    // The rewritten user .bib is re-audited: the unconfirmed arXiv entry in the fixture is surfaced as a warning
+    assert.equal(s.finalAudit.ok, true);
+    assert.ok(s.finalAudit.warnings.some((w) => /he2016resnet/.test(w)), JSON.stringify(s.finalAudit));
+    assert.match(r.stdout, /\[done with warnings\] bib-audit VERDICT: PASS/);
   });
 
   test('codex flavor: checker REVISE resumes the named researcher shard, then PASS', () => {

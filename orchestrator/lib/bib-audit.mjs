@@ -200,6 +200,16 @@ export async function runBibAudit(opts) {
     summary.canonicalize = { status: canon.status, ok: canon.status === 0 && canon.json?.ok !== false };
     if (!summary.canonicalize.ok) throw new Error(`bib-canonicalize failed: ${canon.stderr || canon.stdout}`);
     log(`bib-canonicalize -> ${bibRel} (backup ${bibRel}.bak)`);
+    // The checker verified work/04-literature/references.bib; the user's file was just regenerated, so audit what
+    // was actually written before reporting success.
+    const fin = nodeCli(paperCli, ['bib-audit', '--cwd', cwd, '--bib', bibRel, '--cards-dir', 'work/04-literature/cards', '--key-policy', 'preserve', '--citation-map', 'work/04-literature/citation-map.json'], { cwd, env });
+    summary.finalAudit = {
+      ok: fin.status === 0 && fin.json?.ok !== false,
+      errors: Array.isArray(fin.json?.errors) ? fin.json.errors : fin.json ? [] : [String(fin.stderr || fin.stdout).slice(0, 500)],
+      warnings: Array.isArray(fin.json?.warnings) ? fin.json.warnings : [],
+    };
+    for (const w of summary.finalAudit.warnings) log(`WARNING final bib-audit: ${w}`);
+    if (!summary.finalAudit.ok) throw new Error(`final bib-audit of ${bibRel} failed: ${summary.finalAudit.errors.join(' | ')}`);
     summary.ok = summary.audits.every((a) => a.unrecoverable.length === 0);
     summary.hardViolations = summary.audits.reduce((n, a) => n + a.hard, 0);
     if (summary.hardViolations > 0) {

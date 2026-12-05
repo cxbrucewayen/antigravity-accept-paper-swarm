@@ -109,7 +109,9 @@ export async function main(argv = process.argv.slice(2)) {
       log,
     });
     log('');
-    log(`[${summary.ok ? 'done' : 'failed'}] bib-audit ${summary.verdict ? `VERDICT: ${summary.verdict}` : ''}${summary.error ? ` - ${summary.error}` : ''}`);
+    const warned = summary.ok && (summary.finalAudit?.warnings?.length || summary.hardViolations);
+    log(`[${summary.ok ? (warned ? 'done with warnings' : 'done') : 'failed'}] bib-audit ${summary.verdict ? `VERDICT: ${summary.verdict}` : ''}${summary.error ? ` - ${summary.error}` : ''}`);
+    if (summary.finalAudit?.warnings?.length) log(`final bib-audit: ${summary.finalAudit.warnings.length} warning(s) on the rewritten .bib - review them (see summary.json)`);
     if (summary.report) log(`report:  ${summary.report}`);
     log(`summary: ${summary.logDir}/summary.json${summary.costUsd ? `  (cost ~$${summary.costUsd.toFixed(2)})` : ''}`);
     return summary.ok ? 0 : 1;

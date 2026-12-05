@@ -93,4 +93,7 @@ orchestrator/                   aps-swarm 无头编排器（doctor、run --mode 
 - `aps-swarm` 目前只支持模式 D。模式 A/B/C/E 请在宿主 CLI 中使用原生插件（总控即主代理）。
 - 分片级收窄（例如 `paper-reviser-2` 只能改一个文件）只有 Antigravity 和编排器能在写前执行；Claude Code 和 Codex 原生模式下，依靠快照审计和 `revision-scope-audit` 兜底。
 - Gemini CLI 原生模式下的门禁是软约束，需要强约束时请用编排器。
-- 既有问题（与多宿主无关）：`bib-canonicalize` 把 arXiv 预印本升格为会议正式版时，会把旧的 `journal` 字段并回条目。Claude Code 和 Codex 两次真机运行中，模型都发现并绕开了这个问题。
+- 既有问题（与多宿主无关）：`bib-canonicalize` 把 arXiv 预印本升格为会议正式版时，会把旧的 `journal` 字段并回条目。
+  - 原生模式：Claude Code、Codex 两次真机运行中，总控模型都发现并绕开了这个问题。
+  - 编排器（无模型兜底）：真机混合运行（Codex 调研 + Claude 核查）复现了这个问题。因此编排器在写回 `.bib` 后会对实际写出的文件再跑一次 `bib-audit`：有错误则判失败，有警告则在结论中标为 "done with warnings"，并在 `summary.json` 的 `finalAudit` 中逐条列出。
+  - 根因修复属于 `paper-tools-cli.mjs` 的业务逻辑，留作后续。
