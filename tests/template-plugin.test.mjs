@@ -307,7 +307,7 @@ test('7. Scaffold generator produces a valid domain Swarm with 1 + 17 renamed sk
 
 test('7b. Scaffold excludes .gstack, work, node_modules and the runtime manifest dir, and rewrites .gitignore', () => {
   if (process.env.SWARM_NESTED_TEST === '1') return;
-  assert.deepEqual([...EXCLUDE_TOP].sort(), ['.accept-paper-swarm', '.git', '.gstack', 'node_modules', 'work'].sort());
+  assert.deepEqual([...EXCLUDE_TOP].sort(), ['.accept-paper-swarm', '.git', '.gstack', 'dist', 'node_modules', 'work'].sort());
 
   const tmp = makeTmpDir('agy-scaffold-ex-');
   const src = path.join(tmp, 'src-repo');
@@ -562,11 +562,11 @@ test('14. v1.0.0 skill tree: 1 coordinator + 17 role skills, names match folders
   }
 });
 
-test('15. v1.4.0 manifest, 5-mode routing, scholarly playbook boundary, and built-in response-letter contracts', () => {
+test('15. v1.5.0 manifest, 5-mode routing, scholarly playbook boundary, and built-in response-letter contracts', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.4.0');
-  assert.equal(pkg.version, '1.4.0');
+  assert.equal(manifest.version, '1.5.0');
+  assert.equal(pkg.version, '1.5.0');
   assert.ok(Array.isArray(manifest.suggestedPrompts) && manifest.suggestedPrompts.length <= 3);
 
   const scholarlyPlaybook = path.join(PLUGIN_DIR, 'skills', `${SLUG}-lit-researcher`, 'references', 'scholarly-sources-playbook.md');

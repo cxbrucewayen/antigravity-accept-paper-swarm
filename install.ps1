@@ -3,9 +3,12 @@
 .SYNOPSIS
   Install this Antigravity Swarm plugin globally (~/.gemini/config/plugins/<slug>)
   or scoped to a single workspace (<Workspace>/.agents/plugins/<slug>).
+  -Target claude-code|codex|gemini-cli|all installs the generated bundle for another host CLI instead
+  (delegates to scripts/install.mjs; see README "Multi-host").
 #>
 param(
-  [string]$Workspace = ""
+  [string]$Workspace = "",
+  [string]$Target = "antigravity"
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +19,13 @@ $Slug = $Manifest.name
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   throw "Node.js (>= 20) is required to run hooks and validation."
+}
+
+if ($Target -ne "antigravity") {
+  $InstallArgs = @((Join-Path $RepoRoot "scripts\install.mjs"), "--host", $Target)
+  if ($Workspace) { $InstallArgs += @("--workspace", $Workspace) }
+  & node @InstallArgs
+  exit $LASTEXITCODE
 }
 
 Write-Host "==> [1/3] Validating Antigravity plugin spec for '$Slug'..." -ForegroundColor Cyan

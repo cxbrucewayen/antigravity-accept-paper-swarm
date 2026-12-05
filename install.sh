@@ -3,17 +3,24 @@ set -euo pipefail
 
 # Install this Antigravity Swarm plugin globally (~/.gemini/config/plugins/<slug>)
 # or scoped to a single workspace (--workspace <path> -> <workspace>/.agents/plugins/<slug>).
+# --host claude-code|codex|gemini-cli|all installs the generated bundle for another host CLI instead
+# (delegates to scripts/install.mjs; see README "Multi-host").
 
 WORKSPACE=""
+TARGET="antigravity"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --workspace)
       WORKSPACE="$2"
       shift 2
       ;;
+    --host)
+      TARGET="$2"
+      shift 2
+      ;;
     *)
       echo "Unknown option: $1" >&2
-      echo "Usage: bash ./install.sh [--workspace /path/to/project]" >&2
+      echo "Usage: bash ./install.sh [--host antigravity|claude-code|codex|gemini-cli|all] [--workspace /path/to/project]" >&2
       exit 2
       ;;
   esac
@@ -23,6 +30,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_SRC="$REPO_ROOT/plugin"
 
 command -v node >/dev/null 2>&1 || { echo "ERROR: Node.js (>= 20) is required." >&2; exit 1; }
+
+if [[ "$TARGET" != "antigravity" ]]; then
+  if [[ -n "$WORKSPACE" ]]; then
+    exec node "$REPO_ROOT/scripts/install.mjs" --host "$TARGET" --workspace "$WORKSPACE"
+  fi
+  exec node "$REPO_ROOT/scripts/install.mjs" --host "$TARGET"
+fi
 
 SLUG="$(node -e "const fs=require('fs'); console.log(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).name)" "$PLUGIN_SRC/plugin.json")"
 

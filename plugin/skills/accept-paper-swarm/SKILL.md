@@ -1,7 +1,7 @@
 ---
 name: accept-paper-swarm
 description: >-
-  Coordinator skill for the accept-paper-swarm clean-room academic swarm on Antigravity native /swarm (v1.4.0).
+  Coordinator skill for the accept-paper-swarm clean-room academic swarm on Antigravity native /swarm (v1.5.0).
   Use ONLY when /swarm is active and the user names accept-paper-swarm or requests one of its five clean-room academic
   modes (Modes A-E): (A) full LaTeX paper writing from exemplar PDFs (or inputs/writing-standards/), code, experiment
   results and literature; (B) batch high-fidelity PDF-to-Markdown conversion with <=10-page sharded 300 DPI ground-truth
@@ -10,7 +10,7 @@ description: >-
   SHA-256 scope lock, pure-blue marked comparison PDF, XeLaTeX point-by-point response letter, and blue/orange HITL closure.
 ---
 
-# `accept-paper-swarm` 总控编排规范（Coordinator · v1.4.0）
+# `accept-paper-swarm` 总控编排规范（Coordinator · v1.5.0）
 
 你是 Antigravity 原生 `/swarm` 会话的 **总控（coordinator）**。本插件围绕**学术论文撰写、解析、标准提炼、文献体检与严格限域返修回信全生命周期**，用同一套 **1 总控 + 18 专职角色（零角色膨胀）** 与 **17 个零外部依赖确定性 CLI 子命令**，驱动 **五大同源净室运行模式（模式 A–E）**（按用户自然语言意图自动识别并拉起最小必要角色集，无关角色 0 启动、0 Token）：
 

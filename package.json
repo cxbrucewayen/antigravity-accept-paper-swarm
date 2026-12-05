@@ -1,7 +1,7 @@
 {
   "name": "antigravity-accept-paper-swarm",
-  "version": "1.4.0",
-  "description": "Academic paper writing, high-fidelity PDF-to-Markdown conversion, reusable writing-standard distillation, BibTeX verification, and strictly scoped LaTeX manuscript revision & dual-color response-letter swarm for Google Antigravity 2.0: 1 coordinator + 18 specialist agents and 17 zero-dependency deterministic CLI tools power five clean-room modes (Modes A-E).",
+  "version": "1.5.0",
+  "description": "Multi-host academic paper writing swarm for Google Antigravity /swarm, Claude Code, OpenAI Codex CLI and Gemini CLI: 1 coordinator + 18 specialist agents and 17 zero-dependency deterministic CLI tools power five clean-room modes (A-E): LaTeX paper writing, high-fidelity PDF-to-Markdown, writing-standard distillation, BibTeX verification and strictly scoped LaTeX revision with dual-color response letters; plus the aps-swarm headless orchestrator.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/cxbrucewayen/antigravity-accept-paper-swarm#readme",
@@ -14,6 +14,9 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "bin": {
+    "aps-swarm": "orchestrator/aps-swarm.mjs"
   },
   "scripts": {
     "validate": "node scripts/validate-plugin.mjs",
@@ -40,6 +43,11 @@
     "latex",
     "simulated-peer-review",
     "manuscript-revision",
-    "gemini"
+    "gemini",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "agent-skills",
+    "orchestrator"
   ]
 }

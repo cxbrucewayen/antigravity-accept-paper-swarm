@@ -19,5 +19,9 @@ jobs:
           node-version: '22'
       - name: Validate Official Antigravity Plugin Spec
         run: npm run validate
-      - name: Run Scoped Hooks, Coexistence & Scaffold Test Suite
+      - name: Build Claude Code / Codex / Gemini CLI bundles
+        run: npm run build:targets
+      - name: Validate per-host bundles
+        run: npm run validate:targets
+      - name: Run Scoped Hooks, Coexistence, Multi-host, Orchestrator & Scaffold Test Suite
         run: npm test

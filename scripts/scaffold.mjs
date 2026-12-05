@@ -39,8 +39,8 @@ function parseArgs(argv) {
  * VCS metadata, installed packages, gstack dev-time state, the runtime `work/` tree and the
  * runtime ownership manifest directory (`.accept-paper-swarm/`, plus `.<currentSlug>/` at runtime).
  */
-export const EXCLUDE_TOP = new Set(['.git', 'node_modules', '.gstack', 'work', '.accept-paper-swarm']);
-export const TEXT_EXT_RE = /\.(md|json|jsonl|mjs|js|ps1|sh|yml|yaml|svg|txt|tex)$/i;
+export const EXCLUDE_TOP = new Set(['.git', 'node_modules', '.gstack', 'work', '.accept-paper-swarm', 'dist']);
+export const TEXT_EXT_RE = /\.(md|json|jsonl|mjs|js|ps1|sh|yml|yaml|svg|txt|tex|toml|tmpl)$/i;
 /** Dotfiles without an extension that still carry the plugin slug (e.g. `.accept-paper-swarm/` in .gitignore). */
 export const TEXT_DOTFILES = new Set(['.gitignore', '.gitattributes']);
 
@@ -152,7 +152,7 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     manifest.name = slug;
     manifest.displayName = displayTitle;
-    manifest.description = `Domain-specific multi-agent /swarm plugin for ${domainDesc} on Google Antigravity 2.0, with coexistence-safe rules, scoped file-ownership hooks, and delivery contract gates.`;
+    manifest.description = `Domain-specific multi-agent /swarm plugin for ${domainDesc} on Google Antigravity 2.0 (also packaged for Claude Code, Codex CLI and Gemini CLI), with coexistence-safe rules, scoped file-ownership hooks, and delivery contract gates.`;
     if (repoUrl) {
       manifest.homepage = repoUrl;
       manifest.repository = { type: 'git', url: repoUrl };
@@ -164,7 +164,7 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
   if (fs.existsSync(pkgPath)) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     pkg.name = `antigravity-${slug}`;
-    pkg.description = `Google Antigravity 2.0 multi-agent /swarm plugin for ${domainDesc}.`;
+    pkg.description = `Multi-host (Antigravity /swarm, Claude Code, Codex CLI, Gemini CLI) multi-agent swarm plugin for ${domainDesc}.`;
     if (repoUrl) {
       pkg.homepage = `${repoUrl}#readme`;
       pkg.repository = { type: 'git', url: `${repoUrl}.git` };

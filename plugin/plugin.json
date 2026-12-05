@@ -1,8 +1,8 @@
 {
   "name": "accept-paper-swarm",
   "displayName": "Accept Paper Swarm",
-  "version": "1.4.0",
-  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and strictly scoped post-review or advisor LaTeX revision with dual-color point-by-point response letters for Google Antigravity 2.0 /swarm: 1 coordinator + 18 specialist roles and 17 deterministic CLI tools power five clean-room academic modes (Modes A-E) under zero-trust file ownership.",
+  "version": "1.5.0",
+  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and strictly scoped post-review or advisor LaTeX revision with dual-color point-by-point response letters for Google Antigravity 2.0 /swarm (also packaged for Claude Code, OpenAI Codex CLI and Gemini CLI): 1 coordinator + 18 specialist roles and 17 deterministic CLI tools power five clean-room academic modes (Modes A-E) under zero-trust file ownership.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "cxbrucewayen",

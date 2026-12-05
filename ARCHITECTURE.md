@@ -1,4 +1,4 @@
-# Architecture / 架构说明（`accept-paper-swarm` v1.4.0）
+# Architecture / 架构说明（`accept-paper-swarm` v1.5.0）
 
 This document describes how the `1 + 18` role academic paper writing, 300 DPI PDF-to-Markdown conversion, per-chapter `0—7` writing-standard distillation, BibTeX verification, and contract-scoped LaTeX revision & dual-color response-letter swarm is layered on Google Antigravity 2.0's native `/swarm`, which invariants the hooks enforce, how the Stop gate settles sharded vs. main worker turns, what the **17-subcommand** deterministic `paper-tools-cli.mjs` engine owns, how 3-zone clean-room isolation works across Modes A / B / C / D / E (`paper-revision`), and how this plugin coexists with other swarm plugins.
 本文档说明 `1 + 18` 角色学术论文写作、300 DPI 高保真 PDF 转 Markdown、按章 `0—7` 写作标准包提炼、文献核查与严格限域返修及双色审稿回信集群如何分层构建在 Antigravity 2.0 原生 `/swarm` 之上、钩子强制执行哪些硬不变量、Stop 门禁如何结算分片与主实例回合、17 子命令确定性 CLI 引擎负责什么、五大同源模式的三区物理隔离如何运作，以及如何与其它 Swarm 插件共存。完整契约见 [docs/specs/accept-paper-swarm-arch.md](./docs/specs/accept-paper-swarm-arch.md) 与 [docs/specs/flow5-paper-revision-arch.md](./docs/specs/flow5-paper-revision-arch.md)。
@@ -205,3 +205,25 @@ export function responseLetterLint({ cwd, responsePath, revisedTexDir, revisedLo
 | Multi-role negotiation, revise loops, blind dual-gate checks, mid-run human steering | `/swarm` plugin (this repo) | paper writing, sharded 300 DPI PDF blind checks, and Mode E scoped revision + dual-color response letters |
 | Fixed DAG or large deterministic map-reduce | `run_workflow` | fixed scripted pipeline without peer-to-peer revision negotiation |
 | One delegated task | `invoke_subagent` | one deep code search, one browser session |
+
+---
+
+## 10. Multi-host Layer (v1.5.0) / 多宿主层
+
+`plugin/` 仍是 Antigravity 插件本体和唯一源。v1.5.0 在不改变上述任何 Antigravity 行为的前提下，新增以下三部分：
+
+- **宿主无关判定**：`evaluateWorkerWrite` / `evaluateRoleAgnosticWrite` / `evaluateSessionGuards`（`lib-swarm-scope.mjs`），以及 `evaluateDeliveryText`（`stop-gate.mjs`）。
+- **身份链与宿主适配器**：`hooks/core/`、`hooks/adapters/`、统一入口 `hooks/hook-entry.mjs --host <h>`。
+- **运行时 CLI** `hooks/aps-runtime-cli.mjs`：文件看板、role-gate、快照越权审计、运行标记、Codex 工作区钩子。
+
+`scripts/build-targets.mjs` 由此生成 Claude Code、Codex、Gemini CLI 三家插件包；`orchestrator/aps-swarm.mjs` 把三家 CLI 当作无头 worker 调度。
+
+| 宿主 | 写前角色锁 | 交付门禁 | 钩子位置 |
+| :--- | :--- | :--- | :--- |
+| Antigravity | transcript 身份 | Stop（本文第 5 节） | `plugin/hooks.json` |
+| Claude Code | `agent_type` | SubagentStop | 插件 `hooks/hooks.json` |
+| Codex CLI | `agent_type`（0.173 实测） | SubagentStop | 工作区 `.codex/hooks.json`（插件自带钩子不被 CLI 加载） |
+| Gemini CLI | 仅角色无关不变量 | 总控调用 `role-gate` | 扩展 `hooks/hooks.json` |
+| `aps-swarm` | `APS_ROLE` | 每轮 `role-gate` + 续跑 | 继承所用宿主 |
+
+所有宿主共用同一道主防线：每个波次的 `snapshot` / `ownership-audit`（SHA-256 对比，HARD 违规自动回滚或隔离）。完整设计与实测结论见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md)。

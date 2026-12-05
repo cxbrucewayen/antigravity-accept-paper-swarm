@@ -2,15 +2,24 @@
 <#
 .SYNOPSIS
   Uninstall this Antigravity Swarm plugin from global config or a specific workspace.
+  -Target claude-code|codex|gemini-cli|all removes another host CLI's install (delegates to scripts/install.mjs).
 #>
 param(
-  [string]$Workspace = ""
+  [string]$Workspace = "",
+  [string]$Target = "antigravity"
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Manifest = Get-Content (Join-Path $RepoRoot "plugin\plugin.json") -Raw | ConvertFrom-Json
 $Slug = $Manifest.name
+
+if ($Target -ne "antigravity") {
+  $InstallArgs = @((Join-Path $RepoRoot "scripts\install.mjs"), "--host", $Target, "--uninstall")
+  if ($Workspace) { $InstallArgs += @("--workspace", $Workspace) }
+  & node @InstallArgs
+  exit $LASTEXITCODE
+}
 
 if ($Workspace) {
   $PluginDest = Join-Path (Resolve-Path $Workspace) ".agents\plugins\$Slug"

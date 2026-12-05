@@ -2,20 +2,32 @@
 set -euo pipefail
 
 WORKSPACE=""
+TARGET="antigravity"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --workspace)
       WORKSPACE="$2"
       shift 2
       ;;
+    --host)
+      TARGET="$2"
+      shift 2
+      ;;
     *)
-      echo "Usage: bash ./uninstall.sh [--workspace /path/to/project]" >&2
+      echo "Usage: bash ./uninstall.sh [--host antigravity|claude-code|codex|gemini-cli|all] [--workspace /path/to/project]" >&2
       exit 2
       ;;
   esac
 done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ "$TARGET" != "antigravity" ]]; then
+  if [[ -n "$WORKSPACE" ]]; then
+    exec node "$REPO_ROOT/scripts/install.mjs" --host "$TARGET" --uninstall --workspace "$WORKSPACE"
+  fi
+  exec node "$REPO_ROOT/scripts/install.mjs" --host "$TARGET" --uninstall
+fi
 SLUG="$(node -e "const fs=require('fs'); console.log(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).name)" "$REPO_ROOT/plugin/plugin.json")"
 
 if [[ -n "$WORKSPACE" ]]; then

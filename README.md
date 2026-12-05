@@ -1,12 +1,12 @@
 # Accept Paper Swarm (`antigravity-accept-paper-swarm`)
 
-> **Academic paper writing, 300 DPI PDF-to-Markdown, writing-standard distillation, BibTeX verification & strictly scoped LaTeX revision + dual-color response-letter swarm for Google Antigravity 2.0**
+> **Academic paper writing, 300 DPI PDF-to-Markdown, writing-standard distillation, BibTeX verification & strictly scoped LaTeX revision + dual-color response-letter swarm for Google Antigravity 2.0 — also packaged for Claude Code, OpenAI Codex CLI and Gemini CLI, plus the `aps-swarm` headless orchestrator**
 > **全流程学术论文写作与限域返修集群：五大同源净室模式 · 每 `<=10` 页 300 DPI 分片盲核 · 按章 `0—7` 写作标准包 · 严格限域 SHA-256 返修锁 · 纯蓝对比 PDF + 内置 XeLaTeX 审稿回信双色闭环**
 
 [![CI](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml/badge.svg)](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
-[![Version](https://img.shields.io/badge/version-1.4.0-0F766E.svg)](./package.json)
+[![Version](https://img.shields.io/badge/version-1.5.0-0F766E.svg)](./package.json)
 [![Roles](https://img.shields.io/badge/agents-1%20coordinator%20%2B%2018%20specialists-6D28D9.svg)](#3-stages-9-groups-18-roles--阶段-9-组-18-个专职角色)
 
 ---
@@ -106,6 +106,55 @@ npm test           # zero-trust hooks, stop gate, 17-subcommand paper-tools CLI,
 仅在获准锚点内修稿（未决项标橙色 \authorcheck{TBD: ...}，正文零审稿补丁腔），编译洁净终稿、纯蓝对比 PDF 与内置 XeLaTeX 审稿回信 PDF，
 经 revision-scope-audit、marked-manuscript verify 与 response-letter-lint 全绿后净室导出至 deliverables/。
 ```
+
+---
+
+### 2.5 Multi-host: Claude Code · Codex (GPT) · Gemini CLI · `aps-swarm` / 多宿主使用
+
+`plugin/` 仍是 Antigravity 插件本体和唯一源。其他三家 CLI 的插件包由 `scripts/build-targets.mjs` 从 `plugin/` 和 `hosts/<host>/` 生成到 `dist/<host>/`，生成时只做三件事：
+
+- skill 正文原样复制，每个 SKILL.md 开头加一段"宿主适配"前言，指向 `runtime/<host>.md`；
+- 自动生成 18 个 `aps-<role>` 子代理；
+- 钩子统一走 `hooks/hook-entry.mjs --host <host>`。
+
+```bash
+npm run build:targets && npm run validate:targets          # 构建并校验三家插件包
+node scripts/install.mjs --host claude-code               # Claude Code：本地 marketplace + 用户级安装
+node scripts/install.mjs --host codex --workspace <论文目录> # Codex：插件 + 18 个角色代理 + 工作区钩子
+node scripts/install.mjs --host gemini-cli                # Gemini CLI：extensions install
+node scripts/install.mjs --host all --dry-run             # 只打印步骤，不做任何改动
+# 卸载：同一命令加 --uninstall；也可用 ./install.ps1 -Target <host> / bash install.sh --host <host>
+```
+
+| | 启动方式 | 写前角色锁 | 子代理交付门禁 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Antigravity** | `/swarm 启动 accept-paper-swarm ...` | ✅ transcript 身份 | ✅ Stop | 原生 `/swarm` 看板与 `swarm_wait` |
+| **Claude Code** | `/accept-paper-swarm:start <任务>` | ✅ `agent_type` | ✅ SubagentStop | 子代理 `accept-paper-swarm:aps-<role>` 预加载角色 skill |
+| **Codex CLI** | `codex` 中说"用 accept-paper-swarm 模式 D …" | ✅ `agent_type`（codex-cli 0.173 实测） | ✅ SubagentStop | 插件自带钩子不生效，钩子装在**工作区** `.codex/hooks.json`：需信任项目文件夹，并在 `/hooks` 批准 |
+| **Gemini CLI** | `/accept-paper-swarm <任务>` | ⚠️ 仅角色无关不变量 | ⚠️ 总控调用 `aps-runtime-cli role-gate` | 宿主不提供子代理身份和子代理结束事件 |
+| **`aps-swarm` 编排器** | `aps-swarm run --mode bib-audit ...` | ✅ `APS_ROLE` | ✅ 每轮 role-gate + 自动续跑 | 三家 CLI 当无头 worker，可按角色混用 |
+
+**通用保障**：
+
+- 每个波次前后都做 `aps-runtime-cli snapshot` / `ownership-audit`（SHA-256 对比）。shell 重定向等绕过写前钩子的越权写入，会被判为 HARD 违规，自动回滚或隔离到 `work/.quarantine/`。
+- 运行期间，`aps-runtime-cli run start` 对所有代理开启只读保护：`src/`、`data/`、`inputs/`、`results/`、返修基线、`.cls/.sty/.bst`。
+
+**无头编排器 `aps-swarm`**（本版本支持模式 D；模式 A/B/C/E 请在宿主 CLI 中使用原生插件）：
+
+```bash
+aps-swarm doctor --worker claude-code      # 自检：无头运行 / 写文件 / 续跑 / 钩子 / 视觉金丝雀
+aps-swarm run --mode bib-audit --cwd <论文目录> --bib refs/references.bib --tex paper/main.tex --worker codex
+aps-swarm run --mode bib-audit --cwd <论文目录> --bib refs/references.bib --route route.json   # 按角色混用模型
+# route.json: { "default": "claude-code", "roles": { "lit-checker": "codex" } }
+```
+
+编排器从 `brief-templates.md` 读取 #7B/#8B 派单模板，然后按以下流程推进：
+
+1. 并行运行 `lit-researcher` 各分片；
+2. 运行 `lit-checker`，结论为 REVISE 时按分片续跑返工；
+3. 结论为 PASS 后执行 `bib-canonicalize`，写回 `.bib` 并保留 `.bak` 备份。
+
+运行记录在 `work/.aps-swarm/<run>/summary.json`。详细设计见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md)。
 
 ---
 
