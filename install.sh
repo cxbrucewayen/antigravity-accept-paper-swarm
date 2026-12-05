@@ -45,7 +45,7 @@ cp -R "$PLUGIN_SRC" "$PLUGIN_DEST"
 chmod +x "$PLUGIN_DEST"/hooks/*.mjs 2>/dev/null || true
 
 echo "==> [3/3] Running automated hook & coexistence test suite..."
-(cd "$REPO_ROOT" && node --test tests/*.test.mjs)
+(cd "$REPO_ROOT" && node --test --test-concurrency=1 tests/*.test.mjs)
 
 echo ""
 echo "SUCCESS! Installed Antigravity Swarm plugin '$SLUG' -> $PLUGIN_DEST"

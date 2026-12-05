@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
- * Antigravity Swarm Plugin Spec & Coexistence Validator.
- * Verifies official Antigravity 2.0 plugin constraints + multi-swarm coexistence best practices.
+ * Antigravity Swarm Plugin Spec, Coexistence & 19-Skill Completeness Validator (v1.4.0).
+ * Verifies official Antigravity 2.0 plugin constraints + multi-swarm coexistence +
+ * accept-paper-swarm 1+18 specialist skill, playbook, 5 shared reference manuals &
+ * built-in XeLaTeX response-letter template SHA-256 integrity contracts.
  */
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { PAPER_SWARM_ROLES } from '../plugin/hooks/lib-swarm-scope.mjs';
 
 const ALLOWED_PLUGIN_FIELDS = new Set([
   'name',
@@ -22,6 +26,12 @@ const ALLOWED_PLUGIN_FIELDS = new Set([
 const GROUPED_HOOK_EVENTS = new Set(['PreToolUse', 'PostToolUse']);
 const FLAT_HOOK_EVENTS = new Set(['SessionStart', 'PreInvocation', 'PostInvocation', 'Stop']);
 const GSTACK_COLLISION_RE = /^(pm-|qa-|reviewer)/i;
+const LEGACY_PLACEHOLDER_SUFFIXES = ['planner', 'producer', 'verifier'];
+const LEGACY_ROLE_MENTIONS_RE = /@(lead-planner|producer|auditor|verifier)\b/;
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function parseArgs(argv) {
   const out = {};
@@ -178,8 +188,9 @@ export function validatePlugin(pluginDir) {
     }
   }
 
-  // 4. Validate skills/*/SKILL.md
+  // 4. Validate skills/*/SKILL.md + 1+18 specialist architecture invariants
   const skillsDir = path.join(root, 'skills');
+  let isPaperSwarmLayout = false;
   if (!fs.existsSync(skillsDir)) {
     errors.push('Missing skills/ directory.');
   } else {
@@ -215,6 +226,16 @@ export function validatePlugin(pluginDir) {
       if (!descMatch) {
         errors.push(`skills/${dir.name}/SKILL.md frontmatter is missing "description".`);
       }
+
+      if (pluginName && dir.name.startsWith(`${pluginName}-`)) {
+        const roleSuffix = dir.name.slice(pluginName.length + 1);
+        if (roleSuffix.length > 24) {
+          errors.push(`Specialist role suffix "${roleSuffix}" in skills/${dir.name} exceeds Antigravity 24-char roster limit (${roleSuffix.length} chars).`);
+        }
+        if (GSTACK_COLLISION_RE.test(roleSuffix)) {
+          errors.push(`Specialist role suffix "${roleSuffix}" in skills/${dir.name} collides with gstack-swarm guard regex (pm-*/qa-*/reviewer*).`);
+        }
+      }
     }
 
     if (pluginName) {
@@ -223,10 +244,134 @@ export function validatePlugin(pluginDir) {
         errors.push(`Missing orchestrator skill at skills/${pluginName}/SKILL.md.`);
       }
       const briefs = path.join(skillsDir, pluginName, 'references', 'brief-templates.md');
+      const playbooks = path.join(skillsDir, pluginName, 'references', 'collaboration-playbooks.md');
+      isPaperSwarmLayout = pluginName === 'accept-paper-swarm' || fs.existsSync(briefs);
+
       if (fs.existsSync(briefs)) {
         const briefText = fs.readFileSync(briefs, 'utf8');
         if (!briefText.includes(`[swarm:${pluginName}]`)) {
           warnings.push(`skills/${pluginName}/references/brief-templates.md does not include "[swarm:${pluginName}]" isolation markers.`);
+        }
+      } else if (isPaperSwarmLayout) {
+        errors.push(`Missing required dispatch brief templates at skills/${pluginName}/references/brief-templates.md.`);
+      }
+
+      if (isPaperSwarmLayout) {
+        if (!fs.existsSync(playbooks)) {
+          errors.push(`Missing required collaboration playbooks at skills/${pluginName}/references/collaboration-playbooks.md.`);
+        }
+        const sharedManuals = [
+          'academic-prose-and-expression.md',
+          'rigor-and-writing-pitfalls.md',
+          'figure-table-standards.md',
+          'iclr-review-defect-catalog.md',
+          'reviewer-response-playbook.md',
+        ];
+        for (const manual of sharedManuals) {
+          const manualPath = path.join(skillsDir, pluginName, 'references', manual);
+          if (!fs.existsSync(manualPath)) {
+            errors.push(`Missing required reference manual at skills/${pluginName}/references/${manual}.`);
+          }
+        }
+
+        // Verify built-in XeLaTeX response-letter template & SHA-256 tamper lock
+        const responseTplDir = path.join(root, 'assets', 'templates', 'response-letter');
+        const responseManifestPath = path.join(responseTplDir, 'template-manifest.json');
+        const responseStyPath = path.join(responseTplDir, 'response-template.sty');
+        const requiredTplFiles = [
+          'response-template.sty',
+          'main.tex',
+          'metadata.tex',
+          'responses/cover-letter.tex',
+          'responses/editor.tex',
+          'responses/reviewer-N.tex',
+          'responses/closing.tex',
+        ];
+        let tplManifest = null;
+        if (!fs.existsSync(responseManifestPath)) {
+          errors.push('Missing required response-letter template manifest at assets/templates/response-letter/template-manifest.json.');
+        } else {
+          try {
+            tplManifest = JSON.parse(fs.readFileSync(responseManifestPath, 'utf8'));
+          } catch (err) {
+            errors.push(`Invalid JSON in assets/templates/response-letter/template-manifest.json: ${err.message}`);
+          }
+        }
+        if (tplManifest && typeof tplManifest === 'object') {
+          if (typeof tplManifest.stySha256 !== 'string' || !/^[0-9a-f]{64}$/.test(tplManifest.stySha256)) {
+            errors.push('assets/templates/response-letter/template-manifest.json must declare a valid 64-char lowercase hex "stySha256".');
+          }
+          const declaredFiles = Array.isArray(tplManifest.files) ? tplManifest.files : [];
+          for (const reqRel of requiredTplFiles) {
+            if (!declaredFiles.includes(reqRel)) {
+              errors.push(`assets/templates/response-letter/template-manifest.json "files" is missing "${reqRel}".`);
+            }
+          }
+          for (const relFile of new Set([...requiredTplFiles, ...declaredFiles])) {
+            if (typeof relFile !== 'string' || !relFile.trim() || relFile.includes('..') || path.isAbsolute(relFile)) {
+              errors.push(`Invalid file entry "${relFile}" in response-letter/template-manifest.json.`);
+              continue;
+            }
+            const fullTplFile = path.join(responseTplDir, ...relFile.split('/'));
+            if (!fs.existsSync(fullTplFile) || !fs.statSync(fullTplFile).isFile() || fs.statSync(fullTplFile).size === 0) {
+              errors.push(`Missing or empty required response-letter template file: assets/templates/response-letter/${relFile}`);
+            }
+          }
+        }
+        if (!fs.existsSync(responseStyPath)) {
+          errors.push('Missing required response-letter stylesheet at assets/templates/response-letter/response-template.sty.');
+        } else {
+          const styBuf = fs.readFileSync(responseStyPath);
+          const actualStySha256 = crypto.createHash('sha256').update(styBuf).digest('hex');
+          if (tplManifest && typeof tplManifest.stySha256 === 'string' && /^[0-9a-f]{64}$/.test(tplManifest.stySha256)) {
+            if (actualStySha256 !== tplManifest.stySha256) {
+              errors.push(
+                `assets/templates/response-letter/response-template.sty SHA-256 mismatch: expected ${tplManifest.stySha256}, got ${actualStySha256}.`
+              );
+            }
+          }
+          const styText = styBuf.toString('utf8');
+          const lowerSty = styText.toLowerCase();
+          if ((pluginName && lowerSty.includes(pluginName.toLowerCase())) || lowerSty.includes('accept-paper-swarm')) {
+            errors.push(
+              'assets/templates/response-letter/response-template.sty must not contain plugin slug literals so scaffold preserves stySha256.'
+            );
+          }
+        }
+        for (const tplFile of walkFiles(responseTplDir)) {
+          if (/\.(?:pdf|png|jpe?g|webp|ps1)$/i.test(tplFile)) {
+            errors.push(`Forbidden binary/script leftover in built-in response-letter template: ${path.relative(root, tplFile)}`);
+          }
+        }
+
+        // Reject deprecated v0.2.0 placeholder skill directories and dangling references
+        for (const legacy of LEGACY_PLACEHOLDER_SUFFIXES) {
+          const legacyDir = path.join(skillsDir, `${pluginName}-${legacy}`);
+          if (fs.existsSync(legacyDir)) {
+            errors.push(`Deprecated v0.2.0 placeholder skill directory must be removed: skills/${pluginName}-${legacy}`);
+          }
+        }
+        const danglingSkillRe = new RegExp(`\\b${escapeRegExp(pluginName)}-(?:planner|producer|verifier)\\b`);
+        for (const targetSubdir of [skillsDir, path.join(root, 'rules')]) {
+          for (const f of walkFiles(targetSubdir)) {
+            if (!/\.(md|json)$/i.test(f)) continue;
+            const txt = fs.readFileSync(f, 'utf8');
+            const relF = path.relative(root, f);
+            if (danglingSkillRe.test(txt)) {
+              errors.push(`Dangling deprecated placeholder skill reference found in ${relF}`);
+            }
+            if (LEGACY_ROLE_MENTIONS_RE.test(txt)) {
+              errors.push(`Dangling deprecated placeholder role mention (@lead-planner/@producer/@auditor/@verifier) found in ${relF}`);
+            }
+          }
+        }
+
+        // Verify all 18 specialist role skills exist
+        for (const role of PAPER_SWARM_ROLES) {
+          const expectedSkill = path.join(skillsDir, `${pluginName}-${role}`, 'SKILL.md');
+          if (!fs.existsSync(expectedSkill)) {
+            errors.push(`Missing required specialist role skill: skills/${pluginName}-${role}/SKILL.md`);
+          }
         }
       }
     }
@@ -248,26 +393,50 @@ export function validatePlugin(pluginDir) {
   }
 
   // 6. Check zero hardcoded personal paths inside plugin/
-  const personalPathRe = /(?:C:\\\\Users\\\\[a-zA-Z0-9._-]+|C:\\Users\\[a-zA-Z0-9._-]+|\/Users\/[a-zA-Z0-9._-]+\/|\/home\/[a-zA-Z0-9._-]+\/)/;
+  const personalPathRe = new RegExp(
+    '(?:C:\\\\\\\\Users\\\\\\\\[a-zA-Z0-9._-]+|C:\\\\' +
+      'Users\\\\[a-zA-Z0-9._-]+|/' +
+      'Users/[a-zA-Z0-9._-]+/|/' +
+      'home/[a-zA-Z0-9._-]+/)'
+  );
   for (const file of walkFiles(root)) {
-    if (!/\.(mjs|js|ts|json|md|sh|ps1|svg)$/i.test(file)) continue;
+    if (!/\.(mjs|js|ts|json|md|sh|ps1|svg|tex|sty)$/i.test(file)) continue;
     const content = fs.readFileSync(file, 'utf8');
     if (personalPathRe.test(content)) {
       errors.push(`Hardcoded personal home path detected in ${path.relative(root, file)}`);
     }
   }
 
-  // 7. Check repo-level ownership example for gstack-swarm role collisions (advisory)
+  // 7. Check repo-level ownership example for gstack-swarm role collisions & 18-role alignment
   const ownershipExample = path.resolve(root, '..', 'examples', 'swarm-ownership.example.json');
   if (fs.existsSync(ownershipExample)) {
     try {
       const map = JSON.parse(fs.readFileSync(ownershipExample, 'utf8'));
-      for (const roleName of Object.keys(map)) {
-        const clean = roleName.replace(/^@/, '');
-        if (GSTACK_COLLISION_RE.test(clean)) {
-          warnings.push(
-            `Role "${clean}" in examples/swarm-ownership.example.json matches gstack-swarm's built-in role regex (pm-*/qa-*/reviewer*). Rename it (e.g. "${pluginName}-${clean}") to avoid cross-plugin collisions.`
-          );
+      if (!map || typeof map !== 'object' || Array.isArray(map)) {
+        errors.push('examples/swarm-ownership.example.json root must be a JSON object.');
+      } else {
+        for (const roleName of Object.keys(map)) {
+          const clean = roleName.replace(/^@/, '');
+          if (clean.length > 24) {
+            errors.push(`Role "${clean}" in examples/swarm-ownership.example.json exceeds 24 characters.`);
+          }
+          if (GSTACK_COLLISION_RE.test(clean)) {
+            warnings.push(
+              `Role "${clean}" in examples/swarm-ownership.example.json matches gstack-swarm's built-in role regex (pm-*/qa-*/reviewer*). Rename it (e.g. "${pluginName}-${clean}") to avoid cross-plugin collisions.`
+            );
+          }
+        }
+        if (isPaperSwarmLayout) {
+          for (const legacy of ['lead-planner', 'producer', 'auditor', 'verifier']) {
+            if (Object.hasOwn(map, legacy)) {
+              errors.push(`examples/swarm-ownership.example.json still contains legacy v0.2.0 role "${legacy}".`);
+            }
+          }
+          for (const role of PAPER_SWARM_ROLES) {
+            if (!Object.hasOwn(map, role)) {
+              errors.push(`examples/swarm-ownership.example.json is missing required role "${role}".`);
+            }
+          }
         }
       }
     } catch (err) {

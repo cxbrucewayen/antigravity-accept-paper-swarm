@@ -40,7 +40,7 @@ Copy-Item -Recurse -Force $PluginSrc $PluginDest
 Write-Host "==> [3/3] Running automated hook & coexistence test suite..." -ForegroundColor Cyan
 Push-Location $RepoRoot
 try {
-  & node --test tests/*.test.mjs
+  & node --test --test-concurrency=1 tests/*.test.mjs
   if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
 } finally {
   Pop-Location

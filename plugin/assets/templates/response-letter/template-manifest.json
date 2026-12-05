@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "templateId": "response-letter",
+  "engine": "xelatex",
+  "styFile": "response-template.sty",
+  "stySha256": "45b6363bfd4adf0ce13c93bc9be3ba3a85c7c8c35607c3ee9b57521f232a8156",
+  "files": [
+    "response-template.sty",
+    "main.tex",
+    "metadata.tex",
+    "responses/cover-letter.tex",
+    "responses/editor.tex",
+    "responses/reviewer-N.tex",
+    "responses/closing.tex"
+  ]
+}

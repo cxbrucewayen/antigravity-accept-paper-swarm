@@ -1,14 +1,276 @@
 {
-  "lead-planner": {
-    "allow": ["work/plan/**", ".accept-paper-swarm/**"],
-    "deny": ["work/deliverables/**"]
+  "pdf-reader": {
+    "allow": [
+      "work/01-exemplars/parsed/**",
+      "work/blackboard/tickets/pdf-reader*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "src/**",
+      "data/**",
+      "inputs/**"
+    ]
   },
-  "producer": {
-    "allow": ["work/drafts/**", "work/deliverables/**"],
-    "deny": ["work/reviews/**", ".accept-paper-swarm/**"]
+  "pdf-checker": {
+    "allow": [
+      "work/01-exemplars/audit/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/pdf-checker*.json"
+    ],
+    "deny": [
+      "work/01-exemplars/parsed/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
   },
-  "auditor": {
-    "allow": ["work/reviews/**"],
-    "deny": ["work/drafts/**", "work/deliverables/**"]
+  "style-builder": {
+    "allow": [
+      "work/02-style/output/**",
+      "work/02-style/process/**",
+      "work/blackboard/tickets/style-builder*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "src/**",
+      "data/**"
+    ]
+  },
+  "style-checker": {
+    "allow": [
+      "work/02-style/audit/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/style-checker*.json"
+    ],
+    "deny": [
+      "work/02-style/output/**",
+      "work/02-style/process/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "asset-organizer": {
+    "allow": [
+      "work/03-assets/output/**",
+      "work/blackboard/tickets/asset-organizer*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "src/**",
+      "data/**",
+      "inputs/**",
+      "results/**"
+    ]
+  },
+  "asset-checker": {
+    "allow": [
+      "work/03-assets/audit/**",
+      "work/blackboard/hitl-wave1-questions.json",
+      "work/blackboard/assumption-ledger.json",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/asset-checker*.json"
+    ],
+    "deny": [
+      "work/03-assets/output/**",
+      "src/**",
+      "data/**"
+    ]
+  },
+  "lit-researcher": {
+    "allow": [
+      "work/04-literature/cards/**",
+      "work/04-literature/references.bib",
+      "work/blackboard/tickets/lit-researcher*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "work/06-drafts/**",
+      "work/09-revisions/**"
+    ]
+  },
+  "lit-checker": {
+    "allow": [
+      "work/04-literature/audit/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/lit-checker*.json"
+    ],
+    "deny": [
+      "work/04-literature/cards/**",
+      "work/04-literature/references.bib"
+    ]
+  },
+  "outline-planner": {
+    "allow": [
+      "work/05-outline/output/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/outline-planner*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "work/06-drafts/**",
+      "work/09-revisions/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "draft-writer": {
+    "allow": [
+      "work/06-drafts/sections/**",
+      "work/blackboard/tickets/draft-writer*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "**/references.bib",
+      "work/09-revisions/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "draft-checker": {
+    "allow": [
+      "work/06-drafts/audit/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/draft-checker*.json"
+    ],
+    "deny": [
+      "work/06-drafts/sections/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "latex-typesetter": {
+    "allow": [
+      "work/07-latex/venue-profile.json",
+      "work/07-latex/pass-a/build/**",
+      "work/07-latex/pass-b/build/**",
+      "work/07-latex/pass-marked/build/**",
+      "work/07-latex/response-letter/build/**",
+      "deliverables/**",
+      "work/deliverables/**",
+      "work/blackboard/tickets/latex-typesetter*.json",
+      "work/blackboard/tickets/latex-overflow*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "**/references.bib",
+      "**/*.cls",
+      "**/*.sty",
+      "**/*.bst",
+      "work/06-drafts/**",
+      "work/09-revisions/**"
+    ]
+  },
+  "latex-checker": {
+    "allow": [
+      "work/07-latex/pass-a/audit/**",
+      "work/07-latex/pass-b/audit/**",
+      "work/07-latex/pass-marked/audit/**",
+      "work/07-latex/response-letter/audit/**",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/latex-checker*.json"
+    ],
+    "deny": [
+      "work/07-latex/pass-a/build/**",
+      "work/07-latex/pass-b/build/**",
+      "work/07-latex/pass-marked/build/**",
+      "work/07-latex/response-letter/build/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "sim-critic": {
+    "allow": [
+      "work/08-reviews/critics/**",
+      "work/blackboard/tickets/sim-critic*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "work/06-drafts/**",
+      "work/07-latex/**",
+      "work/09-revisions/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "critic-checker": {
+    "allow": [
+      "work/05-outline/audit/**",
+      "work/08-reviews/audit/**",
+      "work/09-revisions/hitl-revision-questions.json",
+      "work/blackboard/hitl-wave3-questions.json",
+      "work/blackboard/progress-ledger.jsonl",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/critic-checker*.json"
+    ],
+    "deny": [
+      "work/08-reviews/critics/**",
+      "work/09-revisions/sections/**",
+      "work/09-revisions/working-copy/**",
+      "work/09-revisions/response-letter/**",
+      "work/09-revisions/reports/**",
+      "work/09-revisions/trace/**",
+      "work/09-revisions/baseline/**",
+      "work/09-revisions/revision-contract.json",
+      "deliverables/**",
+      "work/deliverables/**"
+    ]
+  },
+  "paper-reviser": {
+    "allow": [
+      "work/09-revisions/sections/**",
+      "work/09-revisions/working-copy/**",
+      "work/09-revisions/response-letter/**",
+      "work/09-revisions/reports/**",
+      "work/09-revisions/trace/**",
+      "work/blackboard/tickets/paper-reviser*.json"
+    ],
+    "deny": [
+      "work/**/audit/**",
+      "**/references.bib",
+      "work/09-revisions/baseline/**",
+      "work/09-revisions/revision-contract.json",
+      "**/*.cls",
+      "**/*.sty",
+      "**/*.bst",
+      "work/06-drafts/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "revision-checker": {
+    "allow": [
+      "work/09-revisions/audit/**",
+      "work/blackboard/progress-ledger.jsonl",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/revision-checker*.json"
+    ],
+    "deny": [
+      "work/09-revisions/sections/**",
+      "work/09-revisions/working-copy/**",
+      "work/09-revisions/response-letter/**",
+      "work/09-revisions/reports/**",
+      "work/09-revisions/trace/**",
+      "work/deliverables/**",
+      "deliverables/**"
+    ]
+  },
+  "deai-checker": {
+    "allow": [
+      "work/06-drafts/audit/deai-*.md",
+      "work/09-revisions/audit/deai-*.md",
+      "work/blackboard/state.json",
+      "work/blackboard/tickets/deai-checker*.json"
+    ],
+    "deny": [
+      "work/06-drafts/sections/**",
+      "work/09-revisions/sections/**",
+      "work/09-revisions/working-copy/**",
+      "work/09-revisions/response-letter/**",
+      "work/09-revisions/reports/**",
+      "work/09-revisions/trace/**",
+      "work/05-outline/**",
+      "work/08-reviews/**",
+      "deliverables/**",
+      "work/deliverables/**"
+    ]
   }
 }

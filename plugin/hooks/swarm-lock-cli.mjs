@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Self-contained CLI helper for managing THIS plugin's session-scoped freezes and explicit worker locks.
- * Workers invoke it directly via: `node "$PLUGIN_ROOT/hooks/swarm-lock-cli.mjs" <subcommand> ...`
+ * Workers invoke it directly via: `node "<plugin-root>/hooks/swarm-lock-cli.mjs" <subcommand> ...`
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -9,29 +9,13 @@ import {
   checkSwarmOwnership,
   freezeSessionsDir,
   locksDir,
+  parseSafeFlags,
   pluginSlug,
   sanitizeId,
 } from './lib-swarm-scope.mjs';
 
-function parseFlags(argv) {
-  const out = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith('--')) {
-      const k = a.slice(2);
-      const next = argv[i + 1];
-      if (!next || next.startsWith('--')) out[k] = true;
-      else {
-        out[k] = next;
-        i++;
-      }
-    }
-  }
-  return out;
-}
-
 const [cmd, ...rest] = process.argv.slice(2);
-const flags = parseFlags(rest);
+const flags = parseSafeFlags(rest);
 const slug = pluginSlug();
 
 if (cmd === 'set') {
@@ -73,7 +57,7 @@ if (cmd === 'set') {
   }
 } else if (cmd === 'freeze-session') {
   const id = String(flags.session || flags.id || '');
-  const targetDir = String(flags.dir || rest[0] || process.cwd());
+  const targetDir = String(flags.dir || flags._[0] || process.cwd());
   if (!id) {
     console.error('Usage: node swarm-lock-cli.mjs freeze-session --session <conversationId> --dir <path>');
     process.exit(2);

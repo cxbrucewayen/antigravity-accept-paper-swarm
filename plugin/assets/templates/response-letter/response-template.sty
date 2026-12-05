@@ -1,0 +1,337 @@
+%% =====================================================================
+%%  Reusable style for point-by-point responses to editors and reviewers.
+%%  Dual-color convention:
+%%    - Black: verbatim editor and reviewer comments / unchanged context
+%%    - Pure blue RGB(0,0,255): confirmed author responses and revisions
+%%    - Bold deep orange RGB(230,97,0): pending items via \authorcheck{...}
+%% =====================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{response-template}[2026/12/03 v1.4 Response letter template]
+
+\RequirePackage{iftex}
+\ifXeTeX\else
+  \PackageError{response-template}{XeLaTeX is required}{Compile with xelatex or latexmk -xelatex.}
+\fi
+
+\RequirePackage{fontspec}
+\RequirePackage{xeCJK}
+\defaultfontfeatures{Ligatures=TeX}
+\IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{}
+\IfFontExistsTF{TeX Gyre Heros}{\setsansfont{TeX Gyre Heros}}{}
+\IfFontExistsTF{TeX Gyre Cursor}{\setmonofont{TeX Gyre Cursor}}{}
+\IfFontExistsTF{FandolSong-Regular}{%
+  \setCJKmainfont{FandolSong-Regular}%
+  \IfFontExistsTF{FandolHei-Regular}{\setCJKsansfont{FandolHei-Regular}}{}%
+  \IfFontExistsTF{FandolFang-Regular}{\setCJKmonofont{FandolFang-Regular}}{}%
+}{}
+
+\RequirePackage[a4paper,top=22mm,bottom=22mm,left=24mm,right=24mm,headheight=14pt]{geometry}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\DeclareGraphicsExtensions{.pdf,.PDF,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{amsmath}
+\RequirePackage{amssymb}
+\RequirePackage{caption}
+\RequirePackage{subcaption}
+\RequirePackage{float}
+\RequirePackage{enumitem}
+\RequirePackage{microtype}
+\RequirePackage{setspace}
+\RequirePackage{titlesec}
+\RequirePackage{tocloft}
+\RequirePackage{fancyhdr}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{xparse}
+\RequirePackage{etoolbox}
+\RequirePackage{hyperref}
+
+%% --- Dual-color palette (pure blue RGB(0,0,255) + deep orange RGB(230,97,0)) ---
+\definecolor{APSRevBlue}{RGB}{0,0,255}
+\definecolor{ResponseBlue}{RGB}{0,0,255}
+\definecolor{APSAuthorOrange}{RGB}{230,97,0}
+\definecolor{AuthorCheckOrange}{RGB}{230,97,0}
+\definecolor{HeadingNavy}{HTML}{153A63}
+\definecolor{CommentBack}{HTML}{F5F6F8}
+\definecolor{RevisionBack}{HTML}{F2F7FF}
+\definecolor{RuleGray}{HTML}{C8CED6}
+\definecolor{MutedText}{HTML}{5E6875}
+
+%% --- Orange priority lock \ifAPSInAuthorCheck & semantic revision macros ---
+\newif\ifAPSInAuthorCheck
+\APSInAuthorCheckfalse
+\DeclareRobustCommand{\authorcheck}[1]{%
+  \leavevmode\begingroup
+  \APSInAuthorChecktrue
+  \normalfont\upshape\bfseries\color{APSAuthorOrange}[#1]%
+  \endgroup
+}
+\DeclareRobustCommand{\apsrev}[1]{%
+  \ifAPSInAuthorCheck
+    #1%
+  \else
+    \leavevmode\begingroup\color{ResponseBlue}#1\endgroup
+  \fi
+}
+\newenvironment{apsrevblock}{%
+  \par\begingroup
+  \ifAPSInAuthorCheck\else\color{ResponseBlue}\fi
+  \ignorespaces
+}{%
+  \par\endgroup\ignorespacesafterend
+}
+\NewDocumentEnvironment{contextexcerpt}{}{%
+  \par\begingroup\normalfont\color{black}``\ignorespaces
+}{%
+  \unskip''\par\endgroup
+}
+\pdfstringdefDisableCommands{%
+  \def\apsrev#1{#1}%
+  \def\authorcheck#1{[#1]}%
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=HeadingNavy,
+  urlcolor=ResponseBlue,
+  citecolor=ResponseBlue,
+  pdfborder={0 0 0}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt plus 1pt minus 1pt}
+\setstretch{1.12}
+\setlist{nosep,leftmargin=2em}
+\emergencystretch=2em
+\raggedbottom
+
+\titleformat{\section}
+  {\Large\bfseries\color{HeadingNavy}}
+  {}{0pt}{}
+  [\vspace{2pt}\color{RuleGray}\titlerule]
+\titlespacing*{\section}{0pt}{0pt}{13pt}
+
+\setlength{\cftbeforesecskip}{2pt}
+\setlength{\cftsecnumwidth}{0pt}
+\renewcommand{\cftsecfont}{\normalfont}
+\renewcommand{\cftsecpagefont}{\normalfont}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\setcounter{tocdepth}{1}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{MutedText}Response to Reviewers}
+\fancyhead[R]{\small\color{MutedText}\ManuscriptIDText}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\footrulewidth}{0pt}
+
+%% --- Metadata API ------------------------------------------------------
+\newcommand{\JournalText}{\authorcheck{TBD: Journal Name}}
+\newcommand{\ManuscriptIDText}{\authorcheck{TBD: Manuscript ID}}
+\newcommand{\ArticleTypeText}{Regular Paper}
+\newcommand{\PaperTitleText}{\authorcheck{TBD: Full Manuscript Title}}
+\newcommand{\ResponseDateText}{\today}
+\newcommand{\RevisionRoundText}{First Revision}
+\newcommand{\AuthorNameText}{The Authors}
+
+\newcommand{\SetJournal}[1]{\renewcommand{\JournalText}{#1}}
+\newcommand{\SetManuscriptID}[1]{\renewcommand{\ManuscriptIDText}{#1}}
+\newcommand{\SetArticleType}[1]{\renewcommand{\ArticleTypeText}{#1}}
+\newcommand{\SetPaperTitle}[1]{\renewcommand{\PaperTitleText}{#1}}
+\newcommand{\SetResponseDate}[1]{\renewcommand{\ResponseDateText}{#1}}
+\newcommand{\SetRevisionRound}[1]{\renewcommand{\RevisionRoundText}{#1}}
+\newcommand{\SetAuthorName}[1]{\renewcommand{\AuthorNameText}{#1}}
+
+%% --- Front matter ------------------------------------------------------
+\newcommand{\MakeResponseTitle}{%
+  \thispagestyle{plain}
+  \begin{center}
+    {\large\bfseries Responses to Reviewers' Comments of the Manuscript\par}
+    \vspace{9pt}
+    {\LARGE\bfseries ``\PaperTitleText''\par}
+    \vspace{8pt}
+    {\large Manuscript ID: \ManuscriptIDText\par}
+    \vspace{3pt}
+    {\ResponseDateText\par}
+  \end{center}
+  \vspace{9pt}
+  \begin{tabularx}{\textwidth}{@{}>{\bfseries}p{36mm}X@{}}
+    Journal: & \JournalText \\
+    Manuscript Number: & \ManuscriptIDText \\
+    Article Type: & \ArticleTypeText \\
+    Revision Round: & \RevisionRoundText \\
+    Title: & \PaperTitleText \\
+  \end{tabularx}
+  \vspace{5pt}
+}
+
+\NewDocumentEnvironment{covernote}{}{%
+  \begingroup\color{ResponseBlue}
+}{%
+  \par\endgroup
+}
+
+\newcommand{\ResponseContents}{%
+  \begingroup
+  \renewcommand{\contentsname}{Responses to the Editor and Reviewers}
+  \tableofcontents
+  \endgroup
+}
+
+%% --- Reviewer sections and automatic numbering -----------------------
+\newcounter{reviewcomment}[section]
+\renewcommand{\thereviewcomment}{\arabic{reviewcomment}}
+
+\newcommand{\EditorSection}{%
+  \refstepcounter{section}%
+  \section*{Responses to the Editor's Comments}%
+  \addcontentsline{toc}{section}{Responses to the Editor's Comments}%
+}
+
+\NewDocumentCommand{\ReviewerSection}{m}{%
+  \refstepcounter{section}%
+  \section*{Responses to Reviewer #1's Comments}%
+  \addcontentsline{toc}{section}{Responses to Reviewer #1's Comments}%
+}
+
+%% --- Core point-by-point response components --------------------------
+\tcbset{
+  reviewercomment/.style={
+    enhanced,
+    breakable,
+    colback=CommentBack,
+    colframe=RuleGray,
+    colupper=black,
+    boxrule=0.45pt,
+    arc=1.2mm,
+    left=3mm,right=3mm,top=2.5mm,bottom=2.5mm,
+    before skip=9pt,after skip=6pt,
+    fonttitle=\bfseries\color{black},
+    coltitle=black,
+    attach boxed title to top left={xshift=2mm,yshift=-2mm},
+    boxed title style={colback=white,colframe=RuleGray,boxrule=0.45pt,arc=1mm}
+  },
+  authorresponse/.style={
+    enhanced,
+    breakable,
+    colback=white,
+    colframe=ResponseBlue,
+    colupper=ResponseBlue,
+    frame hidden,
+    borderline west={1.4pt}{0pt}{ResponseBlue},
+    left=3.5mm,right=1mm,top=1.5mm,bottom=1.5mm,
+    before skip=4pt,after skip=7pt,
+    fonttitle=\bfseries\color{ResponseBlue},
+    coltitle=ResponseBlue
+  },
+  manuscriptevidence/.style={
+    enhanced,
+    breakable,
+    colback=RevisionBack,
+    colframe=ResponseBlue!55,
+    colupper=ResponseBlue,
+    boxrule=0.55pt,
+    arc=1mm,
+    left=3.5mm,right=3.5mm,top=3mm,bottom=3mm,
+    before skip=5pt,after skip=12pt,
+    fonttitle=\bfseries\color{HeadingNavy},
+    coltitle=HeadingNavy
+  }
+}
+
+\NewDocumentEnvironment{reviewcomment}{O{}}{%
+  \refstepcounter{reviewcomment}%
+  \def\CurrentCommentTitle{Comment \thereviewcomment}%
+  \ifstrempty{#1}{}{\def\CurrentCommentTitle{Comment \thereviewcomment: #1}}%
+  \begin{tcolorbox}[reviewercomment,title={\CurrentCommentTitle}]
+}{%
+  \end{tcolorbox}
+}
+
+\NewDocumentEnvironment{response}{}{%
+  \begin{tcolorbox}[authorresponse,title={Response:}]
+  \color{ResponseBlue}
+}{%
+  \end{tcolorbox}
+}
+
+\NewDocumentEnvironment{manuscriptchange}{O{Section and page in the revised manuscript}}{%
+  \begin{tcolorbox}[
+    manuscriptevidence,
+    title={Changes in the manuscript -- #1}
+  ]
+  \color{ResponseBlue}
+  \captionsetup{labelfont={bf,color=ResponseBlue},textfont={color=ResponseBlue}}
+}{%
+  \end{tcolorbox}
+}
+
+\NewDocumentCommand{\NoChangeNeeded}{m}{%
+  \begin{tcolorbox}[
+    enhanced,breakable,colback=CommentBack,colframe=RuleGray,colupper=black,
+    boxrule=0.45pt,arc=1mm,left=3mm,right=3mm,top=2mm,bottom=2mm,
+    before skip=5pt,after skip=11pt,
+    title={Manuscript action},fonttitle=\bfseries\color{MutedText},coltitle=MutedText
+  ]
+  #1
+  \end{tcolorbox}
+}
+
+%% A semantic wrapper for copied/quoted text from the revised manuscript.
+\NewDocumentEnvironment{revisedexcerpt}{}{%
+  \par\begingroup\itshape\color{ResponseBlue}
+  ``\ignorespaces
+}{%
+  \unskip''\par\endgroup
+}
+
+%% Evidence image: cropped screenshot from the revised PDF (unbreakable minipage).
+\NewDocumentCommand{\ChangeScreenshot}{O{0.96\linewidth} m m}{%
+  \par\medskip\noindent\begin{minipage}{\linewidth}\centering
+  \IfFileExists{#2}{%
+    \includegraphics[width=#1]{#2}%
+  }{%
+    \fcolorbox{ResponseBlue!55}{white}{%
+      \parbox[c][35mm][c]{0.88\linewidth}{\centering\color{MutedText}
+      Missing evidence image:\\[2pt]\texttt{\detokenize{#2}}\\[4pt]
+      Replace the path or put the cropped screenshot in \texttt{assets/}.}%
+    }%
+  }%
+  \captionof{figure}{#3}%
+  \end{minipage}\par\medskip
+}
+
+%% Non-floating figure for use inside a manuscriptchange box (unbreakable minipage).
+\NewDocumentCommand{\ChangeFigure}{O{0.88\linewidth} m m m}{%
+  \par\medskip\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=#1]{#2}%
+    \captionof{figure}{#3}%
+    \ifstrempty{#4}{}{\label{#4}}%
+  \end{minipage}\par\medskip
+}
+
+%% A compact label for change locations used outside manuscriptchange.
+\NewDocumentCommand{\ChangeLocation}{m}{%
+  {\bfseries\color{HeadingNavy}Location in revised manuscript:} #1\par
+}
+
+%% Closing block.
+\newcommand{\ClosingBlock}{%
+  \vspace{10pt}
+  \begin{tcolorbox}[
+    enhanced,breakable,colback=RevisionBack,colframe=ResponseBlue!55,colupper=ResponseBlue,
+    boxrule=0.55pt,arc=1mm,left=4mm,right=4mm,top=3mm,bottom=3mm
+  ]
+    \color{ResponseBlue}
+    We sincerely appreciate the Editor and Reviewers for their time,
+    careful reading, and constructive comments. We believe that the revised
+    manuscript has been substantially improved by addressing these comments.
+
+    \vspace{6pt}
+    Sincerely,\\
+    \AuthorNameText
+  \end{tcolorbox}
+}

@@ -1,0 +1,26 @@
+%% =====================================================================
+%%  Point-by-point response letter master document
+%%  Compile with: latexmk -xelatex -jobname=response-to-reviewers main.tex
+%% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+\usepackage{response-template}
+
+%% Manuscript and journal metadata declarations.
+\input{metadata}
+
+\begin{document}
+
+%% Title block, cover summary, and clickable table of contents.
+\MakeResponseTitle
+\input{responses/cover-letter}
+\ResponseContents
+\clearpage
+
+%% Modular response sections instantiated for the active revision round.
+\input{responses/editor}
+% \input{responses/reviewer-N} % Instantiated as reviewer-1.tex .. reviewer-K.tex.
+
+\input{responses/closing}
+
+\end{document}

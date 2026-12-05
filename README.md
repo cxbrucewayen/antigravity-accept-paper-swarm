@@ -1,76 +1,332 @@
-# Accept Paper Swarm ($(System.Collections.Hashtable.Repo))
+# Accept Paper Swarm (`antigravity-accept-paper-swarm`)
 
-> **Accept Paper · 顶刊论文写作、模拟审稿与返修通关军团**
+> **Academic paper writing, 300 DPI PDF-to-Markdown, writing-standard distillation, BibTeX verification & strictly scoped LaTeX revision + dual-color response-letter swarm for Google Antigravity 2.0**
+> **全流程学术论文写作与限域返修集群：五大同源净室模式 · 每 `<=10` 页 300 DPI 分片盲核 · 按章 `0—7` 写作标准包 · 严格限域 SHA-256 返修锁 · 纯蓝对比 PDF + 内置 XeLaTeX 审稿回信双色闭环**
 
 [![CI](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml/badge.svg)](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
-[![Chassis](https://img.shields.io/badge/Chassis-antigravity--swarm--template%20v0.2.0-0F766E.svg)](https://github.com/cxbrucewayen/antigravity-swarm-template)
+[![Version](https://img.shields.io/badge/version-1.4.0-0F766E.svg)](./package.json)
+[![Roles](https://img.shields.io/badge/agents-1%20coordinator%20%2B%2018%20specialists-6D28D9.svg)](#3-stages-9-groups-18-roles--阶段-9-组-18-个专职角色)
 
 ---
 
-## Overview / 项目定位
+## 1. Overview & Five Co-Origin Modes / 项目定位与五大同源模式
 
-基于 **Google Antigravity 2.0 原生 /swarm** 构建的全自动化科研论文全周期多智能体系统——一体打通 **论文初稿撰写 + 模拟审稿人对抗评审（Peer-Review Simulation） + 真实审稿意见增量修稿与回信（Revision & Response Letter）**。
+**English.** Turning source code, CSV tables, figures, and exemplar PDFs into an acceptance-grade LaTeX manuscript—or distilling exemplar PDFs into verbatim Markdown and reusable domain writing standards, auditing `.bib` files, or executing strictly scoped advisor/reviewer manuscript revisions with a point-by-point XeLaTeX response letter—is where single-agent loops fail: flattened equations, skipped table rows, visual attention dilution across dozens of page images, copied exemplar sentences, invented references, drifted metrics, out-of-scope edits to untouched paragraphs, patch-disclaimer prose leaked into manuscript body text, desynchronized response-letter excerpts, and tampered `.cls/.sty` templates. Accept Paper Swarm splits the work across **1 coordinator + 18 specialist agents** backed by **17 zero-dependency deterministic CLI subcommands** on Antigravity's native `/swarm`, powering **five clean-room modes** from one shared architecture:
 
-Built on the hardened **[ntigravity-swarm-template v0.2.0](https://github.com/cxbrucewayen/antigravity-swarm-template)** chassis (see [**ARCHITECTURE.md**](./ARCHITECTURE.md)):
-- **Coexistence-Safe Routing & Scoped Hooks**: Strictly isolated to [swarm:accept-paper-swarm], .accept-paper-swarm/ownership.json, and PLUGIN_DATA (~1ms fast-path skip for unrelated chats and other Swarms).
-- **Coordinator Immunity & Native 	asks[] Sharding**: Protects Coordinator writes while automatically mapping sharded workers (producer-1..k) to role ownership rules.
-- **Multi-Turn & Filesystem-Verified Stop Gate**: Retains loaded role skills across swarm_wait revise loops, inspects both post_message and planner outputs, enforces 3-Strike circuit breakers, and verifies physical artifact creation on disk.
+**中文。** 将源码、CSV 表格、实验图与顶刊范文 PDF 转化为可投稿的 LaTeX 论文，或单独批量高保真转写 PDF、提炼跨项目复用的领域写作标准包、核查存量 `.bib`、按导师/审稿人意见做严格限域返修与双色审稿回信闭环，是单智能体最容易翻车的场景：公式降维丢失上下标、偷懒省略大表、单会话连看几十张大图导致视觉注意力涣散、照抄范文原句、捏造文献、抄错小数点、顺手乱改未授权章节、把 *"As suggested by Reviewer 2"* 补丁腔写进论文正文、回信摘录与终版 `.tex` 脱节、偷改官方 `.cls/.sty` 模板。本插件基于 Google Antigravity 2.0 原生 `/swarm`，以 **1 个总控 + 18 个专职角色 + 17 个零依赖确定性 CLI 子命令**驱动**五大同源净室运行模式**：
+
+| Mode / 模式 | Deliverable / 净室成品输出 | Core Pipeline / 核心闭环 |
+| :--- | :--- | :--- |
+| **Mode A · Full Paper Writing**<br>全流程写新论文 | `deliverables/<Initial Title> paper/` + `paper-delivery.md` + `terminology-glossary.md` | Exemplar PDF 300 DPI sharded parse & blind check (or **instant hot reuse of `inputs/writing-standards/`**) → per-chapter `0—7` style pack → code/CSV `frozen-metrics.json` → verified Google Scholar `.bib` → **Stage 2b shift-left outline pre-review** → parallel drafting with **minimum context slicing (`sections/std-XX-*.md`)** & dual-gate check (`draft-checker` ∥ blind `deai-checker`) → official LaTeX Pass A/B → ICLR 12-cat + 25-domain blind review → surgical revision → `stage-deliverable --mode paper`. |
+| **Mode B · Batch PDF → High-Fidelity MD**<br>批量 PDF 高保真转 MD | `deliverables/pdf-markdown/<pdfSlug>/` + `ocr-verification-summary.md` | `pdf-probe --mode pdf-markdown` → zero-translation verbatim transcription (`<=25`p extract chunks, `>10`p `visualOcrSubShards[]`, full tables & `$...$`/`$$...$$` math) → **1 dedicated `pdf-checker-1..V` per `<=10` pages at 300 DPI** (`page_NNN.png`) + dirty-page SHA-256 fingerprint lock + `--check-audit-coverage` 100% PASS merge → `stage-deliverable --mode pdf-markdown` (chapter slices `00..NN` + `.full.md` + `.layout.json`, zero `cache/` or `shards/` leak). |
+| **Mode C · Reusable Writing Standards Pack**<br>提炼按章写作标准包 | `deliverables/writing-standards/` (`sections/std-*.md`, `std-cross-check.md`, `domain-terminology.md`, optional `exemplars-md/`) | Verified exemplar MDs → `style-builder` (or `-1..C` shards) isolating `work/02-style/process/` from `output/`, producing `0—7` eight-column `sections/std-*.md` (`OPTIONAL_REFERENCE_ONLY`, `[SLOT]` skeletons separated from `<=35`-word coordinated examples, verb collocation dual-check, 3-state `TERM-XX` glossary, quarantine blacklist) & 4-column `std-cross-check.md` → 6-engine `style-lint` + `style-checker` → `stage-deliverable --mode writing-standards` (`--no-exemplars-md` optional; 100% strips `process/**` & `audit/**`). Drop into any future project's `inputs/writing-standards/` to reuse! |
+| **Mode D · Existing `.bib` + Manuscript Audit**<br>存量 `.bib` 文献专项体检 | Updated `references.bib` + `.bib.bak` + `lit-check.md` | `<1s` `citation-map` (`\input` tree, `±2` sentences, `hasQuote`/`hasNumber`, `0.6` style inference) → parallel `lit-researcher-1..K` (`lit-lookup` + Tier-2 full text) + `lit-checker` blind gate → `--preserve-keys --preserve-order --backup` & 5-state mathematical conservation (`✅ + ⚠️ + ❌ + 🚫 + 📎 === N`). |
+| **Mode E · Scoped Paper Revision & Dual-Color Response Letter (`paper-revision`)**<br>导师/审稿人限域返修与双色回信闭环 | `deliverables/<source>_revision_<timestamp>/` (`<stem>_revised.pdf`, `[review]` `<stem>_marked_for_reviewers.pdf` + `response-to-reviewers/`) + `revision-changelog.md` + `revision-delivery.md` | Byte-identical `revision-init` (`CRLF/LF`/BOM & SHA-256 baselines + 3-tier XeLaTeX `response-template.sty` staging) → `critic-checker` Strategy Mode (`REQ-01..NN` `v1.1` contract: `strict_explicit_only` unique anchors + `report_only` 6-zero lock) → bipartite disjoint `paper-reviser-2..P` shards (Wave 1) + `paper-reviser-1` spine & response assembly (Wave 2) → `revision-scope-audit` + `manuscript-lint --diff-only-against` + `response-letter-lint` (`RL-1..RL-12`) + blind `deai-checker` (zero patch-prose in manuscript body!) → `marked-manuscript` (`prepare`/`verify` pure blue `RGB(0,0,255)` + nested bold orange `RGB(230,97,0)` `\authorcheck{TBD: ...}` priority lock) → `stage-deliverable --mode paper-revision`. |
+
+| Boundary / 职责边界 | `v1.4.0` (this release / 本版) | Sibling Swarm Delegation / 兄弟集群协同 |
+| :--- | :--- | :--- |
+| Clean-room & scope guarantees / 三区隔离与限域守恒 | Five clean-room modes (**Modes A–E**) with **3-Zone Physical Isolation** (100% read-only `<sourcePaperDir>` / `inputs/` / `src/` / `results/` · internal `work/` · clean-room `deliverables/`), `strict_explicit_only` in-anchor SHA-256 audit, and zero reviewer-patch prose in manuscript body `.tex`. | Unattended multi-GPU training & new experiment execution remain delegated to `antigravity-eureka-research-swarm` (Mode E surfaces missing experiments via HITL or controlled orange `\authorcheck{TBD: ...}` + recovery criteria, never fabricating metrics). |
 
 ---
 
-## Repository Layout / 目录结构
+## 2. Quick Start / 快速上手
 
-``text
+### 2.1 Install / 安装
+
+```powershell
+# Windows (PowerShell 7+): global install -> ~/.gemini/config/plugins/accept-paper-swarm
+pwsh -ExecutionPolicy Bypass -File .\install.ps1
+
+# Workspace-scoped install -> <project>/.agents/plugins/accept-paper-swarm
+pwsh -ExecutionPolicy Bypass -File .\install.ps1 -Workspace D:\papers\my-gnn-paper
+```
+
+```bash
+# macOS / Linux
+bash ./install.sh
+bash ./install.sh --workspace ~/papers/my-gnn-paper
+```
+
+Uninstall with `uninstall.ps1` / `uninstall.sh` (same flags). 卸载使用同参数的 `uninstall.ps1` / `uninstall.sh`。
+
+### 2.2 Verify / 本地校验
+
+```bash
+npm run validate   # official plugin spec + multi-swarm coexistence + 1+18 skills + 5 manuals + response-template.sty SHA-256
+npm test           # zero-trust hooks, stop gate, 17-subcommand paper-tools CLI, Flows 1-5 suites, ReDoS & scaffold
+```
+
+### 2.3 Prepare your project / 准备素材
+
+```text
+<project>/
+├── inputs/exemplars/*.pdf         # exemplar PDFs (Modes A, B, C) / 目标刊物范文 PDF
+├── inputs/writing-standards/      # optional pre-distilled Mode C style pack for instant Mode A hot reuse / 可选跨项目热复用写作标准包
+├── inputs/template/               # official .cls/.sty/.bst + sample .tex (strictly read-only, Mode A) / 官方只读模板
+├── inputs/my-paper/               # existing LaTeX manuscript folder for Mode E (100% untouched!) / 待返修原论文目录（0 字节改动）
+├── inputs/response-template/      # optional custom LaTeX response-letter template override (Mode E P2) / 可选自定义回信模板
+├── inputs/notes/                  # method draft, advisor notes, or reviewer comments (Modes A, E) / 方法说明或审稿意见
+├── src/                           # your code (read-only) / 源代码（只读）
+└── results/                       # CSV / logs / figures (read-only) / 实验结果（只读）
+```
+
+### 2.4 Launch Any of the 5 Modes / 五大模式启动示例
+
+```text
+# Mode A — Full Paper Writing (from raw exemplar PDFs or hot-reusing inputs/writing-standards/)
+/swarm 启动 accept-paper-swarm（模式 A 全流程写论文）：范文在 inputs/exemplars/（若存在 inputs/writing-standards/ 直接热复用），
+基于 src/ 与 results/ 的代码和实验结果，用 inputs/template 的 NeurIPS 2025 模板写一篇可投稿论文，
+完成大纲预审、按章挂载写作标准与盲读去 AI 味双关把关，导出净室成品包到 deliverables/。
+```
+
+```text
+# Mode B — Batch High-Fidelity PDF-to-Markdown Conversion (<=10 pages per 300 DPI pdf-checker shard)
+/swarm 启动 accept-paper-swarm（模式 B 批量 PDF 高保真转 MD）：将 inputs/exemplars/ 下的全部论文 PDF 1:1 零翻译转为完整表格与公式 Markdown，
+按每片 <=10 页派驻独立 pdf-checker 分片做 300 DPI 原图盲核，合龙后导出至 deliverables/pdf-markdown/。
+```
+
+```text
+# Mode C — Distill Reusable Per-Chapter 0-7 Writing Standards Pack
+/swarm 启动 accept-paper-swarm（模式 C 提炼写作标准包）：解析 inputs/exemplars/*.pdf 并提炼按章 0-7 栏目《领域写作标准包》
+（含 sections/std-*.md、std-cross-check.md、三态 TERM-XX 术语库与检疫黑名单），通过 style-lint 后导出至 deliverables/writing-standards/。
+```
+
+```text
+# Mode D — Standalone Existing .bib + Manuscript Parallel Verification
+/swarm 启动 accept-paper-swarm（模式 D 存量文献核验）：多路并行核对现有的 references.bib 与 main.tex（含 \input 子文件）
+中每篇文献的真伪、发表版完整作者署名顺序与撤稿状态，逐处核对正文前后 2 句引用对应性，保 Key 保序修复并备份 .bib.bak。
+```
+
+```text
+# Mode E — Strictly Scoped Paper Revision & Dual-Color Response Letter (normal advisor OR review peer-review)
+/swarm 启动 accept-paper-swarm（模式 E paper-revision，review 审稿返修模式）：原稿在 inputs/my-paper/（保持 100% 物理只读），
+审稿意见在 inputs/notes/reviews.md，代码与实验在 src/ 和 results/。请按 strict_explicit_only 冻结 v1.1 返修合同，
+仅在获准锚点内修稿（未决项标橙色 \authorcheck{TBD: ...}，正文零审稿补丁腔），编译洁净终稿、纯蓝对比 PDF 与内置 XeLaTeX 审稿回信 PDF，
+经 revision-scope-audit、marked-manuscript verify 与 response-letter-lint 全绿后净室导出至 deliverables/。
+```
+
+---
+
+## 3. Stages, 9 Groups, 18 Roles / 阶段、9 组、18 个专职角色
+
+Coordinator (`plugin/skills/accept-paper-swarm/`): workspace init, 5-mode routing (A/B/C/D/E), `pdf-probe` & `revision-init` sharding, milestones, the only window to the human author (HITL gates), `[escalate]` arbitration. It never writes paper text, edits `.bib`, or edits audit reports.
+总控：初始化工作区、五大模式路由、`pdf-probe` 与 `revision-init` 分片调度、推进里程碑、唯一对人窗口、熔断裁决；绝不代写正文、代改 `.bib` 或代改核验报告。
+
+### Stage 1 · Preparation, three lanes start at t=0 / 第一阶段：准备工作（三路同时开工）
+
+| Group / 组 | Role / 角色 | Mode / 并行与配对 | Owns (writes) / 独占可写 | Never / 严格禁区 |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 Exemplars<br>范文转换组 | `pdf-reader` | `tasks[]` one shard per PDF (`<=25`p chunks; `>10`p visual OCR sub-shards) | `work/01-exemplars/parsed/paper-XX.md` + `.layout.json` + chapter slices | translate language, omit tables, edit clean locked pages |
+| | `pdf-checker` | **`pdf-checker-1..V` (`<=10` pages/shard, 300 DPI `page_NNN.png` blind check)** | `work/01-exemplars/audit/shards/*.md`, `audit/*.lint.json`, merged `audit/paper-XX-check.md` | load `>10` page PNGs in one session, edit `parsed/` |
+| 2 Writing standard<br>写作标准组 | `style-builder` | 1 : 1 or `-1..C` shards (or hot-calibrate `inputs/writing-standards/`) | `work/02-style/output/` (`writing-standard.md`, `sections/std-*.md`, `std-cross-check.md`, 3-state glossary, blacklist) + isolated `work/02-style/process/` | copy exemplar sentences, leak `process/` logs into `output/` |
+| | `style-checker` | 1 : 1, 6-engine `style-lint` + 7-dim blind audit | `work/02-style/audit/` | edit `output/` or `process/` |
+| 3 Research assets<br>研究素材组 | `asset-organizer` | 1 : 1 + Stage 3 / Mode E code & CSV verification | `work/03-assets/output/` (formula ledger, `frozen-metrics.json`, figure manifest, conflicts) | touch user code/CSV / 改用户原始代码数据 |
+| | `asset-checker` | 1 : 1 + **HITL #1** | `work/03-assets/audit/`, `hitl-wave1-questions.json` | invent explanations / 替作者编解释 |
+| 4 Literature<br>文献调研组 | `lit-researcher` | multi-shard search; **sole `.bib` writer** (`--preserve-keys` in Mode D/E) | `work/04-literature/cards/`, `references.bib` | write any paper prose / 写正文 |
+| | `lit-checker` | M : 1 iron gate / 逐篇铁闸 | `work/04-literature/audit/` | edit `.bib` or cards |
+
+### Stage 2 · Shift-left outline pre-review, context-sliced drafting + blind De-AI dual gate, LaTeX Pass A / 第二阶段：大纲预审、按章挂载并行初稿双审与排版
+
+| Group / 组 | Role / 角色 | Mode / 并行与配对 | Owns (writes) / 独占可写 | Never / 严格禁区 |
+| :--- | :--- | :--- | :--- | :--- |
+| 5 Outline<br>大纲统筹 | `outline-planner` | single role + **Stage 2b pre-review** (`READY_FOR_PREREVIEW` → `READY`) | `work/05-outline/output/` (blueprint, `section-task-cards.json` w/ `style_section_paths[]`, `acronym_registry`, `concept_ownership`, `global-macros.tex`, claim-evidence map) | read `02-style/process/**`, invent metrics or cite keys |
+| 6 Drafting & Blind De-AI<br>初稿编写与盲读去 AI 味组 | `draft-writer` | `tasks[]` section shards mounting only assigned `sections/std-XX-*.md`; controlled `\authorcheck{TBD:...}` | `work/06-drafts/sections/sec-XX-*.tex` | read unrelated `std-*.md` or `process/**`, bare `TODO/FIXME`, edit `.bib` |
+| | `draft-checker` | S : 1 cold-reader 6Q + Col 0/6/7 & `std-cross-check.md` audit | `work/06-drafts/audit/sec-XX-check.md`, `full-draft-coherence-check.md` | edit `.tex` or `deai-*.md` |
+| | `deai-checker` | **Context-isolated blind reader** mounting same-chapter `std-XX-*.md` (Modes A & E) | `work/{06-drafts,09-revisions}/audit/deai-*.md` (`DEAI_VERDICT: PASS\|REVISE`) | read/touch `05-outline/`, `08-reviews/`, `revision-contract.json`, `response-letter/`, `frozen-metrics.json`, `.tex` |
+| 7 LaTeX<br>排版组 | `latex-typesetter` | 1 : 1, Pass A/B + Mode E 3-PDF build (`pass-b`, `pass-marked`, `response-letter`) & `stage-deliverable` | `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}/build/`, `deliverables/`, `work/deliverables/` | change claims/numbers, edit `.cls/.sty/.bst`, `\vspace{-15pt}`, `<7pt` tables |
+| | `latex-checker` | 1 : 1, `log-audit` + `marked-manuscript verify` + SHA-256 + 300 DPI PNGs | `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}/audit/` | edit `.tex` or deliverables |
+
+### Stage 3 & Stage 4 · Simulated review, surgical / contract-scoped revision, 3-zone clean-room delivery / 第三、四阶段：审稿分诊、限域修稿与三区净室交付
+
+| Group / 组 | Role / 角色 | Mode / 并行与配对 | Owns (writes) / 独占可写 | Never / 严格禁区 |
+| :--- | :--- | :--- | :--- | :--- |
+| 8 Review & Strategy<br>审稿与返修策略组 | `sim-critic` | Stage 2b outline pre-review (`PREREVIEW_READY`) + Stage 3 2–3 orthogonal blind shards (ICLR 12-cat + 25-domain probes) | `work/08-reviews/critics/{prereview-,}critic-X.json` | vague praise, collusion, editing text / 空话、串通、改稿 |
+| | `critic-checker` | Stage 2b/3 triage + **Mode E Strategy Mode** (`REQ-01..NN` `v1.1` contract, unique anchors, Nearest-Work 5-col delta) | `work/05-outline/audit/outline-prereview.md`, `work/08-reviews/audit/`, `work/09-revisions/hitl-revision-questions.json` | push unverified reruns to revisers, touch `working-copy/` or frozen `revision-contract.json` |
+| 9 Revision & Response<br>专职修稿与回信组 | `paper-reviser` | Disjoint shards (`paper-reviser-2..P` Wave 1 body + `paper-reviser-1` Wave 2 spine & response assembly) | `work/09-revisions/{sections,working-copy,response-letter,reports,trace}/` (narrowed per shard in `ownership.json`) | touch `<sourcePaperDir>` or `baseline/**`, edit outside `anchorBefore..anchorAfter`, patch-disclaimer prose in `.tex` body |
+| | `revision-checker` | P : 1 `revision-scope-audit` + `manuscript-lint --diff-only-against` + `response-letter-lint` (`RL-1..RL-12`) | `work/09-revisions/audit/` | add out-of-contract demands, touch `working-copy/` or `response-letter/` |
+
+```mermaid
+flowchart LR
+    subgraph S1["Stage 1 · t=0 parallel (Modes A / B / C / D)"]
+        A1["pdf-reader x N (<=25p chunks)"] --> A2["pdf-checker-1..V (<=10p/shard @ 300 DPI)"] --> A3["style-builder ⇄ style-checker (0-7 std-*.md)"]
+        B1["asset-organizer ⇄ asset-checker"]
+        C1["lit-researcher x M"] --> C2["lit-checker"]
+    end
+    A2 -. "Mode B: stage-deliverable --mode pdf-markdown" .-> MB["deliverables/pdf-markdown/"]
+    A3 -. "Mode C: stage-deliverable --mode writing-standards" .-> MC["deliverables/writing-standards/"]
+    C2 -. "Mode D: --preserve-keys --backup" .-> MD["references.bib + lit-check.md"]
+    S1 --> O["Stage 2a: outline-planner (style_section_paths[])"]
+    O --> PR["Stage 2b: sim-critic x 2 ⇄ critic-checker (Outline Pre-Review)"]
+    PR --> D1["Stage 2c: draft-writer x S (Per-Chapter std-XX-*.md)"]
+    D1 --> D2["draft-checker (Facts + Col 0/6/7)"]
+    D1 --> DA1["deai-checker (Blind Prose + Col 3/4/5/7)"]
+    D2 & DA1 --> L1["latex-typesetter ⇄ latex-checker (Pass A)"]
+    L1 --> R1["Stage 3: sim-critic x 3"] --> R2["critic-checker"] --> V1["Stage 4: paper-reviser x P"]
+    V1 --> V2["revision-checker"]
+    V1 --> DA2["deai-checker (Blind Final)"]
+    V2 & DA2 --> L2["latex-typesetter ⇄ latex-checker (Pass B + stage-deliverable)"] --> OUT["deliverables/<Initial Title> paper/"]
+    ME0["Mode E: revision-init + critic-checker v1.1 Contract"] --> ME1["Wave 1/2: paper-reviser-2..P -> paper-reviser-1"]
+    ME1 --> ME2["Wave 3: revision-checker (scope + RL-1..12) ∥ blind deai-checker"]
+    ME2 --> ME3["Wave 4: clean PDF + marked-manuscript RGB(0,0,255) + XeLaTeX response PDF"] --> MEOUT["deliverables/<source>_revision_<ts>/"]
+```
+
+---
+
+## 4. Architecture & Quality Highlights (`v1.0` → `v1.4.0`) / 核心技术亮点
+
+1. **Mode E Strictly Scoped Revision, Pure-Blue Marked PDF & Built-In XeLaTeX Response Letter (`v1.4.0` Flow 5)**: `revision-init` freezes `source-tree-sha256.json` and `working-copy-sha256.json` with byte-identical `CRLF/LF` + BOM cloning, resolves 3-tier response templates (`--response-template` → `inputs/response-template/` → built-in SHA-256-locked `plugin/assets/templates/response-letter/response-template.sty`), validates `v1.1` `REQ-01..NN` contracts (`report_only` 6-zero lock + unique `anchorBefore + baselineExcerpt + anchorAfter` `count === 1`), and partitions disjoint file shards into `.accept-paper-swarm/ownership.json`. After `paper-reviser` shards finish, `revision-scope-audit` verifies zero source mutation and zero out-of-anchor drift; `manuscript-lint --diff-only-against` demotes untouched legacy issues to `baselineInheritedAdvisories[]` while blocking Reviewer/Editor/Advisor patch prose in manuscript body `.tex`; `marked-manuscript` injects `RGB(0,0,255)` `\apsrev` / `apsrevblock` in an isolated sandbox with an inner `\ifAPSInAuthorCheck` lock so bold deep-orange `RGB(230,97,0)` `\authorcheck{TBD: ...}` markers pop cleanly and verifies `100%` stripped lexical token identity (`MH-1..MH-8`); and `response-letter-lint` (`RL-1..RL-12`) enforces per-comment pairing, exact `revisedexcerpt` match, page bounds, and `REQ` coverage in `<100ms`.
+2. **Dedicated `<=10`-Page 300 DPI `pdf-checker-1..V` Blind Shards + Dirty-Page SHA-256 Lock (`v1.3.0` Flow 3)**: `pdf-probe` computes balanced `verifyShards[]` and `checkerTasks[]` (`1..10` pages per shard, zero cross-PDF mixing; 100% pages in Mode B, main text + references + math/table/algo/garbled appendices in Mode A). Each `pdf-checker-v` renders at most `<=10` 300 DPI `page_NNN.png` images into its own `<appData>/brain/<conv-id>/scratch/` directory with `±5`-line cross-shard `prevBoundaryContext` / `nextBoundaryContext`, writes `audit/shards/paper-XX-pAAA-BBB-check.md`, enforces per-page SHA-256 `--baseline --allowed-dirty-pages` on rework so untouched pages can never regress, and merges `audit/paper-XX-check.md` via `pdf-md-lint --check-audit-coverage`.
+3. **Per-Chapter `0—7` De-Lexicalized Style Standards + Stage 2–4 Minimum Context Slicing (`v1.3.0` Flow 4)**: `style-builder` isolates raw extraction logs inside `work/02-style/process/` (`step-complete.json` 4 substantive checks) and emits clean `sections/std-*.md` (`OPTIONAL_REFERENCE_ONLY`, Columns `0—7`, `[SLOT]` skeletons stripped of bare numbers/exemplar names and separated from `<=35`-word coordinated short examples, verb collocation dual-check, 3-state `TERM-XX` glossary) plus 4-column `sections/std-cross-check.md`. Downstream `draft-writer`, `deai-checker`, and `paper-reviser` mount only their assigned 1–3 `sections/std-XX-*.md` files—cutting prompt context by `>70%` while eliminating cross-chapter template bleed.
+4. **Stage 2b Shift-Left Outline Pre-Review & Whole-Paper Consistency (`v1.2.0`)**: before drafting, `outline-planner` submits `OUTLINE_STATUS: READY_FOR_PREREVIEW`, `sim-critic-1..2` rehearse rejection risks, and `critic-checker` gates `work/05-outline/audit/outline-prereview.md`. Task cards lock `acronym_registry[]` (`abstract` and `body` tracked as independent scopes), `concept_ownership[]`, and `style_section_paths[]`.
+5. **Context-Isolated Blind `deai-checker` & Dual-Surface `\authorcheck{TBD:...}` (`v1.2.0` → `v1.4.0`)**: `deai-checker` is physically blocked from reading outlines, review comments, `revision-contract.json`, `response-letter/**`, metric ledgers, or `02-style/process/**`, auditing `.tex` purely as a domain scholar alongside `D1–D5` and `M1–M7` scanners. Genuine author-only gaps use `\authorcheck{TBD: ...}` (indexed across both manuscript and response surfaces in `paper-delivery.md` / `revision-delivery.md`, upgraded to a hard error under `--strict-submission`), while bare `TODO/FIXME` always block immediately.
+6. **Dual-Mode Citation & ±2-Sentence Full-Text Verification (`v1.1.0`)**: `citation-map` expands `\input` trees, extracts `±2` surrounding sentences, and escalates `hasQuote` / `hasNumber` citations to Tier-2 full text (`ar5iv` / Unpaywall / PDF), or audits standalone `.bib` libraries with `--preserve-keys --preserve-order --style infer` (`0.6` threshold) and 5-state conservation.
+
+Every revise loop is capped by a **3-Strike breaker**: after three rejected rounds the checker must post `@coordinator [escalate]`.
+
+---
+
+## 5. Five Cross-Role Collaboration Scenarios / 5 大跨角色协作场景
+
+Finished groups park in `swarm_wait` (zero tokens, context kept) and answer tickets in `work/blackboard/tickets/<role>-<id>.json` (`QUERY_ONLY` 1-hop read-only reply vs. `ARTIFACT_UPDATE` with checker re-signing `v1.k -> v1.(k+1)`). Every ticket enforces `hop_ttl = 2`; a third hop becomes `@coordinator [escalate]`.
+
+| # | Trigger / 触发 | Flow / 协同链 | Red line / 红线 |
+| :--- | :--- | :--- | :--- |
+| 1 `MISSING_CITATION` | Writer/reviser needs a reference or Nearest-Work novelty delta check / 写稿返修缺文献或最近工作差分核查 | writer leaves `PENDING_CITE_*` → `@lit-researcher` card + `bib-canonicalize` (`--preserve-keys` in Mode E) → `@lit-checker` signs → key returned | writers never search or touch `.bib`; `lit-researcher` never writes prose |
+| 2 `CODE_DATA_VERIFY` | Code detail check or Stage 3 / Mode E CSV & code-version audit / 代码细节核实或返修期源码实验版本对账 | `@asset-organizer` answers with `file:line` or verifies historical results vs. current code → `@asset-checker` re-signs | no guessing, no bothering the author, no edits to user code/CSV |
+| 3 `LATEX_OVERFLOW` | Over page limit or wide table overflow / 超页或宽表溢出 | `latex-typesetter` applies 5-tier table sizing or files a layout ticket → `@outline-planner` moves material to appendix | no silent text deletion, no non-proportional `\resizebox`, no `<7pt` fonts |
+| 4 `CRITIC_FACT_DISPUTE` | Critique misread paper or asks impossible reruns / 审稿看漏原文或要求离谱 | `critic-checker` verifies with `@asset-organizer` / `@lit-researcher`; assigns `report_only` / `\NoChangeNeeded` or HITL options | no misread or out-of-contract edit reaches `paper-reviser` |
+| 5 `AUTHOR_ESCALATION` | Only the human author knows (missing experiment, conflicting reviewers, missing manuscript ID) / 只有作者能拍板 | `asset-checker` (HITL #1) or `critic-checker` (HITL #2 / Mode E `hitl-revision-questions.json`) posts `@coordinator [escalate] NEEDS_INPUT` → `ask_question` | workers never pop up their own questions or fabricate missing metrics |
+
+---
+
+## 6. Engineering Guardrails & 17-Subcommand CLI / 内核级护栏与 17 子命令引擎
+
+| Guardrail / 护栏 | Mechanism / 机制 |
+| :--- | :--- |
+| Single-writer & per-file shard ownership / 单写者与单文件分片主权 | `.accept-paper-swarm/ownership.json` (18 base roles + dynamic `paper-reviser-1..P` single-file shards locked by `revision-init --contract`) + `PreToolUse` hook |
+| Symmetric zero trust & TCB lock / 双向对称零信任与返修基线硬锁 | Hard kernel invariants run **before** `ownership.json`: all 9 `*-checker` roles and `sim-critic` cannot write any producer output, `work/09-revisions/working-copy/**`, `response-letter/**`, `work/02-style/process/**`, or `deliverables/**`; no worker may ever write `work/09-revisions/baseline/**`, `work/09-revisions/revision-contract.json`, `<source_paper_dir>/**`, `src/`, `data/`, `inputs/`, `results/`, `*.cls`, `*.sty`, `*.bst`; `deai-checker` is blocked from reading/writing `revision-contract.json`, `response-letter/**`, `reports/**`, and `trace/**`; only `lit-researcher` writes `.bib` |
+| Stop gate / 交付门禁 | All 18 roles require both status tokens and non-empty disk artifacts across Modes A–E (`critic-checker` supports `triage-report.md` or Mode E `revision-design.md`; `paper-reviser` supports `sections/`, `working-copy/`, or `response-letter/` + `trace/*.json`; `latex-typesetter` & `latex-checker` support `pass-a`, `pass-b`, `pass-marked`, and `response-letter`) |
+| CSO security & clean-room isolation / 安全防逃逸与三区净室 | Default `cwd = process.cwd()`, component-by-component `lstatSync` symlink/NTFS-junction blocking (`assertSafeOutputTarget`), `%PDF-` magic & `4MB/32MB` `FlateDecode` zip-bomb cap, Brain `<conv-id>/scratch/**` render allowlist, `scaffold`-safe `response-template.sty` SHA-256 lock, `<100ms` $O(N)$ linear scanners |
+
+`plugin/hooks/paper-tools-cli.mjs` is a zero-dependency Node `>= 20` CLI (**17 subcommands**, `<100ms` $O(N)$ linear-time scanners):
+
+| Subcommand | What it does / 作用 |
+| :--- | :--- |
+| `init-workspace` | idempotent 38-dir `work/01-exemplars` … `work/09-revisions` (incl. Mode E `pass-marked`, `response-letter`, `baseline`, `working-copy`, `reports`), top-level `deliverables/`, 18-role `ownership.json`, `state.json`, and `resources-manifest.json` |
+| `bib-canonicalize` | greenfield Google Scholar keys or `--preserve-keys --preserve-order --style infer`; published author/title upgrade, 5-class preprint guard, Windows-safe `DBLP:` card filenames, `--backup` (`.bak`) |
+| `bib-audit` | required fields, `--key-policy google-scholar\|preserve`, dangling/uncited keys, `PENDING_CITE`, preprint & `is_retracted` gates, `hasQuote`/`hasNumber` `full_text` escalation audit, 5-state conservation (`✅+⚠️+❌+🚫+📎 === N`) |
+| `citation-map` | `<100ms` recursive `\input/\include` scanner for 13+ `\cite*` commands (excluding `\cref/\Cref`); `±2` sentence context, `hasQuote`/`hasNumber`, 5-class preprint signals, `0.6` `inferBibStyle`, balanced `shards[]` |
+| `lit-lookup` | CrossRef + OpenAlex (`abstract_inverted_index` decoding, `authorships` order, `is_retracted`) + Semantic Scholar + `doi.org` + `ar5iv`/Unpaywall; rejects `/pii/` DOI fabrication, blocks SSRF & strips `OPENALEX_API_KEY` on external redirects |
+| `template-probe` | detects NeurIPS / ICML / ICLR / ACL / CVPR / ECCV / AAAI / IEEEtran / acmart / Springer LNCS / Elsevier (`elsarticle` + `cas-sc`/`cas-dc`), `venue_source`/`limit_source`, `--author-info` & `template_dummy_authors` |
+| `log-audit` | LaTeX `!` & `file:line:` errors, `Float too large for page`, `Too many unprocessed floats`, `Package caption Warning: Unsupported document class`, undefined cites/refs, `Overfull \hbox > 3pt`, `.blg` errors |
+| `manuscript-lint` | frozen-metric drift, `>=10-gram` overlap, expanded Reviewer/Editor/Advisor patch-phrase block in manuscript body prose, **`--diff-only-against <baseline>` (`baselineInheritedAdvisories[]` demotion)**, dual-mode `\authorcheck{TBD:...}` (`--strict-submission`), `abstract`/`body` acronym FSM, **`D1–D5`**, **`M1–M7`**, **`T1–T10`**, `--double-blind` |
+| `stage-deliverable` | **4 clean-room modes**: `--mode paper`, `--mode pdf-markdown`, `--mode writing-standards`, and **`--mode paper-revision`** (`normal` / `review` / `--report-only`, `.xdv` stripping, `.cls/.sty` & `response-template.sty` SHA-256 verification, dual-surface `pendingAuthorChecks` index in `revision-delivery.md`) |
+| `pdf-probe` | 3-tier PDF page/text probe (incl. pure Node Buffer `/Type /Page` + bounded `4MB` `FlateDecode` fallback), `--allow-external-input` read-only guard, `13..25`p `extractChunks[]`, `<=10`p `visualOcrSubShards[]`, and Mode A/B `verifyShards[]` + `checkerTasks[]` (`1..10` pages/shard) |
+| `pdf-render-pages` | `resolveSafeRenderDir` Brain `<conv-id>/scratch/**` allowlist (blocking `.system_generated` & junctions), 300 DPI 4-tier rasterizer (`pymupdf` → `pdftoppm` → `pypdfium2/pdf2image` → `magick`), `page_001.png` + PNG IHDR cache skip, `--md` line spans & `±5`-line boundary context |
+| `pdf-md-lint` | **L1–L10** static gates (page anchors, `$...$`/`$$...$$` balance, garbled chars, zero-translation CJK-in-EN block, anti-lazy-table-placeholder block, pipe-table geometry, reference anti-gluing, `.layout.json` check, per-page SHA-256 `--baseline --allowed-dirty-pages` lock) + `--check-audit-coverage` |
+| `style-lint` | **S1–S6** style-pack validator (`0—7` columns + 4-col `std-cross-check.md` + `step-complete.json`, `[SLOT]` rules, slot-broken `10-gram` & `<=35`-word example cap, quarantine literal audit, Column 7 anti-pattern exemption, 3-state `TERM-XX` alignment) |
+| `revision-init` | byte-identical `CRLF/LF` + BOM source cloning, dual SHA-256 baselines (`source-tree-sha256.json`, `working-copy-sha256.json`), `mainTex` & `inheritedVenue` probe, 3-tier `response-letter` template staging + `stySha256` verification, `v1.1` contract check (unique anchors + `report_only` 6-zero lock), and bipartite shard `ownership.json` locking |
+| `revision-scope-audit` | 5-engine cryptographic scope gate: `sourcePaperUntouched` bijection, pure `report_only` `(0,0,0)` byte lock, unauthorized & `.cls/.sty/.bst` SHA-256 immutability, in-file `anchorBefore..anchorAfter` corridor conservation, `EOL/BOM` + `\label` + `.bib` key preservation, and `UNFULFILLED_REVISE_REQ` trace reconciliation |
+| `marked-manuscript` | `--action prepare` & `--action verify`: isolated `RGB(0,0,255)` `\apsrev`/`apsrevblock` injection with nested orange `\ifAPSInAuthorCheck` priority lock (`[#1]` zero double-`TBD:` prefix), **MH-1..MH-8** LaTeX anti-crash guards, `deletedSpans[]` extraction, zero markup leak in clean `.tex`, `100%` stripped token identity, and clean/marked page-count comparison |
+| `response-letter-lint` | `<100ms` $O(N)$ **RL-1..RL-12** gate: controlled `\authorcheck` vs. bare `TODO`, 6 required `\Set*` metadata macros & mandatory `manuscriptchange[location]`, EN/ZH AI provenance & local-path leak blocks, `we will` future-promise block, reviewer-blame/score-pressure/brushoff blocks, per-comment `COMMENT -> RESPONSE -> CHANGE|NO_CHANGE` pairing FSM, verbatim `revisedexcerpt` match against revised `.tex`, page-count bounds, missing/dummy `\ChangeScreenshot` block, and `REQ-01..NN` contract coverage |
+
+```bash
+node "<plugin-root>/hooks/paper-tools-cli.mjs" revision-init --cwd "<project>" --source-paper-dir inputs/my-paper --contract work/09-revisions/revision-contract.json --mode review --pretty
+node "<plugin-root>/hooks/paper-tools-cli.mjs" revision-scope-audit --cwd "<project>" --source-paper-dir inputs/my-paper --baseline-dir work/09-revisions/baseline --working-copy work/09-revisions/working-copy --contract work/09-revisions/revision-contract.json --pretty
+node "<plugin-root>/hooks/paper-tools-cli.mjs" marked-manuscript --cwd "<project>" --action verify --clean-dir work/07-latex/pass-b/build --marked-dir work/07-latex/pass-marked/build --pretty
+node "<plugin-root>/hooks/paper-tools-cli.mjs" response-letter-lint --cwd "<project>" --response work/09-revisions/response-letter --revised-tex-dir work/09-revisions/working-copy --contract work/09-revisions/revision-contract.json --pretty
+node "<plugin-root>/hooks/paper-tools-cli.mjs" stage-deliverable --cwd "<project>" --mode paper-revision --revision-mode review --pretty
+```
+
+Exit codes: `0` clean, `1` blocking findings (`ok: false`, see `errors[]`), `2` bad arguments, path traversal, or symlink/junction escape.
+
+---
+
+## 7. Repository Layout / 目录结构
+
+```text
 antigravity-accept-paper-swarm/
-├── plugin/                                      # Antigravity 2.0 Plugin payload ($(System.Collections.Hashtable.Slug))
-│   ├── plugin.json                              # Plugin manifest
-│   ├── hooks.json                               # Scoped PreToolUse + Multi-Turn Stop Gate
-│   ├── rules/AGENTS.md                          # Coexistence-safe domain trigger rule
-│   ├── hooks/                                   # Zero-Trust ownership & delivery contract engine
-│   └── skills/
-│       ├── accept-paper-swarm/                          # Coordinator orchestrator + brief-templates.md
-│       ├── accept-paper-swarm-planner/                  # Wave 1 scope & contract planner skill
-│       ├── accept-paper-swarm-producer/                 # Wave 2 parallel/sharded producer skill
-│       └── accept-paper-swarm-verifier/                 # Independent zero-trust auditor skill
-├── scripts/validate-plugin.mjs                  # Official Antigravity spec & coexistence validator
-├── tests/template-plugin.test.mjs               # 13-case automated unit & integration test suite
-├── install.ps1 / install.sh                     # Global or workspace-scoped (-Workspace) installer
-└── ARCHITECTURE.md                              # Protocol & multi-swarm coexistence specification
-``
+├── plugin/                                   # Antigravity 2.0 plugin payload (PLUGIN_ROOT)
+│   ├── plugin.json                           # v1.4.0 manifest (5 co-origin modes, 17 CLI tools)
+│   ├── hooks.json                            # PreToolUse (write_file|edit_file) + Stop gate
+│   ├── rules/AGENTS.md                       # 5-mode trigger + multi-swarm courtesy rule (<= 2 KB)
+│   ├── assets/templates/response-letter/     # built-in XeLaTeX response-letter template + template-manifest.json (stySha256-locked)
+│   ├── hooks/
+│   │   ├── lib-swarm-scope.mjs               # 18-role registry, fast path, TCB & blind kernel invariants, ownership
+│   │   ├── pre-tool-write.mjs                # PreToolUse entry
+│   │   ├── stop-gate.mjs                     # turn settlement + 18 ROLE_CONTRACTS + Mode A-E gates
+│   │   ├── swarm-lock-cli.mjs                # session freeze / lock CLI
+│   │   └── paper-tools-cli.mjs               # deterministic paper engine (17 subcommands)
+│   └── skills/                               # 1 + 18 = 19 skills
+│       ├── accept-paper-swarm/               # coordinator + references/{brief-templates,collaboration-playbooks,
+│       │                                     #   academic-prose-and-expression,rigor-and-writing-pitfalls,
+│       │                                     #   figure-table-standards,iclr-review-defect-catalog,
+│       │                                     #   reviewer-response-playbook}.md
+│       └── accept-paper-swarm-<role>/        # pdf-reader … revision-checker + deai-checker (+ scholarly-sources-playbook.md)
+├── examples/swarm-ownership.example.json     # 18-role ownership reference (with Mode E & process/ isolation)
+├── scripts/validate-plugin.mjs               # spec + coexistence + 19-skill, 5-manual & response-template SHA-256 validator (v1.4.0)
+├── scripts/scaffold.mjs                      # clone into a new domain swarm (renames 1+18 skills, preserves .sty SHA-256)
+├── tests/                                    # node:test suites (Flows 1-5 + kernel, CLI, ReDoS & scaffold)
+├── docs/specs/                               # product & architecture specs (v1.0 -> v1.4.0 Flow 5)
+├── install.ps1 / install.sh / uninstall.*    # global or workspace install
+└── ARCHITECTURE.md                           # layering, kernel invariants, stop gate, 17-subcommand CLI, coexistence
+```
+
+### Scaffold a sibling swarm / 生成兄弟插件
+
+```bash
+npm run scaffold -- --slug thesis-lab-swarm --title "Thesis Lab Swarm" --domain "thesis writing" --out ../antigravity-thesis-lab-swarm
+```
+
+All 19 skill folders (`1 + 18`) and shared reference manuals are copied and renamed to the new slug, `.gitignore` is rewritten (`.accept-paper-swarm/` → `.thesis-lab-swarm/`), `response-template.sty` preserves its exact `stySha256` byte hash, and `.git`, `node_modules`, `.gstack`, `work`, `.accept-paper-swarm` are never copied.
 
 ---
 
-## Quick Start / 安装与验证
+## 8. Acknowledgements / 开源标杆致谢
 
-``powershell
-# Validate plugin spec & run 13 automated tests
-npm run validate
-npm test
+This swarm borrows methods from actively maintained open-source projects, and splits each idea into a dedicated maker/checker pair or a deterministic script.
+本插件吸收了以下持续维护的开源项目的方法论，并拆解到专职角色或确定性脚本中。
 
-# Install globally (~/.gemini/config/plugins/accept-paper-swarm)
-pwsh -ExecutionPolicy Bypass -File .\install.ps1    # macOS/Linux: bash ./install.sh
-``
-
-Launch in **Google Antigravity 2.0**:
-``text
-/swarm 启动 accept-paper-swarm 团队，帮我完成：【在此输入你的目标任务】
-``
+| # | Project / 项目 | What we borrowed / 吸收的机制 | Used by / 赋能角色 |
+| :--- | :--- | :--- | :--- |
+| 1 | [MinerU](https://github.com/opendatalab/MinerU) | two-column reading order, header/footer stripping, formula to LaTeX | `pdf-reader`, `pdf-checker` |
+| 2 | [Docling](https://github.com/docling-project/docling) | section tree, table structure, page + bounding box mapping | `pdf-reader` |
+| 3 | [Marker](https://github.com/datalab-to/marker) | fast PDF → Markdown, cross-page tables | `pdf-reader`, `pdf-checker` |
+| 4 | [Claude Scientific Writer](https://github.com/K-Dense-AI/claude-scientific-writer) | `plugin.json + SKILL.md + scripts/` layout, style calibration, research-first, citation audit scripts | `style-builder`, `draft-writer`, `draft-checker`, CLI |
+| 5 | [SurveyForge](https://github.com/InternScience/SurveyForge) | exemplar `AttributeTree` structure, incremental retrieval | `style-builder`, `outline-planner`, `lit-researcher` |
+| 6 | [data-to-paper](https://github.com/Technion-Kishony-lab/data-to-paper) | backward data chaining from numbers to CSV cells and code lines | `asset-organizer`, `asset-checker`, `draft-checker` |
+| 7 | [AutoResearchClaw](https://github.com/aiming-lab/AutoResearchClaw) | numeric registry audit, `PROCEED / REFINE / PIVOT`, `SmartPause` | `asset-organizer`, `revision-checker`, coordinator |
+| 8 | [PaperQA2](https://github.com/Future-House/paper-qa) | paper search with retraction check, evidence gathering, `InsufficientInformation` | `lit-researcher`, `lit-checker` |
+| 9 | [ScholarCopilot](https://github.com/TIGER-AI-Lab/ScholarCopilot) | retrieval interrupt while writing (`[CITE_NEEDED]`) | `draft-writer`, `paper-reviser` |
+| 10 | [WriteHERE](https://github.com/principia-ai/WriteHERE) | heterogeneous search / reasoning / composition nodes, suspend and resume | `draft-writer`, `paper-reviser` |
+| 11 | [rebiber](https://github.com/yuchenlin/rebiber) | arXiv → published venue upgrade with stable keys | `lit-researcher`, CLI |
+| 12 | [bibtex-tidy](https://github.com/FlamingTempura/bibtex-tidy) | dedup, field normalization, `{BERT}` case protection, escaping | `lit-researcher`, `lit-checker`, CLI |
+| 13 | [PaperOrchestra](https://github.com/google-research/paper-orchestra) | outline with macro vs. micro citation slots, per-section parallel writing | `outline-planner`, `draft-writer` |
+| 14 | [STORM / Co-STORM](https://github.com/stanford-oval/storm) | shared blackboard, low-interruption HITL steering | coordinator, `work/blackboard/` |
+| 15 | [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster) | painter ⇄ commenter loop, geometry fix vs. content overload negotiation | `latex-typesetter`, `latex-checker` |
+| 16 | [AI-Scientist-v2](https://github.com/SakanaAI/AI-Scientist-v2) | clean-context review, `{PNG, caption, text}` visual inspection | `latex-checker`, `sim-critic` |
+| 17 | [MARG](https://github.com/allenai/marg-reviewer) | cross-section verification before critique | `sim-critic`, `critic-checker` |
+| 18 | [AgentReview](https://github.com/Ahren09/AgentReview) | fact clarification before grading, bias calibration | `critic-checker` |
+| 19 | [DeepReviewer-v2](https://github.com/ResearAI/DeepReviewer-v2) | live novelty search, mandatory text anchors | `sim-critic`, `critic-checker` |
+| 20 | [TreeReview](https://github.com/YuanChang98/tree-review) | falsifiable claim/equation/experiment question tree | `sim-critic`, `critic-checker` |
+| 21 | [AgentLaboratory](https://github.com/SamuelSchmidgall/AgentLaboratory) | on-call experts, `PaperReplace` minimal-blast-radius edits | `paper-reviser`, `revision-checker` |
+| 22 | [MetaGPT](https://github.com/FoundationAgents/MetaGPT), [LangGraph-Swarm](https://github.com/langchain-ai/langgraph-swarm-py), [Magentic-One](https://github.com/microsoft/autogen), [CAMEL](https://github.com/camel-ai/camel) | role-private documents, whitelisted handoffs, progress ledger with `max_stalls = 3`, blocked-downstream refill tickets | coordinator, hooks |
 
 ---
 
-## Antigravity Swarm Ecosystem / 矩阵项目
+## 9. Antigravity Swarm Ecosystem / 矩阵项目
 
 | Repository | Domain |
 | :--- | :--- |
-| [antigravity-swarm-template](https://github.com/cxbrucewayen/antigravity-swarm-template) | Official-Spec Starter Template (`v0.2.0` Base Chassis) |
-| [antigravity-gstack-swarm](https://github.com/cxbrucewayen/antigravity-gstack-swarm) | Full-Stack Software Engineering Team |
-| [antigravity-eureka-research-swarm](https://github.com/cxbrucewayen/antigravity-eureka-research-swarm) | End-to-End Automated Scientific Research |
-| [antigravity-accept-paper-swarm](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm) | Paper Writing, Peer-Review Simulation & Rebuttal Revision |
-| [antigravity-atlas-figure-swarm](https://github.com/cxbrucewayen/antigravity-atlas-figure-swarm) | Scientific System Overview & Paper Figure Generation |
-| [antigravity-lumiere-film-swarm](https://github.com/cxbrucewayen/antigravity-lumiere-film-swarm) | Full-Pipeline AI Microfilm Studio |
-| [antigravity-viral-media-swarm](https://github.com/cxbrucewayen/antigravity-viral-media-swarm) | Data-Driven Social Media Operations & Viral Growth |
+| [antigravity-swarm-template](https://github.com/cxbrucewayen/antigravity-swarm-template) | Official-spec starter template (base chassis) |
+| [antigravity-gstack-swarm](https://github.com/cxbrucewayen/antigravity-gstack-swarm) | Full-stack software engineering team |
+| [antigravity-eureka-research-swarm](https://github.com/cxbrucewayen/antigravity-eureka-research-swarm) | End-to-end automated scientific research |
+| [antigravity-accept-paper-swarm](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm) | Academic paper writing, PDF/style distillation, BibTeX audit & scoped revision |
+| [antigravity-atlas-figure-swarm](https://github.com/cxbrucewayen/antigravity-atlas-figure-swarm) | Scientific system overview and paper figure generation |
+| [antigravity-lumiere-film-swarm](https://github.com/cxbrucewayen/antigravity-lumiere-film-swarm) | Full-pipeline AI microfilm studio |
+| [antigravity-viral-media-swarm](https://github.com/cxbrucewayen/antigravity-viral-media-swarm) | Data-driven social media operations |
 
 ## License
 

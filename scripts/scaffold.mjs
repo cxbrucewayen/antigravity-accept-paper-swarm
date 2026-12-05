@@ -2,11 +2,17 @@
 /**
  * One-command Domain Swarm Generator (`npm run scaffold`).
  *
+ * Clones this repository into a new domain swarm: renames the coordinator skill and ALL
+ * `<slug>-<role>` specialist skills (1 + 18 in accept-paper-swarm v1.4.0), rewrites the slug in
+ * every text file (excluding `.sty` stylesheets such as `response-template.sty`, so their
+ * byte-level SHA-256 stays 100% identical), rewrites `.gitignore` (`.accept-paper-swarm/` ->
+ * `.<new-slug>/`), and never copies dev/runtime state (`.git`, `node_modules`, `.gstack`, `work`, `.<slug>/`).
+ *
  * Modes:
  *   1. Generate into a new sibling folder:
- *      npm run scaffold -- --slug research-swarm --title "Deep Research Swarm" --domain "deep research, competitive analysis" --out ../antigravity-research-swarm
+ *      npm run scaffold -- --slug thesis-lab-swarm --title "Thesis Lab Swarm" --domain "thesis writing" --out ../antigravity-thesis-lab-swarm
  *   2. Rename in-place (after clicking GitHub "Use this template"):
- *      npm run scaffold -- --slug research-swarm --title "Deep Research Swarm" --domain "deep research" --in-place
+ *      npm run scaffold -- --slug thesis-lab-swarm --title "Thesis Lab Swarm" --domain "thesis writing" --in-place
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -28,27 +34,38 @@ function parseArgs(argv) {
   return out;
 }
 
-const EXCLUDE_TOP = new Set(['.git', 'node_modules']);
-const TEXT_EXT_RE = /\.(md|json|mjs|js|ps1|sh|yml|yaml|svg)$/i;
+/**
+ * Top-level entries that are NEVER copied into (or rewritten inside) a scaffolded repository:
+ * VCS metadata, installed packages, gstack dev-time state, the runtime `work/` tree and the
+ * runtime ownership manifest directory (`.accept-paper-swarm/`, plus `.<currentSlug>/` at runtime).
+ */
+export const EXCLUDE_TOP = new Set(['.git', 'node_modules', '.gstack', 'work', '.accept-paper-swarm']);
+export const TEXT_EXT_RE = /\.(md|json|jsonl|mjs|js|ps1|sh|yml|yaml|svg|txt|tex)$/i;
+/** Dotfiles without an extension that still carry the plugin slug (e.g. `.accept-paper-swarm/` in .gitignore). */
+export const TEXT_DOTFILES = new Set(['.gitignore', '.gitattributes']);
 
-function copyTree(src, dst, isTop = true) {
+export function isTextTemplateFile(name) {
+  return TEXT_DOTFILES.has(name) || TEXT_EXT_RE.test(name);
+}
+
+function copyTree(src, dst, exclude, isTop = true) {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (isTop && EXCLUDE_TOP.has(entry.name)) continue;
+    if (isTop && exclude.has(entry.name)) continue;
     const s = path.join(src, entry.name);
     const d = path.join(dst, entry.name);
-    if (entry.isDirectory()) copyTree(s, d, false);
-    else fs.copyFileSync(s, d);
+    if (entry.isDirectory()) copyTree(s, d, exclude, false);
+    else if (entry.isFile()) fs.copyFileSync(s, d);
   }
 }
 
-function replaceInTree(dir, replacer, isTop = true) {
+function replaceInTree(dir, replacer, exclude, isTop = true) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (isTop && EXCLUDE_TOP.has(entry.name)) continue;
+    if (isTop && exclude.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      replaceInTree(full, replacer, false);
-    } else if (TEXT_EXT_RE.test(entry.name)) {
+      replaceInTree(full, replacer, exclude, false);
+    } else if (entry.isFile() && isTextTemplateFile(entry.name)) {
       const before = fs.readFileSync(full, 'utf8');
       const after = replacer(before, full);
       if (after !== before) fs.writeFileSync(full, after, 'utf8');
@@ -77,6 +94,7 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
 
   const displayTitle = title || slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   const domainDesc = domain || `${displayTitle} workflows`;
+  const exclude = new Set([...EXCLUDE_TOP, `.${currentSlug}`]);
 
   if (resolvedSource !== resolvedTarget) {
     if (fs.existsSync(resolvedTarget) && !force) {
@@ -85,22 +103,31 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
         throw new Error(`Target directory already exists and is not empty: ${resolvedTarget} (pass --force to populate an existing repo).`);
       }
     }
-    copyTree(resolvedSource, resolvedTarget);
+    copyTree(resolvedSource, resolvedTarget, exclude);
   }
 
-  // 1. Rename skill directories dynamically from currentSlug -> slug
+  // 1. Rename ALL skill directories dynamically (`<currentSlug>` + every `<currentSlug>-<role>`, i.e. 1 + 18)
   const skillsDir = path.join(resolvedTarget, 'plugin', 'skills');
+  const renamedSkills = [];
   if (fs.existsSync(skillsDir)) {
-    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
+    const entries = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
+    for (const entry of entries) {
       if (entry.name === currentSlug || entry.name.startsWith(`${currentSlug}-`)) {
         const suffix = entry.name.slice(currentSlug.length);
+        const newName = `${slug}${suffix}`;
         const oldPath = path.join(skillsDir, entry.name);
-        const newPath = path.join(skillsDir, `${slug}${suffix}`);
-        if (oldPath !== newPath) fs.renameSync(oldPath, newPath);
+        const newPath = path.join(skillsDir, newName);
+        if (oldPath !== newPath) {
+          if (fs.existsSync(newPath)) {
+            throw new Error(`Cannot rename skill "${entry.name}" -> "${newName}": destination already exists.`);
+          }
+          fs.renameSync(oldPath, newPath);
+        }
+        renamedSkills.push(newName);
       }
     }
   }
+  renamedSkills.sort();
 
   // 2. Replace identifiers cleanly across template files (skipping scaffold.mjs itself)
   const scaffoldSelf = path.join(resolvedTarget, 'scripts', 'scaffold.mjs');
@@ -117,7 +144,7 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
       out = out.replaceAll('cxbrucewayen', author);
     }
     return out;
-  });
+  }, exclude);
 
   // 3. Patch plugin.json metadata cleanly if custom repoUrl or author provided
   const manifestPath = path.join(resolvedTarget, 'plugin', 'plugin.json');
@@ -149,7 +176,7 @@ export function scaffoldSwarm({ sourceRoot, targetRoot, slug: rawSlug, title, do
   if (!validation.ok) {
     throw new Error(`Scaffolded plugin failed validation:\n${validation.errors.join('\n')}`);
   }
-  return { targetRoot: resolvedTarget, slug, displayTitle, validation };
+  return { targetRoot: resolvedTarget, slug, displayTitle, validation, renamedSkills };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
