@@ -2,7 +2,10 @@ description = "启动 accept-paper-swarm 学术论文 swarm（模式 A 写论文
 prompt = """
 以 accept-paper-swarm 总控身份启动本次任务：{{args}}
 
-1. 激活 skill `{{SLUG}}`（总控规范），并读取本扩展目录下的 `runtime/gemini-cli.md`（Gemini CLI 运行规程，其中的工具对照优先于 SKILL.md 里的 Antigravity 说法）。
-2. 按总控规范识别模式，执行 `aps-runtime-cli run start --host gemini-cli`，再完成 Step 0 探针。
-3. 通过子代理工具 `aps-<role>` 派单，按波次推进。每个波次前后分别做快照和越权审计，每个 worker 返回后跑 `aps-runtime-cli role-gate`。
+1. 激活 skill `{{SLUG}}`（总控规范），并读取本扩展目录下的 `runtime/gemini-cli.md`（`<plugin-root>` 即 `skills/{{SLUG}}/SKILL.md` 向上两级目录；不确定时运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" host-info`）。
+2. 按总控规范识别模式（A–E），用显式绝对路径运行：
+   - 开启运行保护：`node "<plugin-root>/hooks/aps-runtime-cli.mjs" run start --host gemini-cli --cwd "<project-cwd>" --mode <A|B|C|D|E>`
+   - 运行 Step 0 业务探针：`node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`
+   - 模式 E 封存合同时，先写草稿到 `work/.scratch/coordinator/revision-contract-draft.json`，再运行 `node "<plugin-root>/hooks/paper-tools-cli.mjs" revision-init --cwd "<project-cwd>" --source-paper-dir "<原论文目录>" --seal-contract-from work/.scratch/coordinator/revision-contract-draft.json --pretty`。
+3. 通过子代理工具 `aps-<role>` 按波次派单（brief 首行写 `[swarm:accept-paper-swarm] @<role>[-k]`）。每个波次前后分别运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" snapshot --cwd "<project-cwd>" --backup-work` 与 `ownership-audit --cwd "<project-cwd>" --before <快照> --roles <本波角色> --strict --revert --revert-soft`；每个 worker 返回后运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" role-gate --cwd "<project-cwd>" --role <role> --text-file <回复文件>` 验收。全部完成后执行 `aps-runtime-cli.mjs run stop`。
 """

@@ -562,11 +562,11 @@ test('14. v1.0.0 skill tree: 1 coordinator + 17 role skills, names match folders
   }
 });
 
-test('15. v1.5.0 manifest, 5-mode routing, scholarly playbook boundary, and built-in response-letter contracts', () => {
+test('15. v1.6.0 manifest, 5-mode routing, scholarly playbook boundary, and built-in response-letter contracts', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.5.0');
-  assert.equal(pkg.version, '1.5.0');
+  assert.equal(manifest.version, '1.6.0');
+  assert.equal(pkg.version, '1.6.0');
   assert.ok(Array.isArray(manifest.suggestedPrompts) && manifest.suggestedPrompts.length <= 3);
 
   const scholarlyPlaybook = path.join(PLUGIN_DIR, 'skills', `${SLUG}-lit-researcher`, 'references', 'scholarly-sources-playbook.md');

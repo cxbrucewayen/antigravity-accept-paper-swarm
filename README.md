@@ -1,12 +1,12 @@
 # Accept Paper Swarm (`antigravity-accept-paper-swarm`)
 
-> **Academic paper writing, 300 DPI PDF-to-Markdown, writing-standard distillation, BibTeX verification & strictly scoped LaTeX revision + dual-color response-letter swarm for Google Antigravity 2.0 — also packaged for Claude Code, OpenAI Codex CLI and Gemini CLI, plus the `aps-swarm` headless orchestrator**
-> **全流程学术论文写作与限域返修集群：五大同源净室模式 · 每 `<=10` 页 300 DPI 分片盲核 · 按章 `0—7` 写作标准包 · 严格限域 SHA-256 返修锁 · 纯蓝对比 PDF + 内置 XeLaTeX 审稿回信双色闭环**
+> **Academic paper writing, 300 DPI PDF-to-Markdown, writing-standard distillation, BibTeX verification & Wave 0–4 dual-layer LaTeX revision + true-numbering dual-format response-letter swarm for Google Antigravity 2.0 — also packaged for Claude Code, OpenAI Codex CLI and Gemini CLI, plus the `aps-swarm` headless orchestrator**
+> **全流程学术论文写作与 `Wave 0 → Wave 4` 限域返修集群：五大同源净室模式 · 每 `<=10` 页 300 DPI 分片盲核 · 按章 `0—7` 写作标准包 · 双层范围锁 + `consistency-lock.json` · 纯蓝对比 PDF + `main.aux` 真编号双格式审稿回信 + PDF 物理几何探针**
 
 [![CI](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml/badge.svg)](https://github.com/cxbrucewayen/antigravity-accept-paper-swarm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
-[![Version](https://img.shields.io/badge/version-1.5.0-0F766E.svg)](./package.json)
+[![Version](https://img.shields.io/badge/version-1.6.0-0F766E.svg)](./package.json)
 [![Roles](https://img.shields.io/badge/agents-1%20coordinator%20%2B%2018%20specialists-6D28D9.svg)](#3-stages-9-groups-18-roles--阶段-9-组-18-个专职角色)
 
 ---
@@ -23,17 +23,29 @@
 | **Mode B · Batch PDF → High-Fidelity MD**<br>批量 PDF 高保真转 MD | `deliverables/pdf-markdown/<pdfSlug>/` + `ocr-verification-summary.md` | `pdf-probe --mode pdf-markdown` → zero-translation verbatim transcription (`<=25`p extract chunks, `>10`p `visualOcrSubShards[]`, full tables & `$...$`/`$$...$$` math) → **1 dedicated `pdf-checker-1..V` per `<=10` pages at 300 DPI** (`page_NNN.png`) + dirty-page SHA-256 fingerprint lock + `--check-audit-coverage` 100% PASS merge → `stage-deliverable --mode pdf-markdown` (chapter slices `00..NN` + `.full.md` + `.layout.json`, zero `cache/` or `shards/` leak). |
 | **Mode C · Reusable Writing Standards Pack**<br>提炼按章写作标准包 | `deliverables/writing-standards/` (`sections/std-*.md`, `std-cross-check.md`, `domain-terminology.md`, optional `exemplars-md/`) | Verified exemplar MDs → `style-builder` (or `-1..C` shards) isolating `work/02-style/process/` from `output/`, producing `0—7` eight-column `sections/std-*.md` (`OPTIONAL_REFERENCE_ONLY`, `[SLOT]` skeletons separated from `<=35`-word coordinated examples, verb collocation dual-check, 3-state `TERM-XX` glossary, quarantine blacklist) & 4-column `std-cross-check.md` → 6-engine `style-lint` + `style-checker` → `stage-deliverable --mode writing-standards` (`--no-exemplars-md` optional; 100% strips `process/**` & `audit/**`). Drop into any future project's `inputs/writing-standards/` to reuse! |
 | **Mode D · Existing `.bib` + Manuscript Audit**<br>存量 `.bib` 文献专项体检 | Updated `references.bib` + `.bib.bak` + `lit-check.md` | `<1s` `citation-map` (`\input` tree, `±2` sentences, `hasQuote`/`hasNumber`, `0.6` style inference) → parallel `lit-researcher-1..K` (`lit-lookup` + Tier-2 full text) + `lit-checker` blind gate → `--preserve-keys --preserve-order --backup` & 5-state mathematical conservation (`✅ + ⚠️ + ❌ + 🚫 + 📎 === N`). |
-| **Mode E · Scoped Paper Revision & Dual-Color Response Letter (`paper-revision`)**<br>导师/审稿人限域返修与双色回信闭环 | `deliverables/<source>_revision_<timestamp>/` (`<stem>_revised.pdf`, `[review]` `<stem>_marked_for_reviewers.pdf` + `response-to-reviewers/`) + `revision-changelog.md` + `revision-delivery.md` | Byte-identical `revision-init` (`CRLF/LF`/BOM & SHA-256 baselines + 3-tier XeLaTeX `response-template.sty` staging) → `critic-checker` Strategy Mode (`REQ-01..NN` `v1.1` contract: `strict_explicit_only` unique anchors + `report_only` 6-zero lock) → bipartite disjoint `paper-reviser-2..P` shards (Wave 1) + `paper-reviser-1` spine & response assembly (Wave 2) → `revision-scope-audit` + `manuscript-lint --diff-only-against` + `response-letter-lint` (`RL-1..RL-12`) + blind `deai-checker` (zero patch-prose in manuscript body!) → `marked-manuscript` (`prepare`/`verify` pure blue `RGB(0,0,255)` + nested bold orange `RGB(230,97,0)` `\authorcheck{TBD: ...}` priority lock) → `stage-deliverable --mode paper-revision`. |
+| **Mode E · Scoped Paper Revision & Dual-Color Response Letter (`paper-revision`)**<br>导师/审稿人 `Wave 0–4` 双层限域返修与双格式真编号回信闭环 | `deliverables/<source>_revision_<timestamp>/` (`<stem>_revised.pdf`, `[review]` `<stem>_marked_for_reviewers.pdf`, `response-to-reviewers/*.tex` + `response-to-reviewers.pdf` + `response-to-reviewers.md`, optional Supplementary PDFs) + `revision-changelog.md` + `revision-delivery.md` | **Wave 0** `revision-init` (SHA-256 baselines + auto `writing-standards/` & `companionTargets[]` discovery + `baseline-profile.json` + `PreToolUse` worker model-switch lock) → **Wave 1** full-library 1:1 literature check (`--preserve-keys`, paywall `UNVERIFIABLE` → Option-HITL #1) + baseline code operator audit + `critic-checker` `consistency-lock.json` & `v1.2` dual-layer contract → **Wave 2** disjoint main & supplement `paper-reviser-2..P` + `paper-reviser-1` spine (`±15%` Abstract/Conclusion envelope + `manuscript-aux-labels.tex` true-numbering dual-format response letter) → **Wave 3** `revision-scope-audit` (dual-layer lock) + `manuscript-lint` + `response-letter-lint` (`RL-1..RL-12` incl. `RL-3b`/`RL-6e`, zero inline `...` smearing) + blind `deai-checker` + read-only Round-2 `sim-critic` (`#14E`, Option-HITL #2) → **Wave 4** `\inlinefloatsfalse` production build + `marked-manuscript` + `log-audit --pdf` (`>=6.2pt`, `|dx|<=1pt`, `|dy|<=0.5pt`, `Type3=0`) + Windows `EBUSY/EPERM` `.latest.pdf` lock-resilient `stage-deliverable --mode paper-revision`. |
 
-| Boundary / 职责边界 | `v1.4.0` (this release / 本版) | Sibling Swarm Delegation / 兄弟集群协同 |
+| Boundary / 职责边界 | `v1.6.0` (this release / 本版) | Sibling Swarm Delegation / 兄弟集群协同 |
 | :--- | :--- | :--- |
-| Clean-room & scope guarantees / 三区隔离与限域守恒 | Five clean-room modes (**Modes A–E**) with **3-Zone Physical Isolation** (100% read-only `<sourcePaperDir>` / `inputs/` / `src/` / `results/` · internal `work/` · clean-room `deliverables/`), `strict_explicit_only` in-anchor SHA-256 audit, and zero reviewer-patch prose in manuscript body `.tex`. | Unattended multi-GPU training & new experiment execution remain delegated to `antigravity-eureka-research-swarm` (Mode E surfaces missing experiments via HITL or controlled orange `\authorcheck{TBD: ...}` + recovery criteria, never fabricating metrics). |
+| Clean-room & scope guarantees / 三区隔离与双层限域守恒 | Five clean-room modes (**Modes A–E**) with **3-Zone Physical Isolation** (100% read-only `<sourcePaperDir>` / `inputs/` / `src/` / `results/` · internal `work/` · clean-room `deliverables/`), dual-layer `revision-scope-audit` (substantive anchor lock + sealed `consistency-lock.json`), `PreToolUse` worker model-switch lock, default strict prose/caption/table cleanliness across Main + Supplementary Material, and zero reviewer-patch prose in manuscript body `.tex`. | Unattended multi-GPU training & new experiment execution remain delegated to `antigravity-eureka-research-swarm` (Mode E surfaces missing experiments via 4-class Option-HITL or controlled orange `\authorcheck{TBD: ...}` + recovery criteria, never fabricating metrics). |
 
 ---
 
 ## 2. Quick Start / 快速上手
 
 ### 2.1 Install / 安装
+
+**Option A — Permanent Zero-Maintenance AI Prompt (Always Pulls Latest GitHub `main`) / 永久免改版 AI 自动追新安装提示词**：
+
+Send this fixed prompt to **Antigravity / Claude Code / Codex CLI / Gemini CLI** anytime—it always fetches the latest [INSTALL.md](./INSTALL.md) and `main` commit from GitHub (`~/.accept-paper-swarm/repo`) and installs/updates with `--force-reinstall`:
+
+```text
+请从 GitHub 最新 main 分支安装或更新 accept-paper-swarm 插件：
+1. 若本机 ~/.accept-paper-swarm/repo 已存在 git 仓库，执行 git fetch origin main --depth 1、git checkout -B main origin/main、git clean -fd 拉取最新提交；否则 git clone --depth 1 --branch main https://github.com/cxbrucewayen/antigravity-accept-paper-swarm.git 到 ~/.accept-paper-swarm/repo（Windows 为 $HOME\.accept-paper-swarm\repo）。
+2. 读取刚刚拉下来的 ~/.accept-paper-swarm/repo/INSTALL.md（远端同源地址：https://raw.githubusercontent.com/cxbrucewayen/antigravity-accept-paper-swarm/main/INSTALL.md），严格按其中的步骤自动识别你当前所在的 AI 宿主环境，执行 node scripts/install.mjs --force-reinstall 完成最新安装与校验，并向我汇报当前安装的版本号、最新 Git 提交号和启动方式。
+```
+
+**Option B — Manual CLI Install from a Local Checkout / 本地仓库手动安装**：
 
 ```powershell
 # Windows (PowerShell 7+): global install -> ~/.gemini/config/plugins/accept-paper-swarm
@@ -111,50 +123,52 @@ npm test           # zero-trust hooks, stop gate, 17-subcommand paper-tools CLI,
 
 ### 2.5 Multi-host: Claude Code · Codex (GPT) · Gemini CLI · `aps-swarm` / 多宿主使用
 
-`plugin/` 仍是 Antigravity 插件本体和唯一源。其他三家 CLI 的插件包由 `scripts/build-targets.mjs` 从 `plugin/` 和 `hosts/<host>/` 生成到 `dist/<host>/`，生成时只做三件事：
+`plugin/` 仍是 Antigravity 插件本体和唯一源（保持 Antigravity `/swarm` 100% 向后兼容）。其他三家 CLI 的插件包由 `scripts/build-targets.mjs` 从 `plugin/` 和 `hosts/<host>/` 确定性编译生成到 `dist/<host>/`：
 
-- skill 正文原样复制，每个 SKILL.md 开头加一段"宿主适配"前言，指向 `runtime/<host>.md`；
-- 自动生成 18 个 `aps-<role>` 子代理；
-- 钩子统一走 `hooks/hook-entry.mjs --host <host>`。
+- **构建期宿主编译（`rewriteSkillForHost`）**：自动改写暂存路径（`work/.scratch/<role>/`）、宿主工具名、分段追加与文件看板/交付返回规程，剔除 Antigravity 专有指令（`open_board`、`swarm_pane`、`swarm_wait`、`Append: true`、`#19 monitor`），并由 `validate-targets.mjs` 断言零残留；
+- **18 个 `aps-<role>` 子代理与防膨胀元数据**：使用显式精简字典 `ROLE_SUMMARIES`；Claude Code 18 个内部角色 skill 自动注入 `user-invocable: false`，代理配置按角色 `disallowedTools` 与 `maxTurns`；Gemini CLI 代理配置按角色 `max_turns`、`timeout_mins` 与精简 `tools`；Codex 总控 skill 附带 `agents/openai.yaml` 界面元数据；
+- **全覆盖零信任钩子（`hooks/hook-entry.mjs --host <host>`）**：除文件写工具外，统一纳管 Shell 守卫（`core/shell-guard.mjs`）、`deai-checker` 跨宿主物理盲读隔离、控制面目录只读（`.claude/**`、`.codex/**`、`.gemini/**`、`.accept-paper-swarm/**`，刻意排除 `.gstack/**` 保持兄弟集群共存）与分片 `-k` 身份缓存。
 
 ```bash
-npm run build:targets && npm run validate:targets          # 构建并校验三家插件包
-node scripts/install.mjs --host claude-code               # Claude Code：本地 marketplace + 用户级安装
-node scripts/install.mjs --host codex --workspace <论文目录> # Codex：插件 + 18 个角色代理 + 工作区钩子
-node scripts/install.mjs --host gemini-cli                # Gemini CLI：extensions install
-node scripts/install.mjs --host all --dry-run             # 只打印步骤，不做任何改动
-# 卸载：同一命令加 --uninstall；也可用 ./install.ps1 -Target <host> / bash install.sh --host <host>
+npm run build:targets && npm run validate:targets -- --with-cli    # 构建并做结构 + 官方 CLI 校验
+node scripts/install.mjs --host claude-code                        # Claude Code：本地 marketplace + 用户级安装（>= 2.1.139）
+node scripts/install.mjs --host claude-code --force-reinstall      # 刷新同版本 ~/.claude/plugins/cache/ 缓存
+node scripts/install.mjs --host codex --workspace <论文目录>       # Codex：插件 + 18 个角色代理 + 工作区钩子（>= 0.173）
+node scripts/install.mjs --host gemini-cli                         # Gemini CLI：extensions install（支持 --link 开发链接）
+node scripts/install.mjs --host all --dry-run                      # 只打印步骤，不做任何改动
+# 卸载：同一命令加 --uninstall（--workspace --uninstall 严格隔离：Claude 仅在零剩余 scope 时删全局 marketplace；Codex 仅删该工作区 .codex/hooks.json 与 .codex/agents/aps-*.toml，不破坏其他工作区）
+# 也可用 ./install.ps1 -Target <host> / bash install.sh --host <host>
 ```
 
-| | 启动方式 | 写前角色锁 | 子代理交付门禁 | 备注 |
+| | 启动方式 | 写前角色锁与盲读 | 子代理交付门禁 | 备注与前置要求 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Antigravity** | `/swarm 启动 accept-paper-swarm ...` | ✅ transcript 身份 | ✅ Stop | 原生 `/swarm` 看板与 `swarm_wait` |
-| **Claude Code** | `/accept-paper-swarm:start <任务>` | ✅ `agent_type` | ✅ SubagentStop | 子代理 `accept-paper-swarm:aps-<role>` 预加载角色 skill |
-| **Codex CLI** | `codex` 中说"用 accept-paper-swarm 模式 D …" | ✅ `agent_type`（codex-cli 0.173 实测） | ✅ SubagentStop | 插件自带钩子不生效，钩子装在**工作区** `.codex/hooks.json`：需信任项目文件夹，并在 `/hooks` 批准 |
-| **Gemini CLI** | `/accept-paper-swarm <任务>` | ⚠️ 仅角色无关不变量 | ⚠️ 总控调用 `aps-runtime-cli role-gate` | 宿主不提供子代理身份和子代理结束事件 |
-| **`aps-swarm` 编排器** | `aps-swarm run --mode bib-audit ...` | ✅ `APS_ROLE` | ✅ 每轮 role-gate + 自动续跑 | 三家 CLI 当无头 worker，可按角色混用 |
+| **Antigravity** | `/swarm 启动 accept-paper-swarm ...` | ✅ transcript 身份 + 盲读 | ✅ Stop | 原生 `/swarm` 看板与 `swarm_wait` |
+| **Claude Code** | `/accept-paper-swarm:start <任务>` | ✅ `agent_type` / `agent_id` 分片缓存 + `Bash\|PowerShell` 守卫 + `Read\|Grep\|Glob` 盲读 | ✅ SubagentStop / Stop / Agent Teams（`TeammateIdle`、`TaskCompleted` exit 2） | 需 **Claude Code `>= 2.1.139`**（exec-form hooks）；默认 Subagents，支持可选 Agent Teams（`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`）；同版本重装用 `--force-reinstall` |
+| **Codex CLI** | `$accept-paper-swarm <任务>` | ✅ `agent_type` / `transcript_path` 分片缓存 + `Bash\|apply_patch` 守卫 + 盲读 | ✅ SubagentStop | 需 **`codex-cli >= 0.173`**；工作区 `.codex/hooks.json` 需信任文件夹并在 `/hooks` 批准（请将 `.codex/hooks.json` 加入 `.gitignore`）；在 `~/.codex/config.toml` 设置 `[agents] max_concurrent_threads_per_session = 12`（别名 `max_threads`）及 `[sandbox_workspace_write] network_access = true`；自定义端点须支持 `wire_api = "responses"` |
+| **Gemini CLI** | `/accept-paper-swarm <任务>` | ⚠️ 原生仅角色无关不变量（`write_file\|replace\|read_file\|grep_search\|glob\|run_shell_command\|swarm\|mcp__.*__swarm`）；`aps-swarm` 登记会话后升级完整角色锁 | ⚠️ 原生由总控调用 `aps-runtime-cli role-gate` | 确认 `~/.gemini/settings.json` 合法且未关闭 `experimental.enableAgents`；开发调试支持 `--link` |
+| **`aps-swarm` 编排器** | `aps-swarm run --mode bib-audit ...` | ✅ `APS_ROLE` + 完整 Shell/盲读守卫 | ✅ 每轮 `role-gate` + 自动续跑 | 三家 CLI 当无头 worker，可按角色混用 |
 
 **通用保障**：
 
-- 每个波次前后都做 `aps-runtime-cli snapshot` / `ownership-audit`（SHA-256 对比）。shell 重定向等绕过写前钩子的越权写入，会被判为 HARD 违规，自动回滚或隔离到 `work/.quarantine/`。
-- 运行期间，`aps-runtime-cli run start` 对所有代理开启只读保护：`src/`、`data/`、`inputs/`、`results/`、返修基线、`.cls/.sty/.bst`。
+- 每个波次前后都做 `aps-runtime-cli snapshot --backup-work` / `ownership-audit --strict --revert --revert-soft`（SHA-256 对比，含符号链接与 `active-run.json` 篡改检测，自动保留最近 5 份快照）。HARD 与 SOFT 越权写入均可自动回滚或隔离到 `work/.quarantine/`。
+- 运行期间，`aps-runtime-cli run start` 对所有代理（含非 `aps-*` 内置子代理）开启只读保护：`src/`、`data/`、`inputs/`、`results/`、返修基线、控制面目录（`.claude/**`、`.codex/**`、`.gemini/**`、`.accept-paper-swarm/**`）与 `.cls/.sty/.bst`；模式 E 合同封存使用 `paper-tools-cli.mjs revision-init --seal-contract-from <draft>` 原子写入只读 TCB。
 
 **无头编排器 `aps-swarm`**（本版本支持模式 D；模式 A/B/C/E 请在宿主 CLI 中使用原生插件）：
 
 ```bash
-aps-swarm doctor --worker claude-code      # 自检：无头运行 / 写文件 / 续跑 / 钩子 / 视觉金丝雀
+aps-swarm doctor --worker claude-code      # 自检：无头运行 / 写文件 / 续跑 / 钩子实证拦截 / 视觉金丝雀
 aps-swarm run --mode bib-audit --cwd <论文目录> --bib refs/references.bib --tex paper/main.tex --worker codex
 aps-swarm run --mode bib-audit --cwd <论文目录> --bib refs/references.bib --route route.json   # 按角色混用模型
 # route.json: { "default": "claude-code", "roles": { "lit-checker": "codex" } }
 ```
 
-编排器从 `brief-templates.md` 读取 #7B/#8B 派单模板，然后按以下流程推进：
+编排器从 `brief-templates.md` 读取 #7B/#8B 派单模板（附通用纪律），然后按以下流程推进：
 
 1. 并行运行 `lit-researcher` 各分片；
 2. 运行 `lit-checker`，结论为 REVISE 时按分片续跑返工；
-3. 结论为 PASS 后执行 `bib-canonicalize`，写回 `.bib` 并保留 `.bak` 备份。
+3. 结论为 PASS 后执行 `bib-canonicalize`，写回 `.bib` 并保留 `.bak` 备份（每波启用 `--backup-work` 与 `--strict --revert --revert-soft`）。
 
-运行记录在 `work/.aps-swarm/<run>/summary.json`。详细设计见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md)。
+运行记录在 `work/.aps-swarm/<run>/summary.json`。详细设计与冻结接口契约见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md)。
 
 ---
 
@@ -223,9 +237,10 @@ flowchart LR
 
 ---
 
-## 4. Architecture & Quality Highlights (`v1.0` → `v1.4.0`) / 核心技术亮点
+## 4. Architecture & Quality Highlights (`v1.0` → `v1.6.0`) / 核心技术亮点
 
-1. **Mode E Strictly Scoped Revision, Pure-Blue Marked PDF & Built-In XeLaTeX Response Letter (`v1.4.0` Flow 5)**: `revision-init` freezes `source-tree-sha256.json` and `working-copy-sha256.json` with byte-identical `CRLF/LF` + BOM cloning, resolves 3-tier response templates (`--response-template` → `inputs/response-template/` → built-in SHA-256-locked `plugin/assets/templates/response-letter/response-template.sty`), validates `v1.1` `REQ-01..NN` contracts (`report_only` 6-zero lock + unique `anchorBefore + baselineExcerpt + anchorAfter` `count === 1`), and partitions disjoint file shards into `.accept-paper-swarm/ownership.json`. After `paper-reviser` shards finish, `revision-scope-audit` verifies zero source mutation and zero out-of-anchor drift; `manuscript-lint --diff-only-against` demotes untouched legacy issues to `baselineInheritedAdvisories[]` while blocking Reviewer/Editor/Advisor patch prose in manuscript body `.tex`; `marked-manuscript` injects `RGB(0,0,255)` `\apsrev` / `apsrevblock` in an isolated sandbox with an inner `\ifAPSInAuthorCheck` lock so bold deep-orange `RGB(230,97,0)` `\authorcheck{TBD: ...}` markers pop cleanly and verifies `100%` stripped lexical token identity (`MH-1..MH-8`); and `response-letter-lint` (`RL-1..RL-12`) enforces per-comment pairing, exact `revisedexcerpt` match, page bounds, and `REQ` coverage in `<100ms`.
+1. **Wave `0 → 4` Dual-Layer Precision Revision, All-Chapter Dual-Mode Word Envelopes, Mandatory Unplanned-Edit Approvals & Mid-Flight Atomic Scope Amendments, Global Prose/Table Gates, `main.aux` True-Numbering Bridge & PDF Physical Geometry Probe (`v1.6.0`)**: splits domain engines into 4 high-cohesion zero-dependency submodules (`lib-prose-table-lint.mjs`, `lib-revision-baseline.mjs`, `lib-aux-bridge.mjs`, `lib-pdf-geometry.mjs`) behind `paper-tools-cli.mjs`; physically blocks non-coordinator workers from calling `swarm{action:"model"}` via `PreToolUse` across all 4 hosts; locks **`work/{blackboard,00-intake}/author-decisions.json` as a non-coordinator read-only human-approval TCB** (with **5 mandatory Option-HITL conflict gates** including pre-revision cross-chapter consistency sync & unmentioned-chapter manuscript defects via `revision-init --require-plan-approval` `[PLAN_APPROVAL_MISSING]`, plus mid-flight `SCOPE_AMENDMENT_NEEDED` Stop-gate ticket suspension → `revision-init --amend-contract` `[AMENDMENT_MISSING_AUTHOR_APPROVAL]` zero-loss `working-copy/` incremental expansion with `prevContractSha256`-chained `amendmentHistory[]`, `RL-12` exemption for `origin: "author_approved_unplanned"` / `requiresReviewerResponse: false`, and `stage-deliverable` `authorApprovalAudit` traceability); enforces default 3-whitelist prose parentheses, zero-bracket intervals (`from A to B`), single-sentence zero-paren captions (`--allow-caption-parens` opt-in), clutter-free split-column tables (`>= 6.2 pt`), **all-chapter dual-mode net prose word envelopes** (zero-drift shared counter stripping math/tables/code/`\appendix`/Supplementary `companionTargets[]`; **Mode A 3-tier dynamic budgets** `P1` explicit/`author-decisions.json`/`section-task-cards.json`/`writing-standards/` `> P2` exemplar stats `> P3` `journal` `[150–250 / 750–1350 / 650–1400 / 1100–2600 / 1500–3800 / 180–350]` vs. `conference` `[120–220 / 500–950 / 400–850 / 850–1750 / 1000–2300 / 130–260]` across all 6 canonical chapters with shard-vs-full granularity; **Mode E full-chapter fixed-ratio envelopes** `Abstract`/`Conclusion` `±15%` + `Introduction` & all other body `chapters[]` `+25%/-25%`, honoring contract `allowSectionWordExpansion` & `chapterWordOverrides`, 3-step gradient severity `>max` error / `[0.75*min,min)` warning / `<0.75*min` error, and `(Recommended)` Option A/B/C Option-HITL conflict resolution: split detailed tables/proofs/ablations into Supplementary/Appendix, apply bounded contract/task-card overrides, or compress secondary background/dedup setup), and full Main + Supplementary Material parity; pairs substantive anchor locks with a TCB-sealed `consistency-lock.json` dictionary; bridges `main.aux`/`.bbl` into `hyperref`-safe 5-tuple `manuscript-aux-labels.tex` (0 bytes touched in `response-template.sty`, preserving dual-format `.tex` + `response-to-reviewers.pdf` + `response-to-reviewers.md`) while banning inline `...` excerpt smearing (`RL-9`) and asset/key/colloquial leaks (`RL-3b`, `RL-6e`); probes compiled PDFs for `Type3 === 0`, table font `>= 6.2 pt`, left-edge `|dx| <= 1.0 pt`, and side-by-side `|dy| <= 0.5 pt`; and rescues Windows PDF reader handle locks (`EBUSY`/`EPERM`/`EACCES`) into `<stem>.latest.pdf` with a top `> [!WARNING]` overwrite banner.
+2. **Mode E Strictly Scoped Revision, Pure-Blue Marked PDF & Built-In XeLaTeX Response Letter (`v1.4.0` Flow 5)**: `revision-init` freezes `source-tree-sha256.json` and `working-copy-sha256.json` with byte-identical `CRLF/LF` + BOM cloning, resolves 3-tier response templates (`--response-template` → `inputs/response-template/` → built-in SHA-256-locked `plugin/assets/templates/response-letter/response-template.sty`), validates `v1.1`/`v1.2` `REQ-01..NN` contracts (`report_only` 6-zero lock + unique `anchorBefore + baselineExcerpt + anchorAfter` `count === 1`), and partitions disjoint file shards into `.accept-paper-swarm/ownership.json`. After `paper-reviser` shards finish, `revision-scope-audit` verifies zero source mutation and zero unauthorized out-of-anchor drift; `manuscript-lint --diff-only-against` demotes untouched legacy issues to `baselineInheritedAdvisories[]` while blocking Reviewer/Editor/Advisor patch prose in manuscript body `.tex`; `marked-manuscript` injects `RGB(0,0,255)` `\apsrev` / `apsrevblock` in an isolated sandbox with an inner `\ifAPSInAuthorCheck` lock so bold deep-orange `RGB(230,97,0)` `\authorcheck{TBD: ...}` markers pop cleanly and verifies `100%` stripped lexical token identity (`MH-1..MH-8`); and `response-letter-lint` (`RL-1..RL-12`) enforces per-comment pairing, exact `revisedexcerpt` match, page bounds, and `REQ` coverage in `<100ms`.
 2. **Dedicated `<=10`-Page 300 DPI `pdf-checker-1..V` Blind Shards + Dirty-Page SHA-256 Lock (`v1.3.0` Flow 3)**: `pdf-probe` computes balanced `verifyShards[]` and `checkerTasks[]` (`1..10` pages per shard, zero cross-PDF mixing; 100% pages in Mode B, main text + references + math/table/algo/garbled appendices in Mode A). Each `pdf-checker-v` renders at most `<=10` 300 DPI `page_NNN.png` images into its own `<appData>/brain/<conv-id>/scratch/` directory with `±5`-line cross-shard `prevBoundaryContext` / `nextBoundaryContext`, writes `audit/shards/paper-XX-pAAA-BBB-check.md`, enforces per-page SHA-256 `--baseline --allowed-dirty-pages` on rework so untouched pages can never regress, and merges `audit/paper-XX-check.md` via `pdf-md-lint --check-audit-coverage`.
 3. **Per-Chapter `0—7` De-Lexicalized Style Standards + Stage 2–4 Minimum Context Slicing (`v1.3.0` Flow 4)**: `style-builder` isolates raw extraction logs inside `work/02-style/process/` (`step-complete.json` 4 substantive checks) and emits clean `sections/std-*.md` (`OPTIONAL_REFERENCE_ONLY`, Columns `0—7`, `[SLOT]` skeletons stripped of bare numbers/exemplar names and separated from `<=35`-word coordinated short examples, verb collocation dual-check, 3-state `TERM-XX` glossary) plus 4-column `sections/std-cross-check.md`. Downstream `draft-writer`, `deai-checker`, and `paper-reviser` mount only their assigned 1–3 `sections/std-XX-*.md` files—cutting prompt context by `>70%` while eliminating cross-chapter template bleed.
 4. **Stage 2b Shift-Left Outline Pre-Review & Whole-Paper Consistency (`v1.2.0`)**: before drafting, `outline-planner` submits `OUTLINE_STATUS: READY_FOR_PREREVIEW`, `sim-critic-1..2` rehearse rejection risks, and `critic-checker` gates `work/05-outline/audit/outline-prereview.md`. Task cards lock `acronym_registry[]` (`abstract` and `body` tracked as independent scopes), `concept_ownership[]`, and `style_section_paths[]`.
@@ -269,17 +284,17 @@ Finished groups park in `swarm_wait` (zero tokens, context kept) and answer tick
 | `citation-map` | `<100ms` recursive `\input/\include` scanner for 13+ `\cite*` commands (excluding `\cref/\Cref`); `±2` sentence context, `hasQuote`/`hasNumber`, 5-class preprint signals, `0.6` `inferBibStyle`, balanced `shards[]` |
 | `lit-lookup` | CrossRef + OpenAlex (`abstract_inverted_index` decoding, `authorships` order, `is_retracted`) + Semantic Scholar + `doi.org` + `ar5iv`/Unpaywall; rejects `/pii/` DOI fabrication, blocks SSRF & strips `OPENALEX_API_KEY` on external redirects |
 | `template-probe` | detects NeurIPS / ICML / ICLR / ACL / CVPR / ECCV / AAAI / IEEEtran / acmart / Springer LNCS / Elsevier (`elsarticle` + `cas-sc`/`cas-dc`), `venue_source`/`limit_source`, `--author-info` & `template_dummy_authors` |
-| `log-audit` | LaTeX `!` & `file:line:` errors, `Float too large for page`, `Too many unprocessed floats`, `Package caption Warning: Unsupported document class`, undefined cites/refs, `Overfull \hbox > 3pt`, `.blg` errors |
-| `manuscript-lint` | frozen-metric drift, `>=10-gram` overlap, expanded Reviewer/Editor/Advisor patch-phrase block in manuscript body prose, **`--diff-only-against <baseline>` (`baselineInheritedAdvisories[]` demotion)**, dual-mode `\authorcheck{TBD:...}` (`--strict-submission`), `abstract`/`body` acronym FSM, **`D1–D5`**, **`M1–M7`**, **`T1–T10`**, `--double-blind` |
-| `stage-deliverable` | **4 clean-room modes**: `--mode paper`, `--mode pdf-markdown`, `--mode writing-standards`, and **`--mode paper-revision`** (`normal` / `review` / `--report-only`, `.xdv` stripping, `.cls/.sty` & `response-template.sty` SHA-256 verification, dual-surface `pendingAuthorChecks` index in `revision-delivery.md`) |
+| `log-audit` | LaTeX `!` & `file:line:` errors, `Float too large for page`, `Too many unprocessed floats`, `Package caption Warning: Unsupported document class`, undefined cites/refs, `Overfull \hbox > 3pt`, `.blg` errors, plus **`--pdf` physical geometry probe** (`Type3 = 0`, table font `>= 6.2 pt`, left-edge `|dx| <= 1.0 pt`, side-by-side `|dy| <= 0.5 pt`) |
+| `manuscript-lint` | frozen-metric drift, `>=10-gram` overlap, expanded Reviewer/Editor/Advisor patch-phrase block in manuscript body prose, **`--diff-only-against <baseline>` (`baselineInheritedAdvisories[]` demotion)**, dual-mode `\authorcheck{TBD:...}` (`--strict-submission`), `abstract`/`body` acronym FSM, **`D1–D5`**, **`M1–M9`** (incl. `M3_prose_data_parens`, `M3_prose_paren_density`, `M3_prose_square_brackets`, `M4_prose_slash_abuse`, `M8_entity_font_and_hyphen_consistency`, **`M9_section_word_envelope`** dual-mode 3-tier `--chapter-budgets`/`--check-chapter-budgets`/`--author-decisions`/`--writing-standards` & Mode E `±15%/±25%` `--baseline-profile`/`--contract`), **`T1–T12`** (incl. `T3_caption_conciseness`, `T4_extreme_tabular_resizebox` `<6.2pt`, `T11_table_cell_clutter`, `T12_draft_float_lock_toggle`), `--companion-tex`, `--double-blind` |
+| `stage-deliverable` | **4 clean-room modes**: `--mode paper`, `--mode pdf-markdown`, `--mode writing-standards`, and **`--mode paper-revision`** (`normal` / `review` / `--report-only`, `.xdv` stripping, `.cls/.sty` & `response-template.sty` SHA-256 verification, dual-format `response-to-reviewers/*.tex` + `.pdf` + `response-to-reviewers.md` + `manuscript-aux-labels.tex`, Supplementary PDFs, **Windows `EBUSY/EPERM` `<stem>.latest.pdf` fallback + `> [!WARNING]` recovery banner**, **`authorApprovalAudit` `decisionId` & SHA-256 traceability table**, dual-surface `pendingAuthorChecks` index) |
 | `pdf-probe` | 3-tier PDF page/text probe (incl. pure Node Buffer `/Type /Page` + bounded `4MB` `FlateDecode` fallback), `--allow-external-input` read-only guard, `13..25`p `extractChunks[]`, `<=10`p `visualOcrSubShards[]`, and Mode A/B `verifyShards[]` + `checkerTasks[]` (`1..10` pages/shard) |
 | `pdf-render-pages` | `resolveSafeRenderDir` Brain `<conv-id>/scratch/**` allowlist (blocking `.system_generated` & junctions), 300 DPI 4-tier rasterizer (`pymupdf` → `pdftoppm` → `pypdfium2/pdf2image` → `magick`), `page_001.png` + PNG IHDR cache skip, `--md` line spans & `±5`-line boundary context |
 | `pdf-md-lint` | **L1–L10** static gates (page anchors, `$...$`/`$$...$$` balance, garbled chars, zero-translation CJK-in-EN block, anti-lazy-table-placeholder block, pipe-table geometry, reference anti-gluing, `.layout.json` check, per-page SHA-256 `--baseline --allowed-dirty-pages` lock) + `--check-audit-coverage` |
 | `style-lint` | **S1–S6** style-pack validator (`0—7` columns + 4-col `std-cross-check.md` + `step-complete.json`, `[SLOT]` rules, slot-broken `10-gram` & `<=35`-word example cap, quarantine literal audit, Column 7 anti-pattern exemption, 3-state `TERM-XX` alignment) |
-| `revision-init` | byte-identical `CRLF/LF` + BOM source cloning, dual SHA-256 baselines (`source-tree-sha256.json`, `working-copy-sha256.json`), `mainTex` & `inheritedVenue` probe, 3-tier `response-letter` template staging + `stySha256` verification, `v1.1` contract check (unique anchors + `report_only` 6-zero lock), and bipartite shard `ownership.json` locking |
-| `revision-scope-audit` | 5-engine cryptographic scope gate: `sourcePaperUntouched` bijection, pure `report_only` `(0,0,0)` byte lock, unauthorized & `.cls/.sty/.bst` SHA-256 immutability, in-file `anchorBefore..anchorAfter` corridor conservation, `EOL/BOM` + `\label` + `.bib` key preservation, and `UNFULFILLED_REVISE_REQ` trace reconciliation |
-| `marked-manuscript` | `--action prepare` & `--action verify`: isolated `RGB(0,0,255)` `\apsrev`/`apsrevblock` injection with nested orange `\ifAPSInAuthorCheck` priority lock (`[#1]` zero double-`TBD:` prefix), **MH-1..MH-8** LaTeX anti-crash guards, `deletedSpans[]` extraction, zero markup leak in clean `.tex`, `100%` stripped token identity, and clean/marked page-count comparison |
-| `response-letter-lint` | `<100ms` $O(N)$ **RL-1..RL-12** gate: controlled `\authorcheck` vs. bare `TODO`, 6 required `\Set*` metadata macros & mandatory `manuscriptchange[location]`, EN/ZH AI provenance & local-path leak blocks, `we will` future-promise block, reviewer-blame/score-pressure/brushoff blocks, per-comment `COMMENT -> RESPONSE -> CHANGE|NO_CHANGE` pairing FSM, verbatim `revisedexcerpt` match against revised `.tex`, page-count bounds, missing/dummy `\ChangeScreenshot` block, and `REQ-01..NN` contract coverage |
+| `revision-init` | byte-identical `CRLF/LF` + BOM source cloning, dual SHA-256 baselines (`source-tree-sha256.json`, `working-copy-sha256.json`), auto-discovery of `writing-standards/` & Supplementary `companionTargets[]`, `baseline-profile.json` extraction, TCB sealing of `work/09-revisions/consistency-lock.json`, 3-tier `response-letter` template staging + `stySha256` verification + initial `manuscript-aux-labels.tex`, `v1.1`/`v1.2` contract check, **`--require-plan-approval` (`[PLAN_APPROVAL_MISSING]`) & `--amend-contract` / `--decision-id` (`[AMENDMENT_MISSING_AUTHOR_APPROVAL]`, 0-byte in-flight `working-copy/` loss, `amendmentHistory[]` SHA-256 chain)**, and bipartite shard `ownership.json` locking |
+| `revision-scope-audit` | dual-layer cryptographic scope gate: `sourcePaperUntouched` bijection, pure `report_only` `(0,0,0)` byte lock, unauthorized & `.cls/.sty/.bst` SHA-256 immutability, in-file `anchorBefore..anchorAfter` corridor conservation + **`consistency-lock.json` zero-residual out-of-anchor reduction (`consistencyWhitelistedChanges[]`)**, `EOL/BOM` + `\label` + `.bib` key preservation, and `UNFULFILLED_REVISE_REQ` trace reconciliation |
+| `marked-manuscript` | `--action prepare` & `--action verify`: isolated `RGB(0,0,255)` `\apsrev`/`apsrevblock` injection with nested orange `\ifAPSInAuthorCheck` priority lock (`[#1]` zero double-`TBD:` prefix), **MH-1..MH-8** LaTeX anti-crash guards, `deletedSpans[]` extraction, `manuscript-aux-labels.tex` refresh, zero markup leak in clean `.tex`, `100%` stripped token identity, and clean/marked page-count comparison |
+| `response-letter-lint` | `<100ms` $O(N)$ **RL-1..RL-12** gate (incl. **`RL-3b`** asset/BibKey/`\label` leak block, **`RL-6e`** `!`/colloquial/`RGB(...)`/blunt-rejection block, **`--sync-aux`**, **strict `RL-9` ban on inline `...` excerpt smearing**, and **`RL-12` auto-exemption for `origin: "author_approved_unplanned"` / `requiresReviewerResponse: false`**): controlled `\authorcheck` vs. bare `TODO`, 6 required `\Set*` metadata macros & mandatory `manuscriptchange[location]`, EN/ZH AI provenance & local-path leak blocks, `we will` future-promise block, per-comment `COMMENT -> RESPONSE -> CHANGE|NO_CHANGE` pairing FSM, verbatim `revisedexcerpt` match, page-count bounds, `\ChangeScreenshot` check, and `REQ-01..NN` contract coverage |
 
 ```bash
 node "<plugin-root>/hooks/paper-tools-cli.mjs" revision-init --cwd "<project>" --source-paper-dir inputs/my-paper --contract work/09-revisions/revision-contract.json --mode review --pretty
@@ -297,30 +312,41 @@ Exit codes: `0` clean, `1` blocking findings (`ok: false`, see `errors[]`), `2` 
 
 ```text
 antigravity-accept-paper-swarm/
-├── plugin/                                   # Antigravity 2.0 plugin payload (PLUGIN_ROOT)
-│   ├── plugin.json                           # v1.4.0 manifest (5 co-origin modes, 17 CLI tools)
-│   ├── hooks.json                            # PreToolUse (write_file|edit_file) + Stop gate
-│   ├── rules/AGENTS.md                       # 5-mode trigger + multi-swarm courtesy rule (<= 2 KB)
+├── plugin/                                   # Antigravity 2.0 plugin payload & SSOT (PLUGIN_ROOT)
+│   ├── plugin.json                           # v1.6.0 manifest (5 co-origin modes, Wave 0-4, 17 CLI tools)
+│   ├── hooks.json                            # Antigravity PreToolUse (write_file|edit_file|swarm|mcp__.*__swarm) + Stop gate
+│   ├── rules/AGENTS.md                       # 5-mode trigger + worker model-lock + multi-swarm courtesy rule (<= 2 KB)
 │   ├── assets/templates/response-letter/     # built-in XeLaTeX response-letter template + template-manifest.json (stySha256-locked)
 │   ├── hooks/
-│   │   ├── lib-swarm-scope.mjs               # 18-role registry, fast path, TCB & blind kernel invariants, ownership
-│   │   ├── pre-tool-write.mjs                # PreToolUse entry
+│   │   ├── lib-swarm-scope.mjs               # 18-role registry, fast path, model-switch lock, TCB/control-plane & blind invariants
+│   │   ├── pre-tool-write.mjs                # Antigravity PreToolUse entry (write_file|edit_file|swarm)
 │   │   ├── stop-gate.mjs                     # turn settlement + 18 ROLE_CONTRACTS + Mode A-E gates
-│   │   ├── swarm-lock-cli.mjs                # session freeze / lock CLI
-│   │   └── paper-tools-cli.mjs               # deterministic paper engine (17 subcommands)
-│   └── skills/                               # 1 + 18 = 19 skills
-│       ├── accept-paper-swarm/               # coordinator + references/{brief-templates,collaboration-playbooks,
-│       │                                     #   academic-prose-and-expression,rigor-and-writing-pitfalls,
-│       │                                     #   figure-table-standards,iclr-review-defect-catalog,
-│       │                                     #   reviewer-response-playbook}.md
+│   │   ├── hook-entry.mjs                    # unified multi-host hook dispatcher (pre-tool / subagent-* / stop / Agent Teams)
+│   │   ├── aps-runtime-cli.mjs               # blackboard, role-gate, snapshot/ownership-audit, run, workspace-hooks
+│   │   ├── swarm-lock-cli.mjs                # session freeze / lock CLI (--host aware)
+│   │   ├── paper-tools-cli.mjs               # deterministic paper engine facade (17 subcommands)
+│   │   ├── lib-prose-table-lint.mjs          # O(N) prose/caption/table/response-letter cleanliness scanners (M3/M4/M8/M9/T3/T4/T11/T12/RL-3b/RL-6e/RL-9)
+│   │   ├── lib-revision-baseline.mjs         # writing-standards & companion discovery, baseline-profile.json, dual-layer consistency reduction
+│   │   ├── lib-aux-bridge.mjs                # main.aux/.bbl hyperref-safe 5-tuple bridge & Windows EBUSY .latest.pdf lock fallback
+│   │   ├── lib-pdf-geometry.mjs              # pure-Node PDF physical geometry probe (Type3=0, >=6.2pt table font, dx/dy alignment)
+│   │   ├── core/                             # host-profile, identity (shard -k cache), shell-guard, run-state, codex-workspace
+│   │   └── adapters/                         # claude-code, codex (+ apply-patch parser), gemini-cli
+│   └── skills/                               # 1 + 18 = 19 skills (SSOT)
+│       ├── accept-paper-swarm/               # coordinator + 7 shared reference playbooks/manuals
 │       └── accept-paper-swarm-<role>/        # pdf-reader … revision-checker + deai-checker (+ scholarly-sources-playbook.md)
+├── hosts/                                    # per-host overlays (claude-code, codex, gemini-cli, _shared)
+├── orchestrator/                             # aps-swarm headless orchestrator (doctor, bib-audit, shared proc.mjs)
 ├── examples/swarm-ownership.example.json     # 18-role ownership reference (with Mode E & process/ isolation)
-├── scripts/validate-plugin.mjs               # spec + coexistence + 19-skill, 5-manual & response-template SHA-256 validator (v1.4.0)
-├── scripts/scaffold.mjs                      # clone into a new domain swarm (renames 1+18 skills, preserves .sty SHA-256)
-├── tests/                                    # node:test suites (Flows 1-5 + kernel, CLI, ReDoS & scaffold)
-├── docs/specs/                               # product & architecture specs (v1.0 -> v1.4.0 Flow 5)
-├── install.ps1 / install.sh / uninstall.*    # global or workspace install
-└── ARCHITECTURE.md                           # layering, kernel invariants, stop gate, 17-subcommand CLI, coexistence
+├── scripts/
+│   ├── build-targets.mjs                     # compiles plugin/ + hosts/ -> dist/<host>/ (rewriteSkillForHost + ROLE_SUMMARIES)
+│   ├── validate-targets.mjs                  # zero-leak, TOML syntax, manifest & --with-cli validator
+│   ├── install.mjs                           # multi-host installer/uninstaller (workspace isolation, --force-reinstall, --link)
+│   ├── validate-plugin.mjs                   # Antigravity spec + coexistence + 19-skill & response-template SHA-256 validator (v1.5.0)
+│   └── scaffold.mjs                          # clone into a new domain swarm (renames 1+18 skills, preserves .sty SHA-256)
+├── tests/                                    # node:test suites (Flows 1-5 + multi-host hooks, build/install, orchestrator, ReDoS & scaffold)
+├── docs/specs/                               # product & architecture specs (v1.0 -> v1.5.0 multi-host)
+├── install.ps1 / install.sh / uninstall.*    # global or workspace install (-Target / --host delegates to scripts/install.mjs)
+└── ARCHITECTURE.md                           # layering, kernel invariants, stop gate, 17-subcommand CLI, multi-host layer
 ```
 
 ### Scaffold a sibling swarm / 生成兄弟插件

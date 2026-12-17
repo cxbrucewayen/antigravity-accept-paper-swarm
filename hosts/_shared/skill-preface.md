@@ -1,1 +1,1 @@
-> **宿主适配（{{HOST_LABEL}}）**：本 skill 原文按 Google Antigravity `/swarm` 编写。在 {{HOST_LABEL}} 中运行时，先读 `<plugin-root>/runtime/{{HOST}}.md`（`<plugin-root>` 即本文件上两级目录）。该规程中的工具对照和调度规则，优先于本文出现的 Antigravity 专有说法，例如 `swarm_wait`、`read_board`、`ask_question`、`read_file`、`swarm{action:...}`、`open_board`、`<appData>/brain/...`。业务规范、状态令牌和 CLI 用法仍以本文为准。
+> **宿主适配（{{HOST_LABEL}}）**：本 skill 已面向 {{HOST_LABEL}} 确定性编译。开工前请先阅读 `<plugin-root>/runtime/{{HOST}}.md`（`<plugin-root>` 即本文件向上两级目录），遵循其中的子代理调度、文件看板与波次快照审计规程；学术业务规范、状态令牌与 `paper-tools-cli.mjs` / `aps-runtime-cli.mjs` 用法以本文为准。

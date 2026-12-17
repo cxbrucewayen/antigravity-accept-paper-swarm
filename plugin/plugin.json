@@ -1,8 +1,8 @@
 {
   "name": "accept-paper-swarm",
   "displayName": "Accept Paper Swarm",
-  "version": "1.5.0",
-  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and strictly scoped post-review or advisor LaTeX revision with dual-color point-by-point response letters for Google Antigravity 2.0 /swarm (also packaged for Claude Code, OpenAI Codex CLI and Gemini CLI): 1 coordinator + 18 specialist roles and 17 deterministic CLI tools power five clean-room academic modes (Modes A-E) under zero-trust file ownership.",
+  "version": "1.6.0",
+  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and Wave 0-4 post-review or advisor LaTeX revision with dual-layer scope lock (anchor lock + consistency-lock.json), dual-format point-by-point response letters, and deterministic prose/caption/table/PDF-geometry gates across Google Antigravity 2.0 /swarm, Claude Code, OpenAI Codex CLI and Gemini CLI (1 coordinator + 18 specialist roles, 17 CLI subcommands, Modes A-E).",
   "logo": "assets/logo.svg",
   "author": {
     "name": "cxbrucewayen",
@@ -14,8 +14,8 @@
     "url": "https://github.com/cxbrucewayen/antigravity-accept-paper-swarm"
   },
   "suggestedPrompts": [
-    "/swarm 启动 accept-paper-swarm（模式 A 全流程写论文）：范文 PDF 在 inputs/exemplars/（或直接复用 inputs/writing-standards/ 标准包），代码在 src/，实验结果在 results/，模板在 inputs/template/。请完成素材核验、大纲预审与双关去 AI 味把关，输出净室 LaTeX 成品包。",
-    "/swarm 启动 accept-paper-swarm（模式 B/C/D 文献与标准专项）：将 inputs/exemplars/ 下的 PDF 批量 1:1 转为完整公式表格 Markdown（每片 <=10 页 300 DPI 盲核），提炼按章 0-7 栏目《领域写作标准包》，或并行核验 references.bib 真伪、全署名、撤稿与引用上下文。",
-    "/swarm 启动 accept-paper-swarm（模式 E 审稿人/导师意见严格限域返修）：原论文目录在 inputs/my-paper/（保持只读），审稿意见在 inputs/review-comments.md。请冻结 REQ-01..NN 合同与唯一锚点，严格限域修改并输出洁净修改稿 PDF、纯蓝对比稿 PDF、XeLaTeX 逐点审稿回信与双端橙色待确认清单。"
+    "/swarm 启动 accept-paper-swarm（模式 A 全流程写论文）：范文 PDF 在 inputs/exemplars/（或直接复用 inputs/writing-standards/ 标准包），代码在 src/，实验结果在 results/，模板在 inputs/template/。请按零数据括号文风、单句零括号图表标题与纯净表格门禁输出净室 LaTeX 成品包。",
+    "/swarm 启动 accept-paper-swarm（模式 B/C/D 文献与标准专项）：将 inputs/exemplars/ 下的 PDF 批量 1:1 转为完整公式表格 Markdown（每片 <=10 页 300 DPI 盲核），提炼按章 0-7 栏目《领域写作标准包》，或全库 1:1 核验 references.bib 真伪、全署名、撤稿与引用上下文。",
+    "/swarm 启动 accept-paper-swarm（模式 E Wave 0-4 审稿返修与回信）：原论文目录在 inputs/my-paper/（只读），审稿意见在 inputs/review-comments.md。请走 Wave 0-4 流水线锁死 consistency-lock.json 与双层范围合同，输出洁净修改稿 PDF、纯蓝对比稿 PDF 及真编号审稿回信（.tex + .pdf + .md）。"
   ]
 }

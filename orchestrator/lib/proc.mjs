@@ -1,9 +1,11 @@
 /**
- * aps-swarm orchestrator: process runner shared by all worker adapters (zero dependencies, Node >= 20).
+ * aps-swarm orchestrator: process runner shared by all worker adapters and install/validate scripts
+ * (zero dependencies, Node >= 20).
  *
- * On Windows the claude / codex / gemini commands are npm `.cmd` shims. Spawning them needs a shell, and cmd.exe
- * re-parses quotes, `%`, `^`, `&`, `>`, so instead we read the shim and spawn its real target directly
- * (`claude.exe`, or `node <pkg>/codex.js`), passing the prompt on stdin. Unknown shims fall back to the shell.
+ * On Windows, CLI tools installed via npm, pnpm, volta, or scoop are frequently `.cmd` shims. Spawning them
+ * through `cmd.exe` re-parses quotes, `%`, `^`, `&`, `>`, so instead we parse the shim and spawn its real
+ * target directly (`claude.exe`, or `node <pkg>/codex.js`), passing prompts on stdin. Unknown shims fall back
+ * to `shell: true` with safe `quoteForShell` (including empty string `""`).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -13,13 +15,21 @@ const resolveCache = new Map();
 
 function whereAll(name) {
   const r = process.platform === 'win32'
-    ? spawnSync('where.exe', [name], { encoding: 'utf8' })
-    : spawnSync('sh', ['-c', `command -v ${JSON.stringify(name)}`], { encoding: 'utf8' });
+    ? spawnSync('where.exe', [name], { encoding: 'utf8', windowsHide: true })
+    : spawnSync('sh', ['-c', 'command -v -- "$1"', 'sh', String(name)], { encoding: 'utf8' });
   if (r.status !== 0) return [];
   return String(r.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
 
-/** Parses an npm cmd-shim and returns `{ cmd, prefixArgs }` for its real target, or null. */
+function normalizeShimRel(dir, rawRel) {
+  const cleaned = String(rawRel || '').replace(/^[\\/]+/, '').replace(/[\\/]+/g, path.sep);
+  return path.resolve(dir, cleaned);
+}
+
+/**
+ * Parses a Windows `.cmd`/`.bat` shim (npm `%dp0%\...`, pnpm / volta / scoop `%~dp0...`, or Scoop absolute
+ * quoted target) and returns `{ cmd, prefixArgs }` for its real target, or null if unrecognized.
+ */
 export function parseCmdShim(shimPath) {
   let text;
   try {
@@ -27,37 +37,79 @@ export function parseCmdShim(shimPath) {
   } catch {
     return null;
   }
-  const dir = path.dirname(shimPath);
-  const targets = [...text.matchAll(/"%dp0%\\([^"]+)"/g)].map((m) => path.join(dir, m[1]));
-  const script = targets.find((t) => /\.(c|m)?js$/i.test(t));
-  const exe = targets.find((t) => /\.exe$/i.test(t) && !/[\\/]node\.exe$/i.test(t));
-  if (script && fs.existsSync(script)) {
+  const dir = path.dirname(path.resolve(shimPath));
+  const seen = new Set();
+  const targets = [];
+  const pushTarget = (candidate) => {
+    if (!candidate || seen.has(candidate)) return;
+    seen.add(candidate);
+    targets.push(candidate);
+  };
+
+  // Quoted npm (`"%dp0%\..."`) and pnpm / volta / scoop (`"%~dp0..."` / `"%~dp0\..."`) paths
+  for (const m of text.matchAll(/"%(?:dp0%|~dp0)([^"]+)"/gi)) {
+    pushTarget(normalizeShimRel(dir, m[1]));
+  }
+  // Unquoted npm / pnpm / volta / scoop paths (`%~dp0\bin\tool.exe`, `%dp0%\cli.js`, `@%~dp0tool.exe`)
+  for (const m of text.matchAll(/(?:^|[\s@&|])%(?:dp0%|~dp0)([^\s"&|<>^]+)/gi)) {
+    pushTarget(normalizeShimRel(dir, m[1]));
+  }
+  // Scoop-style absolute quoted target paths (`@"C:\Users\...\apps\tool\current\tool.exe" %*`)
+  for (const m of text.matchAll(/"([a-zA-Z]:[\\/][^"]+\.(?:(?:c|m)?js|exe))"/gi)) {
+    pushTarget(path.resolve(m[1].replace(/[\\/]+/g, path.sep)));
+  }
+
+  const script = targets.find((t) => /\.(c|m)?js$/i.test(t) && fs.existsSync(t));
+  if (script) {
     const localNode = targets.find((t) => /[\\/]node\.exe$/i.test(t) && fs.existsSync(t));
     return { cmd: localNode || process.execPath, prefixArgs: [script] };
   }
-  if (exe && fs.existsSync(exe)) return { cmd: exe, prefixArgs: [] };
+  const exe = targets.find((t) => /\.exe$/i.test(t) && !/[\\/]node\.exe$/i.test(t) && fs.existsSync(t));
+  if (exe) return { cmd: exe, prefixArgs: [] };
   return null;
 }
 
 /**
  * Resolves a CLI name or path to `{ cmd, prefixArgs, shell }`. `.mjs/.js` paths run under this Node (used by the
- * fake workers in tests); Windows `.cmd` shims are unwrapped; anything else runs as-is.
+ * fake workers in tests); Windows `.cmd`/`.bat` shims (npm/pnpm/volta/scoop) are unwrapped; anything else runs as-is.
  */
 export function resolveCommand(bin) {
-  if (resolveCache.has(bin)) return resolveCache.get(bin);
-  let res;
-  if (/\.(c|m)?js$/i.test(bin)) res = { cmd: process.execPath, prefixArgs: [bin], shell: false };
-  else if (process.platform !== 'win32') res = { cmd: bin, prefixArgs: [], shell: false };
-  else {
-    const found = path.isAbsolute(bin) ? [bin] : whereAll(bin);
-    const exe = found.find((f) => /\.exe$/i.test(f));
-    const shim = found.find((f) => /\.cmd$/i.test(f)) || (fs.existsSync(`${bin}.cmd`) ? `${bin}.cmd` : null);
-    const unwrapped = shim ? parseCmdShim(shim) : null;
-    if (exe) res = { cmd: exe, prefixArgs: [], shell: false };
-    else if (unwrapped) res = { ...unwrapped, shell: false };
-    else res = { cmd: bin, prefixArgs: [], shell: true };
+  const key = `${process.env.PATH || ''}\0${bin}`;
+  if (resolveCache.has(key)) return resolveCache.get(key);
+  let res = null;
+  if (/\.(c|m)?js$/i.test(bin)) {
+    res = { cmd: process.execPath, prefixArgs: [bin], shell: false };
+  } else if (process.platform !== 'win32') {
+    res = { cmd: bin, prefixArgs: [], shell: false };
+  } else {
+    const isExplicitPath = path.isAbsolute(bin) || /[\\/]/.test(bin);
+    const found = isExplicitPath ? [path.resolve(bin)] : whereAll(bin);
+    const candidates = [...found];
+    if (isExplicitPath) {
+      for (const ext of ['.exe', '.cmd', '.bat']) {
+        const withExt = `${path.resolve(bin)}${ext}`;
+        if (!candidates.includes(withExt) && fs.existsSync(withExt)) candidates.push(withExt);
+      }
+    } else if (fs.existsSync(`${bin}.cmd`)) {
+      candidates.push(path.resolve(`${bin}.cmd`));
+    }
+
+    for (const cand of candidates) {
+      if (/\.exe$/i.test(cand) && fs.existsSync(cand)) {
+        res = { cmd: cand, prefixArgs: [], shell: false };
+        break;
+      }
+      if (/\.(?:cmd|bat)$/i.test(cand)) {
+        const unwrapped = parseCmdShim(cand);
+        if (unwrapped) {
+          res = { ...unwrapped, shell: false };
+          break;
+        }
+      }
+    }
+    if (!res) res = { cmd: bin, prefixArgs: [], shell: true };
   }
-  resolveCache.set(bin, res);
+  resolveCache.set(key, res);
   return res;
 }
 
@@ -68,9 +120,37 @@ export function commandExists(bin) {
   return whereAll(bin).length > 0;
 }
 
-function quoteForShell(a) {
-  const s = String(a);
-  return /[\s"&|<>^()%!]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+/**
+ * Quotes one CLI argument for Windows/POSIX shell fallback. Empty string MUST become `""` so
+ * flags like `gemini -p "" -o json` do not collapse into `-p -o json`.
+ */
+export function quoteForShell(arg) {
+  const s = String(arg ?? '');
+  if (s === '') return '""';
+  if (!/[\s"&|<>^()%!]/.test(s)) return s;
+  return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+}
+
+/**
+ * Synchronously spawns a CLI using `resolveCommand(bin)` so npm/pnpm/volta/scoop `.cmd` shims execute
+ * directly without `shell: true` (falling back to `shell: true` + `quoteForShell` only for unknown shims).
+ */
+export function spawnCliSync(bin, args = [], { cwd, env, encoding = 'utf8', timeout, input, maxBuffer } = {}) {
+  const r = resolveCommand(bin);
+  const fullArgs = [...r.prefixArgs, ...args];
+  const opts = {
+    cwd,
+    env,
+    encoding,
+    windowsHide: true,
+    ...(timeout !== undefined ? { timeout } : {}),
+    ...(input !== undefined ? { input } : {}),
+    ...(maxBuffer !== undefined ? { maxBuffer } : {}),
+  };
+  if (r.shell) {
+    return spawnSync([r.cmd, ...fullArgs].map(quoteForShell).join(' '), { ...opts, shell: true });
+  }
+  return spawnSync(r.cmd, fullArgs, opts);
 }
 
 /**

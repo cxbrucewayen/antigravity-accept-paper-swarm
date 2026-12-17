@@ -1,9 +1,9 @@
-# `accept-paper-swarm` v1.0.0 → v1.3.0 产品规格说明书（Product Specification）
+# `accept-paper-swarm` v1.0.0 → v1.6.0 产品规格说明书（Product Specification）
 
 - **产品名称**：Accept Paper Swarm（`accept-paper-swarm`）
-- **目标版本**：`v1.3.0`（在 `v1.0.0` 全建制基线、`v1.1.0` Flow 1 深度文献核查与 `v1.2.0` Flow 2 学术全栈规范及第 18 角色 `deai-checker` 之上，深度融入 Flow 3 `pdf-ocr-workflow` 300 DPI 每 `<=10` 页独立检查员分片并发盲核与 Flow 4 `writing-standard-workflow` 按章 `0—7` 栏目可复用写作标准体系，打通四大同源运行模式）
-- **宿主环境**：Google Antigravity 2.0 原生 `/swarm` 插件体系（Node.js >= 20，零外部 NPM 运行时依赖）
-- **文档状态**：已定稿（`v1.0.0` 基线 + 第 9 章 `v1.1.0` Flow 1 契约 + 第 10 章 `v1.2.0` Flow 2 契约 + 第 11 章 `v1.3.0` Flow 3 & Flow 4 用户拍板定稿契约，供 `@be-dev-12..15` 并行研发与 `@test-designer-4` / `@qa-tester-4` / `@reviewer-cso-4` 验收执行）
+- **目标版本**：`v1.6.0`（在 `v1.0.0–v1.3.0` 四大投稿前净室模式、`v1.4.0` 模式 E `paper-revision` 严格限域返修与双色审稿回信闭环［见 [flow5-paper-revision-arch.md](./flow5-paper-revision-arch.md)］及 `v1.5.0` 四宿主同源打包与 `aps-swarm` 编排底座［见 [multi-host-arch.md](./multi-host-arch.md)］之上，全面落地**全模式通用标点/极简图表标题/纯净表格硬标准、“删 4 · 改 5 · 增 5”去糟粕取精华工程底座与 `Wave 0 → Wave 4` 五波段精密协作流水线**）
+- **宿主环境**：Google Antigravity 2.0 原生 `/swarm` 插件体系（并经 `build:targets` 同源分发至 Claude Code、OpenAI Codex CLI 与 Gemini CLI；Node.js >= 20，零外部 NPM / Python 运行时依赖）
+- **文档状态**：已定稿（第 1–8 章 `v1.0.0` 基线 + 第 9 章 `v1.1.0` Flow 1 + 第 10 章 `v1.2.0` Flow 2 + 第 11 章 `v1.3.0` Flow 3/4 + **第 12 章 `v1.6.0` 通用优化产品需求规格说明书［PRD］**）
 
 ---
 
@@ -526,5 +526,392 @@ flowchart LR
 | **1. 每 `<=10` 页专属 `pdf-checker-v` 并发盲核与全覆盖合龙** | `pdf-probe` 对任意页数 PDF 生成的 `verifyShards[]` 与 `checkerTasks[]` 单片严格 `<=10` 页且零跨 PDF 混装；`pdf-render-pages` 支持 Brain Scratch 安全白名单、300 DPI 四级降级渲染（无渲染器结构化优雅降级）、PNG IHDR 校验及跨片上下 5 行衔接上下文；`pdf-md-lint` 拦截误译、乱码、未配平公式、`[Table N — 详见原文]` 偷懒占位与未授权脏页篡改，`--check-audit-coverage` 硬拦截任何漏页或非 `PASS` 分片并自动汇总整篇核查报告。 |
 | **2. 按章 `0—7` 写作标准与 `style-lint` 6 引擎零误报** | `style-lint` 在 `<100ms` 线性时间内完成 `sections/std-*.md` `0—7` 八栏完备性、`std-cross-check.md` 四列表、`process/` 四项必检回执、骨架 `[SLOT]` 去专名去裸数绑成立条件、槽位感知 10-gram + `<=35` 词短例证硬限、检疫黑名单零捏造零误伤、**第 7 栏反例区自动豁免**及 `verified/pending/rejected` 三态与 `TERM-XX` 稳定 ID 对齐核验。 |
 | **3. 四大模式净室交付与 195 项存量单测零回归** | `PAPER_SWARM_ROLES` 保持 **18 个专职角色**零膨胀，`SUBCOMMANDS` 升级为 **13 个确定性子命令**；`stage-deliverable` 修平七节术语表新旧键名双向兼容并支持 `--mode paper \| pdf-markdown \| writing-standards`（100% 剥离 `process/**` 与 `audit/**`，全程拦截软链/Junction 逃逸）；`npm run validate` **0 Errors / 0 Warnings**，原 **195 项存量单测 + 新增 `flow34-ocr-style-fusion.test.mjs` 全量 100% 绿灯通过**。 |
+
+---
+
+## 12. `v1.6.0` · 全模式通用学术品质优化与五波段（`Wave 0 → Wave 4`）精密写作/返修升级 PRD 契约
+
+> [!IMPORTANT]
+> **版本演进总纲（跨学科 100% 通用 · 零个案过拟合 · 零破坏向后兼容）**：
+> `v1.6.0` 基于用户正式批准的完整通用优化蓝图（[mode-e-wave-optimization-plan.md](./mode-e-wave-optimization-plan.md)），在**不破坏既定净室交付物结构、不改变 `1 总控 + 18 专职角色` 编制、不引入任何外部 NPM/Python 依赖、不破坏全部 17 个既有 CLI 子命令向后兼容性**的前提下，将高密度顶刊/顶会新稿写作（模式 A）与同行评审返修（模式 E）实战锤炼出的**正文标点洁净度、单句零括号图表标题、表内零备注纯数拆列与物理几何排版硬标准**上升为全系统默认出厂规则，同步落地 **“删 4 项糟粕 · 改 5 项智能护栏 · 增 5 项实战底座”** 与 **`Wave 0 → Wave 4` 五波段标准流水线**。所有规则面向全部理工/计算机/工程学科与主流模板（Elsevier `cas-sc`/`cas-dc`/`elsarticle`、IEEE `IEEEtran`、ACM `acmart`、NeurIPS/ICLR/ICML、CVPR、Springer `llncs` 等）参数化自适应，**绝对禁止硬编码任何单篇论文的专属词数、专题术语或个案算法名**。
+
+---
+
+### 12.0 CEO Premise Challenge、Dream State 演进与历史安全性能铁律（CSO Guardrails）
+
+#### 12.0.1 Premise Challenge（直击真实学术交付痛点）
+1. **为什么仅靠提示词软约束不够，必须将文风、图表与回信细节下沉为确定性门禁？**
+   - 在多智能体并发撰写或返修长篇学术论文时，大模型天然倾向于拿括号 `(...)` / `[...]` 当“偷懒塞统计数据、排名、均值±标准差与备注的垃圾筐”，习惯写出多句冗长图题、带 `10.4 (7.7%)` 复合格的拥挤表格，遇到宽表直接套 `\resizebox{\textwidth}{!}` 硬缩成 `< 5 pt` 的不可读“蚊子字”。若无 `manuscript-lint` 与 PDF 物理字号/几何探针硬拦截，人工返工成本极高。
+2. **为什么返修范围锁必须从“一刀切单层锚点锁”升级为“实质锚点锁 + 全稿一致性词典双层锁”？**
+   - 单层锚点锁虽然防住了修稿员乱改未授权段落，但当返修需要统一全稿术语、数学角标正斜体、算法名正体（消除局部乱套 `\texttt`）、连字符 `-`/`--` 或调整缩写首次展开位置时，单层锁会造成“不改则全稿前后分裂、改则触发 `OUT_OF_ANCHOR_CHANGE` 阻断”的工程死锁。双层锁（锚点锁死实质论点修改 + `consistency-lock.json` 白名单放行跨章及《补充材料》形式一致性同步）从根源上解开这一死结。
+3. **为什么回信引用编号、模型锁定与 Windows PDF 文件句柄占用属于底座级产品需求？**
+   - 审稿回信 `revisedexcerpt` 直接摘录含 `\ref/\eqref/\cite` 的正文 `.tex` 时，若回信独立工程未桥接主稿 `main.aux`，编译必出 `??` 或被迫手工硬编码假编号导致与终稿失步；后台 Worker 收到 `[quota]` 提示若自行调用 `swarm{action:"model"}` 乱切未授权外部模型会直接触发 429 锁死整条流水线；Windows 用户边用阅读器打开旧 PDF 审阅边跑导出时，`EBUSY/EPERM` 若直接抛错崩溃会导致最后一步功亏一篑。三者均必须在内核与工具层物理根治。
+
+#### 12.0.2 Dream State Mapping
+```text
+  CURRENT STATE (v1.5.0)                     THIS PLAN (v1.6.0)                         12-MONTH IDEAL
+  • 5 modes (A-E), 1+18 roles, 17 CLIs       • Default strict prose/caption/table       • Zero-defect publication engine across
+  • Legacy long-caption dogma & inline         cleanliness across Main + Supplement       all STEM venues & multi-host runtimes
+    RL-9 "..." bypass still present          • Dual-layer scope lock + consistency      • Deterministic typography & citation
+  • Single-layer anchor lock blocks            dictionary + 3-way anti-retraction         verification on par with human copy-
+    global symbol/hyphen unification         • Hook blocks worker model-switching;        editors & senior associate editors
+  • Unbridged response .aux & Windows          main.aux bridge + PDF >=6.2pt/dx/dy/
+    PDF reader EBUSY crash risk                Type3 probe + .latest.pdf lock rescue
+```
+
+#### 12.0.3 历史工程与安全教训强制继承红线（`gstack learnings-search` · CSO L1–L7）
+所有 `v1.6.0` 新增与改造模块必须 100% 满足以下已验证不变量（违反任一条即阻断验收）：
+- **L1（无 `--cwd` 外部越界硬拦截）**：17 个 CLI 子命令省略 `--cwd` 时锚定 `process.cwd()`，任何未显式授权 `--allow-external-input` 的外部输入路径及**一切逃出 `--cwd` 的输出路径**一律抛 `PaperToolsError(..., 2)`（退出码 `2`）。
+- **L2（逐级 `lstatSync` 防软链 / NTFS Junction / ADS / 保留设备名）**：所有落盘（含新增 `.latest.pdf` 容错写入、`manuscript-aux-labels.tex` 桥接生成、`consistency-lock.json` 与《补充材料》导出）必须经 `assertSafeOutputTarget` 校验。
+- **L3（线性复杂度 $O(N)$，60KB 恶意单行 `< 100 ms` 防 ReDoS）**：全部新增 `manuscript-lint`、`response-letter-lint` 与 PDF 流扫描规则严禁跨行惰性量词 `[\s\S]*?` 或嵌套不定长回溯正则；统一采用平衡括号索引表（`readBalanced` / 预构建配对表）与有界空白字符类；全套测试维持 `--test-concurrency=1` 稳定计时。
+- **L4 & L5（零个人路径字面量 & `AGENTS.md <= 2048 B`）**：`plugin/` 全树（含 `.mjs/.md/.json/.tex/.sty`）零本机个人目录字面量、零裸 `$PLUGIN_ROOT`；`plugin/rules/AGENTS.md` 保持零 YAML frontmatter 纯 Markdown 且 UTF-8 字节长度严格 **`<= 2048` bytes**。
+- **L6（`response-template.sty` 字节级 SHA-256 100% 恒等守恒）**：内置 `plugin/assets/templates/response-letter/response-template.sty` **严禁改动半个字节**（确保 `template-manifest.json.stySha256`、`validate-plugin.mjs` 与 `npm run scaffold` 派生校验 100% 零漂移）；主稿真编号桥接一律在回信工作副本层通过外部辅助映射文件注入。
+- **L7（高内聚低耦合模块化 & 防 `UNMAPPED` 门禁）**：遵循全局高内聚低耦合开发规范，从巨型 CLI 抽离的子模块或独立钩子必须具备单一清晰职责、无循环依赖，并配齐对应单测 ESM `import` 或同名 `tests/<stem>.test.mjs`（如 `tests/pre-tool-write.test.mjs`），且保留模板静态资产仓库相对路径字面量边；LaTeX 含 `\newif` 状态切换宏在移动参数（`\caption`/`\section`）中一律使用 `\DeclareRobustCommand`，表格 `\multicolumn` 坚持置于单元格首 token 并使用平衡花括号解析列规格，`deai-checker` 严守外部路径与动态清单物理盲读隔离。
+
+---
+
+### 12.1 三条不可破坏的架构与交付底座红线（Non-Negotiable Foundation Red Lines）
+
+任何 `v1.6.0` 代码、规则或技能修改均不得触碰以下三条产品底座红线：
+
+| 红线编号 | 锁死契约 | 刚性验收准则 |
+| :-: | :--- | :--- |
+| **红线 ①** | **原论文与用户原始资产目录 100% 物理只读（0 字节改动）** | 用户提供的原论文目录 `<sourcePaperDir>`（无论位于工作区内或 `--allow-external-input` 外部路径）、`src/`、`data/`、`inputs/`、`results/` 以及一切期刊/会议官方 `.cls/.sty/.bst` 样式文件全程 **0 字节改动、0 新增文件、0 删除文件**（事前 `PreToolUse` 内核不变量硬拦截 + 事后 `revision-scope-audit` `source-tree-sha256.json` 全双射校验 `sourcePaperUntouched === true`）。 |
+| **红线 ②** | **既定净室交付物结构与格式 100% 完整保留（特别是审稿回信 `.tex + .pdf + .md` 双格式同源交付）** | `deliverables/` 原定输出结构零删减：<br>1. 洁净修改稿全部 LaTeX 工程源码（0 编译垃圾、0 隐藏过程目录、0 标蓝审阅宏泄漏）与 `<mainStem>_revised.pdf`；<br>2. 标准纯蓝 `RGB(0,0,255)` 标记对比稿 `<mainStem>_marked_for_reviewers.pdf`（内嵌深橙 `RGB(230,97,0)` `\authorcheck{TBD: ...}` 优先级锁，剥蓝后与洁净稿 100% 词法 token 恒等）；<br>3. **审稿回信双格式同源交付原样保留**：`response-to-reviewers/*.tex` 可独立 XeLaTeX 编译完整工程 + `response-to-reviewers.pdf` + **同源 `response-to-reviewers.md`** 缺一不可；<br>4. 配套《Supplementary Material / 独立附录》洁净源码与编译 PDF（当原项目或返修合同包含补充材料时同步导出）；<br>5. 外层 `revision-changelog.md` 与 `revision-delivery.md`（Mode A–D 既有交付目录契约亦 100% 保留）。 |
+| **红线 ③** | **`1 总控 + 18 专职角色` 编制零膨胀、零外部依赖、17 个 CLI 子命令向后兼容** | 1. `PAPER_SWARM_ROLES` 严格维持 **18 个专职角色**不变（绝不新增与 `gstack-swarm` 守卫正则冲突的角色名）；<br>2. 纯 Node.js `>= 20.0.0` 标准库实现，**零外部 NPM 运行时依赖、零 Python 运行时依赖**；<br>3. `SUBCOMMANDS` 全部 **17 个有序 CLI 子命令**及同名 camelCase ESM 导出函数的既有调用签名、退出码（`0 / 1 / 2`）与返回 JSON 核心键 100% 向后兼容，存量全部自动化单元测试零回归。 |
+
+---
+
+### 12.2 全局默认硬标准：正文标点洁净度、极简图表标题与纯净表格排版规范
+
+> **全局默认生效范围**：写新论文（**模式 A `full-paper`**）与改论文（**模式 E `paper-revision`**）、**主稿（Main Manuscript）**与**《补充材料 / 独立附录》（Supplementary Material / Standalone Appendix）**默认全开、同权纳管、一视同仁。
+
+#### 12.2.1 正文标点符号洁净度标准（严禁拿括号与斜杠当“偷懒塞内容的筐”）
+
+| 标点与符号类别 | 严禁写法（`manuscript-lint` 自动检测拦截） | 默认学术正文标准写法 | 唯一合法保留白名单 |
+| :--- | :--- | :--- | :--- |
+| **圆括号 `(...)`** | 在叙述散文中用括号塞实验数值、排名、均值±标准差、`W/T/L`、`$p$` 值、百分比、置信区间、算式（如泛例 `(rank 2.45, p < 0.01)`、`($85.4 \pm 0.3\%$)`、`(3+3+1=7)`）或在单段内连环堆砌 `(e.g., ...)` 补充说明 | 全部改用多样化、句式自然交替的英文学术从句平实直述（如灵活交替使用 `with`, `at`, `yielding`, `recording`, `spanning`, `for instance`, `where`，严禁机械重复同一介词结构） | **严格仅限 3 类**：<br>① 数学公式函数参数与代数运算分组（如 `$f(x)$`、`$(a+b)/c$`）；<br>② 标准公式/图表/子图交叉引用（如 `Eq.~(12)`、`\eqref{...}`、`Figure~10(a)`、`Table~2(b)`）；<br>③ 全稿唯一首次英文缩写定义（如 `Function Evaluations (FEs)`；`Abstract` 与 `Body` 双独立作用域各自最多首展 1 次） |
+| **方括号 `[...]`** | 在散文正文或表格单元格内用方括号写数值/置信区间（如 `CI [-0.32, +0.49]`）或文字批注（如 `[tie]`、`[#1]`），易与文献引用 `[12]` 视觉混淆 | 区间在正文与表格中统一写为 `from -0.32 to +0.49`（表内紧凑列可写 `-0.32 to +0.49`）；文字说明移入正文句子 | **仅限 2 类**：<br>① `\cite*` 文献引用生成的方括号与 LaTeX 宏可选参数语法；<br>② 纯数学公式内的定义域/闭区间/算子（如 `$z \in [0, 1]^D$`、`$\mathbb{E}[X]$`） |
+| **斜杠 `/`、破折号 `—`、冒号 `:`** | 用斜杠偷懒拼词（如 `exploration/exploitation`、`generation/selection`、`precision/speed`）；散文使用长破折号 `---` / `—` 插话；使用 `短标签：一句话` 写周报清单体 | 使用精确连词写出完整短语（如 `exploration and exploitation`、`trade-off between generation and selection`）；用定语/状语从句替代破折号插话 | 领域固定公认复合缩写与标准记号除外（如 `W/T/L`、`I/O`、`and/or`、TCP/IP、URL/路径，以及表头/物理量除号单位如 `/ A`、`/ \mu s`） |
+| **单连字符 `-` vs 双连字符 `--`** | 全稿混用单连字符 `I-V` 与双连字符 `I--V`；混用数学/正体连字符如 `$1$-NN` 与 `1-NN`；在同一语法位置混写 `Track 1` 与 `Track-1` | **全稿严格统一**：<br>• 复合定语统一用单连字符 `-`（如 `1-NN`, `pre-screening`, `Track-1 operator`；作独立主宾名词时写 `Track 1`）；<br>• 数值/页码区间、对偶物理量关系与双人并列姓氏统一用双连字符 `--`（如 `10--30`, `I--V`, `Vargha--Delaney`） | 数学减号与负号统一置于数学模式 `$-$` |
+
+#### 12.2.2 极简图表标题（Caption）与正文无冗余衔接硬标准
+1. **单句精炼短标题**：主稿与《补充材料》的所有图标题（Figure `\caption`）和表标题（Table `\caption`）统一只写 **1 句精炼的名词短语**，准确点明展示对象与核心对比维度即可；**绝不在 `\caption{...}` 内写第二句参数解释、特殊取值说明、颜色/线型读法或实验结论**。
+2. **默认零圆括号、零方括号、零引文**：全部 `\caption{...}` 默认满足 **0 个圆括号 `()`、0 个方括号 `[]`、0 个 `\cite*`**。
+   - *模板显式豁免机制*：预留确定性开关（如 CLI `--allow-caption-parens` 或 `venue-profile.json` 中显式标记 `captionRequiresSubfigParens: true`），仅当目标期刊官方模板硬性规定必须在主图题内书写 `(a)` `(b)` 子图标签时才按开关精准豁免子图序号括号，其余括号备注与引文一律禁止。
+3. **细节入正文、禁孤立单句表导语、禁复读标题**：
+   - 实验参数设置、子图 `(a)(b)` 逐项读法、误差带含义与趋势成因归因全部自然融入正文分析段落；
+   - **严禁孤立单句导语**：禁止在正文开头单独列一句空洞导语段（如孤立一段 `Table 6 reports the ablation results.`）；
+   - **严禁复读标题**：禁止将 `\caption` 原句在正文中机械照抄复述一遍。
+
+#### 12.2.3 纯净表格内容、多模板几何对齐与插图排版硬标准
+1. **表内零括号文字备注、复合数据自动拆列、表头单位去括号**：
+   - **表内零括号批注**：表头、行名、数据单元格及表注中**严禁塞入 `()` 或 `[]` 描述性文字标记**（诸如 `[#1 tie]`、`(tied #1)`、`(full)`、`(*default)`、`(Ours)`、`none (deg.)` 必须 100% 清零，相关解释移入正文）；
+   - **纯粹视觉强调**：表格内部仅允许通过**按指标优劣方向核验的最优值加粗 `\textbf{...}` / `\mathbf{...}`**（越小越优列严防把最大值误加粗标反；次优值按需 `\underline{...}`）与**规范显著性符号（`+ / - / \approx` 或独立 `W/T/L` 汇总列/表）**突出重点；
+   - **复合格强制拆分为纯数字子列**：禁止在单个单元格混装双指标如 `10.4 (7.7%)`，必须统一拆分为双层分组表头（`\multicolumn` + `\cmidrule(lr)`）下的两个独立纯数字子列（如耗时子列与占比子列）；
+   - **表头物理单位去括号**：表头单位禁用 `(A)`、`(\Omega)`、`(\mu s)`、`(\%)`，统一采用简洁除号式 `/ A`、`/ \Omega`、`/ \mu s`、`/ \%`（或独立纯符号单位行）。
+2. **综述表精炼标准化 & 彻底封杀 `< 6.2 pt` 暴力 `\resizebox` 缩表**：
+   - **综述/特性对比表精炼原则**：严格围绕科学对比维度精选核心代表算法入表（其余同类文献在相关工作/正文段落分组引用，确保 **0 文献丢失**）；剔除冗余列（例如方法列已带 `\cite` 时不再单设 `Year` 列）；每个单元格采用标准化精炼短词，控制在 **1 行内零折行**；
+   - **封杀暴力 `\resizebox` 蚊子字**：所有表格静态预估与 PDF 渲染实测字号的硬底线为 **`>= 6.2 pt`**。凡低于 `6.2 pt` 的 `\resizebox` / `adjustbox` 缩放直接判 **`error`** 阻断打回，必须改用 `tabularx` 自动折行、主附拆表，或触发 Option-HITL 请作者拍板精简列。
+3. **多模板表格边界严丝合缝几何标准（`dx` / `dy` 零错位）**：
+   - **表题左对齐模板**（如 Elsevier `cas-sc` 单栏等）：独立表统一采用满宽 `tabularx{\textwidth}{...}` 或 `tabular*{\textwidth}{@{\extracolsep{\fill}}...@{}}`（单双栏分别对齐当前版芯宽度 `\textwidth` / `\linewidth`），确保表格左右外边线与左对齐表题及正文左右页边距 **100% 齐平（目标 `dx = 0`，PDF 实测容差 `|dx| <= 1.0 pt`）**；
+   - **表题居中模板**（如 IEEE `IEEEtran` 双栏等）：窄表保持自然宽度 `\centering` 居中排布，绝不强拉大空白或反向缩窄；
+   - **并排双表顶线平齐**：双栏并排小表统一采用顶对齐对称 `minipage[t]` + 等高单行标题，确保左右两表顶线 `\toprule` **完全水平共线（目标 `dy = 0`，PDF 实测容差 `|dy| <= 0.5 pt`）**。
+4. **矢量图清晰饱满 & 生产编译自动剥离草稿留白开关**：
+   - 全部矢量图 PDF 必须满足 **零 Type3 位图字体（`Type3 = 0`）**；多子图网格大图（收敛曲线、箱线图、热力图、架构全图等）按 `0.85–1.00\textwidth`（单栏对应 `\linewidth`）饱满排布，确保坐标轴与图例小字清晰可读，且在返修模式下**绝不缩得比原投稿基线图宽更小**；
+   - 正式生产编译（Wave 4）自动识别并关闭/剥离原稿遗留的草稿态强制固定浮动或留白开关（如 `\inlinefloatsfalse`、死锁浮动参数等，切换为模板合规 `htbp` / `[pos=htbp]` + 参考文献前 `\FloatBarrier`），消除页面下半部大片异常空白。
+
+---
+
+### 12.3 去糟粕 · 取精华：全系统“删（4 项）· 改（5 项）· 增（5 项）”完整演进契约
+
+#### 12.3.1 【删 · DELETE】彻底清除原系统 4 项历史糟粕与偷懒后门
+1. **D-1 删除“长导读图题”旧教条**：
+   移除 `plugin/skills/accept-paper-swarm/references/figure-table-standards.md` 中要求在 Figure `\caption` 内写多句颜色/误差带读法与实验看点的旧规定及多句带括号示例，全仓图表题注规范唯一收敛至 `§12.2.2` 单句极简零括号标准。
+2. **D-2 删除返修模式“旧文献免检”与“`no sim-critic` 禁用模拟审稿人”两处偷懒特例**：
+   - 移除 `accept-paper-swarm-lit-researcher/SKILL.md` 在 Mode E 下仅核查新增引文的限制——原稿存量旧文献与新增文献统一执行全库 1:1 防撤稿与对应性核查；
+   - 移除 `accept-paper-swarm-critic-checker/SKILL.md` 中 Mode E `no sim-critic` 的硬禁令——新实验与修订论点入稿后，在 Wave 3 必过一轮轻量只读模拟二审挑刺关。
+3. **D-3 删除 `response-letter-lint` `RL-9` 单句内 `...` 涂抹引用蒙混过关后门**：
+   移除 `plugin/hooks/paper-tools-cli.mjs` `RL-9` 允许在单句内部用 `...` / `\ldots` / `\dots` 随意切碎文本从而绕过 `\ref/\cite` 或局部失配校验的切片豁免；**仅允许显式跨段落独立分隔**（如独立成行或段间显式分隔块 `\ldots` / `[...]`），同一句子/段落内的 `revisedexcerpt` 必须与终版论文 `.tex` 连续逐字吻合。
+4. **D-4 删除 18 个专职角色 `SKILL.md` 中重复粘贴的规则长表与盲目扩写暗示**：
+   - 将散落在 18 个角色 `SKILL.md` 中重复枚举的标点/表格/去 AI 细则长表唯一归口至共享 `references/*.md` 手册与 CLI 确定性报错回执（实现单角色 `SKILL.md` 提示词减重约 30%，高内聚易维护）；
+   - 彻底清理诱导模型往摘要、结论、综述表里盲目堆塞细碎实验数字、次要对比算法和凑字数扩写的水分暗示。
+
+#### 12.3.2 【改 · MODIFY】将死板机制升级为智能护栏的 5 项通用改造
+1. **M-1 自动探测挂载 `writing-standards/` + 原稿篇幅与图片宽度基线守恒（默认 `±15%`）**：
+   - `revision-init` 自动扫描工作区 `inputs/writing-standards/`、原稿同级目录及父级目录中的 `writing-standards/` 标准包并自动登记挂载至 `resources-manifest.json`；
+   - 初始化基线快照时同步生成原投稿基线画像 `work/09-revisions/baseline/baseline-profile.json`（自动提取原稿 `Abstract` 词数、`Conclusion` 词数及各 `\includegraphics` 宽度基线）；
+   - `manuscript-lint` 新增 `M9_section_word_envelope`（支持 `--baseline-profile`）：拦截返修后 `Abstract` 或 `Conclusion` 词数无故暴涨（**默认词数包络容差 `±15%`**，并对极短节设合理最小绝对词数裕度；仅当审稿合同某 `REQ` 显式授权扩写对应节时可按合同豁免），同时守护插图排布宽度相对原稿零缩水。
+2. **M-2 修改范围锁升级为“实质内容锚点锁死 + 全稿一致性词典跨章/跨附件放行”双层范围锁**：
+   - **第一层（实质修改锚点锁）**：实质科学主张、公式推导修改与新增实验段落继续严格锁死在 `revision-contract.json` 各 `REQ` 授权的 `anchorBefore..anchorAfter` 槽位内；
+   - **第二层（全稿一致性同步白名单）**：返修合同升级支持 `v1.2`（100% 向下兼容 `v1.1`），新增 `consistencyLockPath` / `globalConsistencyRules[]` 与 `companionTargets[]`（《补充材料》文件列表）；`revision-init` 将获准同步文件与《补充材料》安全纳入 `ownership.json`，`revision-scope-audit` 对锚点外部走廊的变更进行规则匹配——凡 100% 属于 `consistency-lock.json` 授权的**术语主名统一、数学符号/正斜体角标统一、正体算法名去 `\texttt`、连字符 `-`/`--` 统一、缩写首次展开位置迁移、跨节重复铺垫删减改为 `Section~\ref{...}` 回指**，予以合法验证放行；任何试图借一致性通道夹带未授权实质论点篡改或数字篡改的行为仍报 `[OUT_OF_ANCHOR_CHANGE]` 硬阻断。
+3. **M-3 防撤稿核查升级为“全库文献 + 综述表全文 + 对比基线代码算子”三处全对账**：
+   - **① 全库文献 1:1 核查**：`lit-researcher` + `lit-checker` 对**原稿存量旧文献 + 新增文献**全量核查真实存在性、发表版完整作者名单与严格署名顺序、未撤稿状态（`retraction_checked: true`）以及正文/表格引用点 1:1 内容对应性；按作者指定风格（如 Google Scholar）或原稿 `0.6` 主导风格全库规范化，并 **100% 保留原稿既有 Citation Key 零破坏（`--preserve-keys`）**；
+   - **② 综述表付费墙禁瞎猜（强制转 Option-HITL）**：综述/对比表中涉及他人方法的内部机制、时间/空间复杂度阶（`$O(\cdot)$`）、评估预算或算子属性，必须由 OpenAlex / `ar5iv` / Unpaywall / 本地 PDF / Firecrawl 拿到**原文全文或伪代码实据**；遇闭源付费墙拿不到全文细节时，**严禁大模型凭记忆猜测填表**，必须在卡片标 `UNVERIFIABLE` 并升级至 Wave 1 Option-HITL 交作者拍板；
+   - **③ 对比基线代码算子对账与透明披露**：`asset-organizer` 同步扫描实验代码库中复现/调用的对比算法（Baselines）算子逻辑、停止准则与参数折算是否与被引原文一致；凡存在工程简化、代理实现或预算折算，如实记入资产账本并自动生成规范透明披露说明织入实验设置节。
+4. **M-4 `manuscript-lint` 全面补盲 + 《补充材料》同权纳管**：
+   - 在 `manuscript-lint` 中以线性 $O(N)$（60KB `< 100 ms`）编码落地 `§12.2` 全套确定性规则码：
+     - `M3_prose_data_parens` / `M3_prose_paren_density`：拦截圆括号三类白名单外塞实验统计量（`±`, `\pm`, `p <`, `p =`, `rank`, `W/T/L`, `CI`, 算式 `=`）及单段非白名单解释括号超限；
+     - `M3_prose_square_brackets` & `M4_prose_slash_abuse`：拦截散文/表内 `[...]` 区间或文字批注、拦截散文 `word/word` 斜杠偷懒拼词（豁免 `W/T/L`, `I/O`, `and/or`, URL/路径及 `/ A` 单位）；
+     - `M8_entity_font_and_hyphen_consistency`：读取 `--consistency-lock`（或自动扫描全稿主导写法）拦截同名算法/实体正体与 `\texttt{...}` 混用、`$1$-NN` vs `1-NN`、`I-V` vs `I--V` 连字符分裂；
+     - `M9_section_word_envelope`：对照 `--baseline-profile` 拦截 `Abstract` / `Conclusion` 词数膨胀超限（默认 `> +15%` 且超出短节最小绝对裕度）；
+     - `T3_caption_conciseness`：拦截 `\caption{...}` 内 `()`、`[]`、`\cite*` 及多句冗长题注（支持 `--allow-caption-parens` 模板豁免开关；通过与 `--strict-concise` / 默认分级或既有基线豁免的精细协同，确保 100% 覆盖新规范的同时对仓库存量单测 fixtures 零破坏）；
+     - `T4_extreme_tabular_resizebox`：预估缩放后表格字号 `< 6.2 pt` 直接报 `error` 阻断；
+     - `T11_table_cell_clutter`：拦截表格单元格内 `()` / `[]` 文字备注及 `10.4 (7.7%)` 式复合格。
+   - **《补充材料》同权纳管**：`revision-init` 自动识别独立《Supplementary Material / Appendix》`.tex` 入口，纳入 `companionTargets[]`；`manuscript-lint`、`deai-checker`、`latex-typesetter`、`latex-checker` 与 `stage-deliverable` 对主稿与《补充材料》同步执行同等标准的检查、盲读、编译与导出。
+5. **M-5 固化“4 类冲突必先给 A/B/C 选择题问作者，确认后再动手”的人机协同铁律（Option-HITL）**：
+   - 无冲突时全自动静默推进；一旦命中以下 **4 类冲突或重大取舍**，`@coordinator` 必须在执行改动前暂停，调用 `ask_question` 呈送带 `(Recommended)` 首选项的清晰 A/B/C 选择题由作者拍板：
+     1. **写作规范/篇幅守恒与审稿要求冲突（或多审稿人意见矛盾）**（如极简零括号/摘要词数守恒与某审稿人要求往摘要/标题塞长串细碎数据的冲突，或不同审稿人修改方向相反）；
+     2. **付费墙文献全文细节不可达，或实验代码实现与论文历史数据/引文算子存在出入**；
+     3. **超宽表格删哪一列、或综述对比表精选哪几行核心代表算法的版式取舍**；
+     4. **Wave 3 模拟二审 `sim-critic` 检出新补实验表存在潜在逻辑追问缺口时，“保持原样”还是“补 1–2 句话最小化点睛”**。
+
+#### 12.3.3 【增 · ADD】新增 5 项实战高可靠工程底座
+1. **A-1 钩子级“禁止非总控 Worker 乱切第三方模型”物理硬锁**：
+   - 将 `plugin/hooks.json` 的 `PreToolUse` `matcher` 扩展为 `"write_file|edit_file|swarm"`；
+   - 在 `plugin/hooks/pre-tool-write.mjs` 与多宿主统一入口 `plugin/hooks/hook-entry.mjs`（并经 `scripts/build-targets.mjs` 同步至多宿主配置）中识别 `swarm` 工具调用：凡当前处于 `accept-paper-swarm` 活跃会话的**非 `coordinator` Worker 角色**发起 `swarm{action:"model"}` 调用，一律在 `PreToolUse` 层直接返回 `deny` 硬拦截（附清晰原因：模型路由仅限 `@coordinator` 统一调度，Worker 严禁自切外部模型），从底层物理杜绝工人误切 Claude 等受限配额模型触发 429 卡死；非本插件会话保持 `< 5 ms` 短路放行。
+2. **A-2 动笔前必锁《全稿统一词典》（`consistency-lock.json`）**：
+   - 在 Wave 1 结束、多路 `paper-reviser`（或 Mode A `draft-writer`）动笔前，由 `critic-checker`（Mode A 为 `outline-planner`）产出结构化《全稿统一词典》`consistency-lock.json`，锁定 6 大全局唯一映射：
+     ① 专业术语唯一英文主名表（`canonicalTerms[]`）；② 数学公式符号与正斜体上下标映射表（`symbolSubscriptMap[]`）；③ 正体算法/模型/基准名白名单（`uprightEntityWhitelist[]`，禁乱套 `\texttt`）；④ 单双连字符规范表（`hyphenationRules[]`）；⑤ 摘要与正文缩写首次展开唯一章节表（`acronymFirstExpansionMap`）；⑥ 公共实验环境唯一主讲章节（`sharedSetupCanonicalSection`，如服务器硬件与计时协议仅在实验设置节详述一次，后续小节仅回指）。
+3. **A-3 回信自动桥接主稿 `main.aux` 真编号 + 泄漏/语气深度拦截 + 两类棘手审稿高情商话术模板**：
+   - **主稿 `main.aux` 真编号零冲突桥接（`aux-bridge`）**：在主稿（及《补充材料》）编译产出最新 `.aux` / `.bbl` 后，确定性提取全部 `\newlabel`（节、图、表、公式、算法框真实编号）与 `\bibcite`（参考文献真实序号），在回信构建工程中生成辅助映射文件（如 `manuscript-aux-labels.tex`，由回信 `main.tex` 安全 `\InputIfFileExists` 引入，**100% 保持 `response-template.sty` 字节级 SHA-256 零改动**），使回信 `revisedexcerpt` 原样复制主稿 `.tex` 源码即可精确渲染出真实的 `Table 5`、`Eq. (20)`、`[70]`，同时同步生成同源 `response-to-reviewers.md`；
+   - **`response-letter-lint` 新增 `RL-3b` 与 `RL-6e` 引擎**：
+     - `RL-3b`（`internal-asset-or-key-leak`，`error`）：拦截回信 `response` / `covernote` 说明散文中裸露的 `.pdf/.png/.jpg/.py/.csv/.json/.tex` 本地素材文件名、裸 BibTeX Citation Key（如 `Author2024Foo_PV`）及裸 `\label` 标识符（如 `tab:foo`、`fig:bar`、`sec:baz`）；
+     - `RL-6e`（`colloquial-or-blunt-rejection`，`error`）：拦截作者回复区中的非数学感叹号 `!`、过度口语化奉承词（如 `spot-on`, `completely on target`）、对审稿人散文中裸写内部排版色值代码（如 `RGB(0,0,255)`）以及生硬对抗性拒引词（如 `declined to cite`, `refuse to cite`, `unrelated`, `off-topic`, `irrelevant`）；
+   - **`reviewer-response-playbook.md` 固化两套高情商实战回复模板**：
+     - **海量清单式/宽泛审稿意见（如单人数十条碎意见）**：节首按 3–5 个主题簇统筹概述系统性改进 + 下方 **100% 逐条保留原审稿编号索引与逐字 `reviewcomment`** + 事实偏差温和澄清（归因前版位置/清晰度并报精确坐标）+ 超界发散大实验诚恳划定本文研究边界并归入有界未来工作 + 零提 AI/工具；
+     - **强制要求引用无关领域文献**：先诚挚致谢审稿人跨领域视角启发 + 借审稿人自身（或期刊）要求综述紧扣主线、精炼聚焦的建议，礼貌说明本文选文的严格问题域边界，达成 **0 强塞无关文献、0 生硬对抗拒引词**。
+4. **A-4 Wave 3 轻量只读“模拟二审审稿人挑刺”关（Read-Only Round-2 `sim-critic`）**：
+   - 在 Mode E Wave 3 唤醒 1 个只读 `sim-critic`，严格限定只审视**本轮新增/修改的实验表、消融分析与修订论点**（严禁对未改动原稿老段落追加新需求防球门移动）；专门捕捉新补数据可能诱发的二审追问漏洞（如新消融表局部掉点未点破跨场景防崩盘折中价值、新耗时表未点明精度收益与微秒级开销的盈亏平衡点），提炼为“保持原样 vs 补 1–2 句最小化点睛”的 Option-HITL 勾选项交作者定夺。
+5. **A-5 PDF 物理字号/几何对齐/Type3 程序实测 + Windows 阅读器防句柄锁死（`EBUSY / EPERM`）容错导出**：
+   - **确定性 PDF 物理几何探针**（纯 Node 标准库解析 PDF 对象与压缩内容流，零外部依赖）：
+     - 实测矢量图与全稿 **Type3 位图字体数 `Type3 === 0`**（扫描 `/Subtype /Type3`）；
+     - 实测表格区域最小有效渲染字号 **`>= 6.2 pt`**（低于 `6.2 pt` 硬阻断打回）；
+     - 实测左对齐模板表题与表格左边界对齐误差 **`|dx| <= 1.0 pt`**、双栏并排小表顶线 `\toprule` 垂直误差 **`|dy| <= 0.5 pt`** 及 `Overfull \hbox <= 3.0 pt`；
+   - **`stage-deliverable` Windows 阅读器占用锁（`EBUSY / EPERM / EACCES`）无损容错**：
+     - 导出任何目标 `.pdf`（含洁净修改稿、纯蓝对比稿、审稿回信与《补充材料》PDF）时，若目标路径被本地 PDF 阅读器占用锁死，**绝不抛错中断**：100% 正常导出更新全部 `.tex/.bib/.sty/.md` 源码，自动将被锁定的最新 PDF 写入同目录 **`<stem>.latest.pdf`**，记入返回 JSON `lockedFiles[]`，并在 `revision-delivery.md` / `paper-delivery.md` **置顶打印醒目提示与关闭阅读器后的一键覆盖命令**，整体返回 `ok: true`（退出码 `0`）。
+
+---
+
+### 12.4 重构后的 5 个 Wave 标准执行流水线（`Wave 0 → Wave 4`）
+
+#### 12.4.1 五波段全景编排与双条件 Option-HITL 流程图
+
+```mermaid
+flowchart TD
+    IN["输入：原论文目录(只读) + 审稿意见 + 补实验数据/新图 + 作者要求"] --> W0
+
+    W0["Wave 0 · 自动摸底立规矩 (Coordinator + revision-init)<br/>• 冻结原稿 SHA-256 只读快照，识别主稿与《补充材料》<br/>• 自动探测挂载 writing-standards/，提取原稿摘要/结论词数与图宽基线<br/>• 默认开启标点洁净与极简零括号图表硬标准，激活 PreToolUse 禁 Worker 乱切模型锁"] --> W1
+
+    W1["Wave 1 · 三处防撤稿全对账 + 锁《全稿统一词典》与双层改稿合同<br/>• 文献组：新旧文献全查真伪/发表版全作者序/未撤稿/1:1对应性，综述表查全文(付费墙禁瞎猜)<br/>• 素材组：核准补实验数值零误差 + 扫描对比基线代码算子与引文原文一致性<br/>• 策略总师(critic-checker)：精简设计对比表，生成 consistency-lock.json 与双层范围合同"] --> H1
+
+    H1{"Option-HITL #1 (前置 A/B/C 选择题拍板)<br/>命中规范冲突 / 付费墙待定文献 / 代码出入 / 宽表删列取舍？"}
+    H1 -- "呈现带 (Recommended) 选项，作者一次勾选确认" --> W2
+    H1 -- "零冲突自动静默直通" --> W2
+
+    W2["Wave 2 · 主附分头精修 + 脊梁词典合拢 + main.aux 真编号回信总装<br/>• 各章与《补充材料》无交集并行精修：正文从句直述0数据括号，标题单句0括号，表内0备注纯数拆列<br/>• 脊梁合拢(paper-reviser-1)：守住摘要/结论 ±15% 词数包络，按《全稿统一词典》对齐术语/角标/字体/连字符<br/>• 回信总装：aux-bridge 绑定主稿 main.aux 真实编号，同步输出回信 .tex 工程 + response-to-reviewers.md"] --> W3
+
+    W3["Wave 3 · 三路严审 + 只读模拟二审审稿人冷眼挑刺<br/>• 合规终审(revision-checker)：双层范围锁 + 标点/图表/字体/篇幅 manuscript-lint + 回信零句内省略号/零泄漏 lint<br/>• 盲读去AI(deai-checker)：物理隔离盲读主稿与《补充材料》，洗净补丁腔与单调重复介词从句<br/>• 模拟二审(只读 sim-critic)：专盯本轮新补实验表与修改论点排查二审潜在逻辑追问破绽"] --> H2
+
+    H2{"Option-HITL #2 (可选点睛拍板)<br/>模拟二审发现新补数据有潜在追问漏洞？"}
+    H2 -- "呈送'保持原样 vs 补1-2句最小化点睛'选项，作者拍板后秒改" --> W4
+    H2 -- "零漏洞自动静默直通" --> W4
+
+    W4["Wave 4 · 正式生产排版 + PDF 物理几何实测 + 防阅读器锁死净室交付<br/>• 剥离草稿浮动留白开关，满宽/对称对齐全部表格(封杀<6.2pt缩表)，饱满排布多子图，编译主稿+补充材料+对比稿+回信 PDF<br/>• 程序实测表格字号(>=6.2pt)、左边界(|dx|<=1pt)与并排顶线(|dy|<=0.5pt)、矢量图 Type3=0、剥蓝100%恒等 + 300 DPI 巡检<br/>• Windows 阅读器句柄锁(EBUSY/EPERM)自动容错写出 .latest.pdf 并置顶提示，无损导出全套净室成品"]
+```
+
+#### 12.4.2 各波段职责边界、输入输出与门禁对照表（含 Mode A 同源映射）
+
+| 波段 | 核心参与角色 | 关键确定性 CLI 与内核门禁 | 冻结产物与放行条件 | Mode A（写新稿）同源复用映射 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`Wave 0`**<br>摸底立规矩 | `@coordinator` | `init-workspace` + `revision-init`（自动探测 `writing-standards/`、《补充材料》与 `baseline-profile.json`）+ `PreToolUse` 模型锁 | `source-tree-sha256.json`、`working-copy/`、`baseline-profile.json`、`resources-manifest.json` | Stage 0 自动挂载 `inputs/writing-standards/`、探测模板 `venue-profile.json`、开启同源标点/图表硬标准与 Worker 模型锁 |
+| **`Wave 1`**<br>对账锁词典 | `lit-researcher` / `lit-checker` ∥ `asset-organizer` / `asset-checker` ∥ `critic-checker` | `citation-map` + `lit-lookup` + `bib-canonicalize --preserve-keys` + `bib-audit` + `revision-init --contract` | 全库已核验 `references.bib`、基线代码对账记录、`consistency-lock.json`、双层 `revision-contract.json`（有冲突进 `Option-HITL #1`） | Stage 1 素材/基线代码对账 + 全量真文献核查 + Stage 2a `outline-planner` 生成 `consistency-lock.json` |
+| **`Wave 2`**<br>精修与真号回信 | `paper-reviser-2..P`（主附分片并行）→ `paper-reviser-1`（脊梁合拢与回信总装） | 单文件/主附窄化 `ownership.json` + 主稿预编译 `aux-bridge`（生成 `manuscript-aux-labels.tex`） | 主稿与《补充材料》洁净 `.tex`、`trace/*.json`、真编号回信 `response-letter/*.tex` + 同源 `response-to-reviewers.md` | Stage 2c `draft-writer-1..S` 按 `consistency-lock.json` 执笔单句零括号图表与零数据括号散文 |
+| **`Wave 3`**<br>三路严审与二审挑刺 | `revision-checker` ∥ 盲读 `deai-checker` ∥ 只读二审 `sim-critic` | `revision-scope-audit`（双层锁）+ `manuscript-lint`（主稿 + 补充材料）+ `response-letter-lint`（`RL-1..RL-12` 含 `RL-3b`/`RL-6e`、严禁句内 `...`） | 三路全部 `PASS`（若二审 `sim-critic` 检出新表追问破绽，经 `Option-HITL #2` 作者拍板点睛后复验全绿） | Stage 2d/3/4 `draft-checker` ∥ `deai-checker` + `sim-critic-1..3` 靶向盲审 |
+| **`Wave 4`**<br>实测排版与防锁交付 | `latex-typesetter` ↔ `latex-checker` → `@coordinator` | `marked-manuscript prepare/verify` + `log-audit`（含 PDF `>=6.2pt` / `dx` / `dy` / `Type3=0` 探针）+ `pdf-render-pages` 300 DPI + `stage-deliverable`（含 `.latest.pdf` 容错） | `deliverables/<lockedRevisionFolderName>/` 全套 PDF/源码/双格式回信/《补充材料》+ `revision-changelog.md` + `revision-delivery.md` | Stage 4 Pass B 同样执行剥离草稿浮动开关、PDF `>=6.2pt`/`dx`/`dy`/`Type3=0` 探针与 `.latest.pdf` 防锁导出 |
+
+---
+
+### 12.5 边界异常与零静默失败自愈矩阵（`v1.6.0` Error & Rescue Matrix）
+
+| 异常 / 边界场景 | 触发条件 | 系统确定性拦截与自愈路径 | 作者 / 总控可见结果 |
+| :--- | :--- | :--- | :--- |
+| **1. 非总控 Worker 尝试调用 `swarm{action:"model"}`** | 某后台 Worker 收到 `[quota]` 低配额提示后试图自切模型 | `PreToolUse` 钩子（`pre-tool-write.mjs` / `hook-entry.mjs`）识别非 `coordinator` 身份 + `action === "model"`，当场返回 `deny` 阻断 | Worker 继续在当前已分配模型完成本轮任务或正常向 `@coordinator` 汇报，**0 外部未授权模型 429 死锁** |
+| **2. 目标期刊模板硬性要求主图题写 `(a)(b)`** | 特定期刊官方投稿指南强制在主 `\caption` 内标注 `(a)` `(b)` | 通过 `--allow-caption-parens`（或 `venue-profile.json` 模板规则）显式开启子图序号括号豁免，仍继续拦截标题内实验数据括号、`[]` 与 `\cite` | 100% 兼容特殊期刊官方硬性排版要求，同时零放松标题精炼度 |
+| **3. 综述表对比方法遇闭源付费墙无全文** | `lit-researcher` 走完 Tier 2 全文瀑布流仍拿不到某闭源论文内部复杂度或伪代码细节 | 严禁猜测填表；文献卡标 `UNVERIFIABLE`，`critic-checker` 汇入 Wave 1 `Option-HITL #1` 提供 A) 换同流派有全文实据代表作 `(Recommended)` / B) 调整列定义 / C) 作者提供本地 PDF | 综述对比表每一个单元格 100% 有原文实据支撑，**零幻觉撤稿隐患** |
+| **4. 仓库存量单测 Fixtures 含传统写法** | 既有 `tests/*.test.mjs` 测试夹具含旧式图题或句间省略号样本 | 新增规则精确区分语法边界（如 `RL-9` 保留显式跨段独立省略块、拦截单句内涂抹；`T3_caption_conciseness` 合理衔接严格模式与既有夹具契约），严禁删改弱化既有安全断言 | 新规范 100% 自动化单测覆盖拦截，同时存量全部测试套件 **0 破坏全绿** |
+| **5. 回信构建时主稿尚未预编译缺 `main.aux`** | 在未跑主稿 LaTeX 编译的纯源码环境下构建回信摘录 | `aux-bridge` 检测主稿 `.aux` 缺失时输出结构化告警（宿主机有 TeX 编译器时先对主稿执行快速预编译生成 `.aux`；无 TeX 编译器 `source_only` 模式生成空安全占位 `\InputIfFileExists` 不崩编译） | 有 TeX 环境 100% 渲染真实 `Table/Eq/[N]` 编号且 `RL-10` 零 `??`；无 TeX 环境优雅降级零崩溃 |
+| **6. Wave 3 只读 `sim-critic` 越界挑老章节毛病** | 二审模拟审稿人试图对原稿未改动且无审稿人问及的旧段落提扩写要求 | `sim-critic` 派单与 `critic-checker` 过滤规则硬锁定“仅审本轮新增实验表与 `REQ` 修改区间”，越界老段意见自动丢弃进 `observedButNotApplied` | 严防返修尾声“球门移动”与无休止循环，仅保留高价值新表防御点睛建议 |
+| **7. 宽表禁用 `<6.2pt` `\resizebox` 后仍超栏宽** | 列数过多导致常规 `\footnotesize` + `tabularx` 仍发生 `Overfull \hbox > 3pt` 或折行丑陋 | `T4_extreme_tabular_resizebox` 与 PDF 字号探针阻断暴力缩放，升级为 `Option-HITL` 提供精简次要列、拆分子表入《补充材料》或 `sidewaystable` 选项 | 终版 PDF 每一张表字号清晰可读（`>= 6.2 pt`）且左右边界严丝合缝 |
+| **8. Windows 阅读器打开旧 PDF 导致写入被锁** | `stage-deliverable` 覆盖 `deliverables/**/*.pdf` 时捕获 `EBUSY` / `EPERM` / `EACCES` | 源码 100% 照常更新；被锁 PDF 自动写为同目录 `<stem>.latest.pdf`，写入 `lockedFiles[]` 并在 `revision-delivery.md` 置顶输出一键覆盖命令，返回 `ok: true` | 交付流程零崩溃，作者看完关闭阅读器后复制一行命令即可秒级覆盖原 PDF |
+
+---
+
+### 12.6 全章节双模式字数包络与三级动态预算契约（`AC-160-16..18`）
+
+> [!IMPORTANT]
+> **设计目标（首次写稿防注水防残缺 + 返修全章节防膨胀防误删 + 零统计漂移）**：
+> 在 `AC-160-07` 仅约束返修模式摘要/结论词数的基线上，将章节字数治理全面扩展至**论文全部正文章节**，并严格区分**首次编写模式（三级优先级动态区间）**与**返修修改模式（原稿全章节固定比例基线包络）**。两套模式共享同一线性 $O(N)$（60KB `< 100 ms`）净散文词数统计内核、同一三阶梯度拦截法则与同一冲突前置 Option-HITL 选择题协议，版本号维持 `v1.6.0`，且对存量全部单测 100% 零破坏向后兼容。
+
+#### 12.6.0 统一线性净散文词数统计口径（0 统计漂移铁律）
+`extractBaselineStyleProfile`（生成 `baseline-profile.json`）与 `manuscript-lint`（`M9_section_word_envelope`）必须共用**唯一同源的线性 $O(N)$ 净散文词数统计函数**，确保任何未改动章节的基线词数与实测词数差值严格为 `0`：
+1. **统计对象**：仅计入主稿（Main Manuscript）各正文章节的叙述性学术散文词 token。
+2. **自动剥离与隔离范围（不计入正文章节散文词数）**：
+   - LaTeX `%` 注释与 `\begin{document}` 之前的导言区；
+   - 表格结构体与题注（`tabular`, `tabular*`, `tabularx`, `longtable`, `tblr` 及浮动体 `\caption{...}`）；
+   - 独立陈列数学公式环境（`equation*?`, `align*?`, `gather*?`, `multline*?`, `eqnarray*?`, `flalign*?`, `alignat*?`, `displaymath`, `\[...\]`, `$$...$$`）与行内数学公式（`$...$`, `\(...\)`）；
+   - 伪代码与代码块环境（`algorithm*?`, `algorithmic`, `algpseudocode`, `lstlisting`, `verbatim`, `minted`）；
+   - 引用、交叉引用、标签、路径与受控待确认宏参数（`\cite*`, `\ref`, `\eqref`, `\cref`, `\Cref`, `\autoref`, `\pageref`, `\label`, `\url`, `\path`, `\includegraphics`, `\input`, `\include`, `\subfile`, `\bibliography*`, `\authorcheck`）；
+   - **附录与《补充材料》物理隔离**：`\appendix` 之后的附录章节、参考文献区（`thebibliography` / `\bibliography`）、致谢区（`acks` / `acknowledgments`）以及独立《补充材料》（`companionTargets[]`）**一律不计入主稿 6 大正文章节词数**，保障将超长详表、次要消融或完整证明分流至附录/《补充材料》是合法有效的减重路径。
+
+#### 12.6.1 首次编写（Mode A 初稿与内审及关联写稿校验）六大章节三级优先级动态字数限制（用户拍板决策 A1 · `AC-160-16`）
+
+1. **全覆盖的 6 大标准正文章节（Canonical Six Chapters）**：
+   - `abstract`（摘要：`abstract` 环境、`\abstract{...}` 或独立 `*abstract*.tex`）；
+   - `introduction`（引言：`Introduction` 节或 `*intro*.tex`）；
+   - `related_work`（相关工作与背景：涵盖 `Related Work(s)`、`Background`、`Preliminaries`、`Literature Review`、`Prior Work`）；
+   - `method`（方法论：涵盖 `Method(s)`、`Methodology`、`Approach`、`Proposed Framework / Model / Formulation / Algorithm` 等核心技术章）；
+   - `experiments`（实验与评估：涵盖 `Experiment(s)`、`Experimental Setup / Evaluation / Results`、`Empirical Study / Analysis`、`Evaluation` 等实证章）；
+   - `conclusion`（结论：涵盖 `Conclusion(s)`、`Concluding Remarks`、`Summary and Conclusions`、`Discussion and Conclusion`）。
+
+2. **三级优先级动态预算解析瀑布流（高优先级覆盖低优先级，支持按章局部覆盖 + 其余章自动回退）**：
+
+   | 优先级 | 预算来源 | 确定性解析路径与覆盖规则 |
+   | :-: | :--- | :--- |
+   | **优先级 1**<br>*（最高）* | **用户显式指定 或 `writing-standards/` 标准包** | ① 用户在 `work/blackboard/author-decisions.json`、CLI `--chapter-budgets <path-or-json>` 或 `work/05-outline/output/section-task-cards.json` 中显式给定的章节 `word_budget: { min, max }`；<br>② 若用户未显式给定某章数字，则读取 `work/02-style/output/` 或 `inputs/writing-standards/` 按章规范（`writing-standard.md` / `sections/std-00..05-*.md`）中定义的词数区间。 |
+   | **优先级 2**<br>*（次高）* | **目标期刊/顶会参考范文实测统计区间** | 当优先级 1 未定义某章区间且项目提供了参考范文时，采用 `style-builder` 从经核验范文（`work/01-exemplars/parsed/*.md`）提取并写入 `work/07-latex/venue-profile.json`（或 `writing-standard.md` 元数据）的范文各章统计词数区间。 |
+   | **优先级 3**<br>*（兜底）* | **内置双档通用学术默认标准（`journal` vs `conference`）** | 当前两级均未提供时，按 `venue-profile.json`、`\documentclass` 与 `max_main_pages` 自动识别 **`journal`（长文期刊档）** 与 **`conference`（8–9 页顶会短文档）**，套用下方冻结默认区间表。 |
+
+3. **优先级 3 内置双档通用默认词数区间冻结表（净散文英文词 `words`）**：
+
+   | 标准章节键 (`chapterKey`) | `journal` 长文期刊档默认区间 `[minWords, maxWords]` | `conference` 8–9 页顶会档默认区间 `[minWords, maxWords]` |
+   | :--- | :---: | :---: |
+   | **`abstract`** | `150 – 250` | `120 – 220` |
+   | **`introduction`** | `750 – 1350` | `500 – 950` |
+   | **`related_work`** | `650 – 1400` | `400 – 850` |
+   | **`method`** | `1100 – 2600` | `850 – 1750` |
+   | **`experiments`** | `1500 – 3800` | `1000 – 2300` |
+   | **`conclusion`** | `180 – 350` | `130 – 260` |
+
+4. **单分片 vs 全稿合拢双粒度无误报机制**：
+   - **单分片交卷粒度**（如重型长章拆为 `sec-04a`、`sec-04b` 并传入单分片 `--task-card`）：仅按任务卡分配给该子分片的专属 `word_budget` 核验，**绝不拿整章总下限（如 `experiments` `1500` 词）误判单个子分片过短**；
+   - **全稿合拢粒度**（`draft-checker` 全稿总核、Pass A / Pass B 全树扫描）：按主稿 `\input / \include` 阅读序归并同章全部子分片后，对照完整 6 大标准章的 `[minWords, maxWords]` 逐章核验（同时对未开启章节预算参数的微型单测玩具 `.tex` 夹具保持 100% 向后兼容零误伤）。
+
+#### 12.6.2 修改论文（Mode E `paper-revision` 返修模式）全章节固定比例基线包络（用户拍板决策 A2 · `AC-160-17`）
+
+1. **`baseline-profile.json` 全章节无死角基线扩展（100% 向后兼容）**：
+   - `extractBaselineStyleProfile` 在**原样保留既有 `sections.abstract` 与 `sections.conclusion` 键值结构**的基础上，扩展提取全部 6 大标准章（`sections.{abstract, introduction, related_work, method, experiments, conclusion}`），并同步输出按主稿阅读序排列的顶层正文章节全表 **`chapters: Array<{ index, slug, title, canonicalRole, file, line, words }>`**；
+   - 即使原稿将 `Preliminaries` 与 `Related Work` 拆成独立两章，或包含领域自定义顶层章名（如 `Theoretical Analysis`、`Case Study`、`Discussion`），原稿每一章均拥有精确基线词数记录，**0 漏管章节、0 统计漂移**。
+2. **全章节固定比例基线包络硬标准**：
+   - **`Abstract` 与 `Conclusion`（首尾精炼脊梁章）**：严格控制在原稿基线词数的 **`±15%`** 以内（上限 `+15%`，保留短节小样本安全 grace 余量；下限 `-15%`）；
+   - **`Introduction` 及所有其他正文章节（`Related Work / Preliminaries`、`Method`、`Experiments` 及 `chapters[]` 全部其余顶层正文章）**：统一控制在原稿该章基线词数的 **`+25%` 上限**与 **`-25%` 下限**以内（既严防返修无节制注水扩写导致爆页，又严防修稿员偷删核心数学推导或负面退化讨论）。
+3. **审稿人点名大幅扩写时的合同专项豁免**：
+   - 若审稿意见确需对某特定章节大幅扩写，必须经作者确认后在 `revision-contract.json` 中通过 `REQ.allowSectionWordExpansion`（支持标准章键如 `"introduction"`, `"experiments"` 或具体章节 `slug` / 相对文件名）或顶层 `chapterWordOverrides` 显式单独豁免/设定新有界上限，其余未豁免章节继续严守原比例锁。
+
+#### 12.6.3 `manuscript-lint` 梯度拦截力度与字数冲突 Option-HITL 拍板协议（用户拍板决策 A3 · `AC-160-18`）
+
+1. **`M9_section_word_envelope` 三阶梯度判定表（首次编写与返修模式统一适用）**：
+
+   | 实测章节净散文词数 `curWords` 区间 | 默认严重度 (`severity`) | `--strict-concise` 下严重度 | 门禁退出行为与强制处置要求 |
+   | :--- | :-: | :-: | :--- |
+   | **超出上限**：`curWords > maxWords`（且无显式豁免） | **`error`** | **`error`** | **硬阻断（退出码 `1`，`ok: false`）**：强制打回精简冗余表述，或将详表/次要消融/长证明拆入《补充材料》/附录 |
+   | **略低于下限**：`Math.floor(minWords * 0.75) <= curWords < minWords` | **`warning`** | **`error`** | **软预警**：提示检查员与写手核查是否存在机制解释跳步、论证单薄或漏写对比规律分析 |
+   | **严重过短（低于下限超 25%）**：`curWords < Math.floor(minWords * 0.75)`（非极小玩具夹具） | **`error`** | **`error`** | **硬阻断（退出码 `1`，`ok: false`）**：拦截严重漏写章节或返修违规大段偷删核心内容 |
+
+2. **字数冲突前置弹出 A/B/C 选择题铁律（Option-HITL 闭环）**：
+   - 当审稿人扩写要求或必放核心实验素材体量与某章 `maxWords` 上限发生冲突时，`outline-planner`、`critic-checker` 与 `paper-reviser` **严禁擅自突破上限硬闯门禁，更严禁偷删必答科学论证或负面实验数据**；
+   - 必须立即向 `@coordinator` 上报冲突章节、当前/预计词数与 `maxWords` 差额，由 `@coordinator` 调用 `ask_question` 向人类作者呈现带 `(Recommended)` 首选项的 **A/B/C 选择题**拍板：
+     - **A `(Recommended)`**：精炼本章散文叙述，并将详细分表、完整推导或次要消融实验拆入《Supplementary Material / Appendix》，正文章内仅保留核心结论与交叉引用，严格守住 `maxWords` 上限；
+     - **B**：在 `revision-contract.json`（`allowSectionWordExpansion` / `chapterWordOverrides`）或 `section-task-cards.json` 中对该章节专项放宽至明确有界的目标词数上限；
+     - **C**：定向压缩同章既有次要背景铺垫或跨节重复实验设置描述（配合 `consistency-lock.json` 回指），在不突破总词数上限的前提下为新增内容腾出额度。
+
+---
+
+### 12.7 计划外修改必问门禁与中途原子扩权契约（`AC-160-19..21`）
+
+> [!IMPORTANT]
+> **最高产品铁律（Zero Unapproved Unplanned Edits · 论文主权 100% 归属人类作者）**：
+> 无论在返修模式（Mode E）还是首次编写模式（Mode A），智能体集群仅在“审稿意见显式点名事项 / 用户明确需求指令 / 经作者确认锁定的大纲与合同”边界内拥有执行权，**绝无静默跨章动刀、静默埋没原稿隐患、或执行中途擅自越界硬改的自由裁量权**。本节系统性封堵**「开改前跨章同步波及未点名章（盲区 1）」「开改前发现原稿未点名硬伤静默不报或偷改（盲区 2）」「执行中途暴露计划外联动修改需求无合法出路（盲区 3）」**三大盲区，版本号维持 `v1.6.0`，且 100% 向后兼容既有 `AC-160-01..18` 与全部存量单测。
+
+#### 12.7.1 开改前“计划外改动与跨章同步必经作者批准”门禁（消除盲区 1 & 2 · `AC-160-19`）
+
+1. **跨章/跨附件一致性同步先问人（Option-HITL 扩展冲突类别 ⑤）**：
+   - 在 Mode E Wave 1 中，只要 `critic-checker` 拟定的《全稿统一词典》（`consistency-lock.json`）、`globalConsistencyRules[]` 或 `syncAllowedFiles[]` 会触碰**审稿意见或用户返修需求未直接点名的章节文件或《补充材料》（`companionTargets[]`）**，**严禁静默直通封印执行**；
+   - 必须汇总写入 `work/09-revisions/hitl-revision-questions.json`（作为 Option-HITL **第 ⑤ 类必问冲突：计划外跨章同步与原稿未点名隐患处置**），由 `@coordinator` 调用 `ask_question` 弹出带 `(Recommended)` 首选项的 **A/B/C 选择题**请作者拍板：
+     - **A `(Recommended)`**：批准跨全稿所有受影响章节与《补充材料》同步统一该批术语/符号/字体/连字符；
+     - **B**：仅在审稿意见直接点名的获准修改锚点段内应用新规范，其余未点名章节与《补充材料》保持 **0 字节改动**；
+     - **C**：仅对作者指定的少数高危核心数学符号或主方法名执行跨章统一，其余次要写法保持原状。
+
+2. **原稿未点名章节自身隐患先问人（禁静默埋没、禁偷塞 `REQ` 擅改）**：
+   - 当 Wave 1 全库文献核查（`lit-researcher` / `lit-checker`）、代码与基线算子对账（`asset-organizer` / `asset-checker`）或策略核查（`critic-checker`）在**未点名章节**查出原稿自身隐患（如存量引文描述失实/撤稿、跨章公式符号断层、既有表格汇总数或最优加粗硬错）时：
+     - **严禁**静默丢进 `observedButNotApplied[]` 而不向作者报告；
+     - **严禁**未经作者同意私自塞进 `requestedChanges[]` 擅自修改原稿；
+     - 必须弹窗请作者拍板：
+       - **A `(Recommended)`**：作为**作者批准的主动勘误项**（标记 `origin: "author_approved_unplanned"`、绑定 `decisionId` 与唯一 `anchorBefore..anchorAfter` 锚点，默认 `requiresReviewerResponse: false`）纳入返修合同精准修复；
+       - **B**：原稿保持 **0 字节改动**，仅将该隐患完整记入 `observedButNotApplied[]` 与核查报告备查。
+
+3. **Mode A 首次编写同权覆盖（偏离用户既定要求或已锁大纲必问）**：
+   - 在 Mode A 的 Stage 2b / Stage 3 / Stage 4 内审、修稿或排版阶段，凡需偏离用户初始明确要求或已锁定大纲（`outline-blueprint.md` / `section-task-cards.json`）——如收窄/削减用户指定的核心贡献主张、将主稿核心实验表或正文章节拆入《补充材料》、改动用户指定的图表结构与对比维度——**必经 Option-HITL 获作者批准并写入 `work/blackboard/author-decisions.json` 后方可执行**。
+
+4. **确定性审批校验开关（`revision-init --require-plan-approval`）**：
+   - `revision-init` 新增可选参数 `--require-plan-approval [--author-decisions <path>]`（默认读取 `work/blackboard/author-decisions.json`）：开启该门禁时，若合同包含任何 `origin === "author_approved_unplanned"` 条目或非空 `syncAllowedFiles[]`，硬校验 `author-decisions.json` 中存在对应有效批准记录（缺失或未批准直接报阻断错误退出码 `1`；未开启该标志的存量自动化单测 100% 向后兼容）。
+
+#### 12.7.2 修改/排版中途「计划外变更申请（Mid-Flight Scope Amendment）」与 `revision-init --amend-contract` 原子扩权（消除盲区 3 · `AC-160-20`）
+
+1. **全执行角色中途熔断上报权（`SCOPE_AMENDMENT_NEEDED`）**：
+   - 赋予全部执行角色——**`paper-reviser-1..P`、`draft-writer-1..S`、`latex-typesetter`**——在执行途中的正式暂停上报权：
+   - 写稿、改稿或排版途中只要发现必须触碰合同/任务卡计划外的文件、锚点外上下文段落、跨章公式符号或未点名图表版式/尺寸，**绝对严禁委曲硬凑或越界硬改**，必须立即执行三步熔断上报：
+     1. 落盘扩权申请工单 `work/blackboard/tickets/<role>-amend-XX.json`（固定 `scenario: "SCOPE_AMENDMENT"`，含精确位置、触发原因、爆炸半径及带 `(Recommended)` 的 A/B/C 选项）；
+     2. 发帖 `@coordinator [escalate] SCOPE_AMENDMENT_NEEDED`（附工单路径与简明摘要）；
+     3. 同回合调用 `swarm_wait` 零开销挂起（`Stop` 门禁 `stop-gate.mjs` / `hook-entry.mjs` 对已落盘非空工单的 `SCOPE_AMENDMENT_NEEDED` 回合合法放行，未落盘工单则提示补齐工单防空口挂起）。
+
+2. **确定性原子增补合同 CLI（`revision-init --amend-contract`）**：
+   - `@coordinator` 调用 `ask_question` 取得人类作者批准并将决策（含唯一 `decisionId`）写入 `work/blackboard/author-decisions.json` 后，执行：
+     `revision-init --amend-contract <amendment.json> --author-decisions work/blackboard/author-decisions.json`
+   - **原子扩权刚性契约**：
+     - **真审批核验**：强制校验 `<amendment.json>` 引用的 `decisionId` 真实存在于 `author-decisions.json` 且为批准态，缺失或未批准立即报 **`[AMENDMENT_MISSING_AUTHOR_APPROVAL]`**（`ok: false`，退出码 `1`）；
+     - **增量合入与审计链**：在不破坏 `working-copy/` 在途已改内容的前提下，向只读 `work/09-revisions/revision-contract.json` 原子增量追加获批的新 `REQ` 或扩充既有 `REQ` 的 `allowedLocations[]` / `allowedFiles[]` / `allowSectionWordExpansion` / `chapterWordOverrides` / `syncAllowedFiles[]`（同样校验唯一合法锚点与禁改 `.cls/.sty/.bst`），追加不可篡改的 `amendmentHistory[]`（记录 `amendmentId`、`decisionId`、变更前后合同 SHA-256 与时间戳），并原子刷新 `.accept-paper-swarm/ownership.json` 解锁对应角色写权限。
+
+3. **回信门禁智能联动免假造（`requiresReviewerResponse: false`）**：
+   - 对所有 `origin: "author_approved_unplanned"`（默认 `requiresReviewerResponse: false`）的作者批准主动修改/扩权项：`revision-scope-audit` 正常放行其获批锚点修改并核验履约；同时 **`response-letter-lint`（`RL-12`）自动豁免其审稿回信必答计数**（仅强制核验 `origin !== "author_approved_unplanned"` 且 `requiresReviewerResponse !== false` 的真实外部审稿意见 100% 回复），彻底杜绝为过回信门禁而伪造假审稿人问答块。
+
+#### 12.7.3 CSO 内核级防伪造批准与交付可追溯回执（`AC-160-21`）
+
+1. **防 Worker 伪造人类审批自授权限（TCB 只读锁 + Shell 提权阻断）**：
+   - 将 **`work/blackboard/author-decisions.json`** 正式纳入非总控 Worker 只读 TCB 保护（`lib-swarm-scope.mjs` `PreToolUse` 与 `core/shell-guard.mjs` 四宿主统一拦截）：任何非 `coordinator` Worker 试图写入、覆盖或重定向篡改 `author-decisions.json` 一律物理 `deny`；
+   - `core/shell-guard.mjs` 同步物理阻断任何非 `coordinator` Worker 在 Shell 中自行调用 `revision-init --amend-contract`（及 TCB 合同封印命令），并禁止盲读角色 `deai-checker` 传入 `--amend-contract`、`--require-plan-approval`、`--author-decisions`。
+2. **净室交付可追溯审计回执**：
+   - 当存在 `amendmentHistory[]` 或 `origin: "author_approved_unplanned"` 修订项时，`stage-deliverable` 与 `revision-changelog.md` / `revision-delivery.md` 自动生成带 `decisionId` 与前后合同 SHA-256 链的可追溯审计摘要。
+
+---
+
+### 12.8 `v1.6.0` 逐项可测试量化验收标准总表（Itemized Testable Acceptance Criteria · `AC-160-01` ~ `AC-160-21`）
+
+下游架构设计（`@architect`）、并行编码（`@be-dev-*`）、测试设计（`@test-designer-*`）、黑盒 QA（`@qa-tester-*`）与安全审计（`@reviewer-cso-*`）必须逐条对照以下 **21 项确定性验收标准（`AC-160-01` ~ `AC-160-21`）** 闭环核验：
+
+| 验收编号 | 验收模块与需求锚点 | 可自动化执行的测试输入与量化通过阈值（Pass Criteria） |
+| :-: | :--- | :--- |
+| **`AC-160-01`** | **三条底座红线与 `response-template.sty` 哈希守恒** | 1. 跑完完整 Mode E `review` 流程后，`<sourcePaperDir>` 全树 SHA-256 0 字节变化（`sourcePaperUntouched: true`）；<br>2. `deliverables/<revDir>/` 同时完整产出洁净稿 PDF+源码、纯蓝对比稿 PDF、**`response-to-reviewers/*.tex` + `response-to-reviewers.pdf` + 同源 `response-to-reviewers.md`**、《补充材料》（当存在时）、`revision-changelog.md` 与 `revision-delivery.md`；<br>3. `PAPER_SWARM_ROLES.length === 18`、`SUBCOMMANDS.length === 17`、`package.json` 零 `dependencies`、`plugin/rules/AGENTS.md` 无 frontmatter 且 `<= 2048` bytes、`response-template.sty` SHA-256 与 `template-manifest.json.stySha256` 100% 恒等。 |
+| **`AC-160-02`** | **钩子级禁非总控 Worker 乱切模型锁** | `plugin/hooks.json` 的 `PreToolUse` `matcher` 包含 `swarm`；向 `pre-tool-write.mjs` 与 `hook-entry.mjs`（覆盖 Antigravity / Claude Code / Codex / Gemini CLI）注入 Worker 身份调用 `swarm{action:"model", model:"..."}` 负载时 **100% 返回 `deny`**；注入 `@coordinator` 身份或 `swarm{action:"status"}` 时正常 `allow`；非本插件会话 `< 5 ms` `allow`。 |
+| **`AC-160-03`** | **正文圆括号三类白名单与去数据括号门禁** | `manuscript-lint` 对含 `$f(x)$`、`Eq.~(12)`、`Figure~10(a)` 及首次缩写展开 `(FEs)` 的合规学术段落报 **0 违规**；对散文括号塞实验统计量如 `(rank 2.45, p < 0.01)`、`($85.4 \pm 0.3\%$)`、`(W/T/L = 24/4/2)`、`(3+3+1=7)` 或连环 `(e.g., ...)` 准确命中 `M3_prose_data_parens` / `M3_prose_paren_density`。 |
+| **`AC-160-04`** | **方括号区间、斜杠拼词与连字符/算法名字体一致性门禁** | `manuscript-lint`：① 准确拦截散文/表内 `CI [-0.32, +0.49]`（放行 `\cite{...}` 与 `$z \in [0,1]^D$`）；② 准确拦截 `exploration/exploitation` 斜杠拼词（放行 `W/T/L`、`I/O`、`and/or`、`/ A` 单位与 URL）；③ 读取 `--consistency-lock`（或全稿主导扫描）准确拦截算法名混用 `\texttt{AlgName}`、`$1$-NN` vs `1-NN` 及 `I-V` vs `I--V` 分裂（`M8_entity_font_and_hyphen_consistency`）。 |
+| **`AC-160-05`** | **极简图表标题（单句、0 括号、0 引文）与模板豁免开关** | `manuscript-lint` `T3_caption_conciseness` 默认拦截 `\caption{...}` 中包含 `(...)`、`[...]`、`\cite{...}` 或 `>= 2` 句的冗长标题；当显式传入 `--allow-caption-parens` 时仅精准豁免合规子图括号说明而继续拦截 `\cite` 与多句赘述；共享手册 `figure-table-standards.md` 已彻底清除旧“长导读图题”教条。 |
+| **`AC-160-06`** | **表内零括号备注、复合格拆列与封杀 `< 6.2 pt` 缩表** | `manuscript-lint`：① `T11_table_cell_clutter` 准确拦截表内 `[#1 tie]`、`(tied #1)`、`(*default)` 文字备注及 `10.4 (7.7%)` 复合格，放行纯数字拆列与 `/ \mu s` 去括号单位表头；② `T4_extreme_tabular_resizebox` 对预估渲染字号 `< 6.2 pt` 的宽表 `\resizebox` 直接报 **`error`（`ok: false`）**。 |
+| **`AC-160-07`** | **自动挂载 `writing-standards/` 与原稿摘要/结论词数包络守恒** | 1. `revision-init` 自动发现在工作区 `inputs/writing-standards/` 或原稿同级/父级目录的写作标准包并写入 `resources-manifest.json`，同时产出含原稿摘要/结论词数与图宽的 `baseline-profile.json`；<br>2. `manuscript-lint --baseline-profile` 在返修稿摘要或结论词数无授权膨胀超过 `+15%`（且超最小绝对裕度）时触发 `M9_section_word_envelope` 拦截。 |
+| **`AC-160-08`** | **双层范围锁（实质锚点锁 + `consistency-lock.json` 跨章/跨附件放行）** | `revision-scope-audit`：① 对未授权章节的实质句子篡改继续 100% 报 `[OUT_OF_ANCHOR_CHANGE]` 阻断；② 当提供 `consistency-lock.json` / 合同 `globalConsistencyRules[]` 与 `companionTargets[]` 时，对锚点外及《补充材料》中严格匹配一致性词典的术语/符号角标/去 `\texttt`/连字符统一与缩写校准 **100% 合法校验放行（`ok: true`）**。 |
+| **`AC-160-09`** | **三处防撤稿对账（全库文献 + 付费墙禁瞎猜 + 基线代码算子披露）** | 核验 `lit-researcher`、`lit-checker`、`asset-organizer`、`critic-checker` 技能与手册契约：① Mode E 旧文献与新文献全量 `1:1` 查真伪/发表版全作者序/未撤稿且 `--preserve-keys` 100% 保原 Key；② 综述表遇付费墙无全文细节严禁猜测填表，必转 Option-HITL；③ `asset-organizer` 覆盖对比基线代码算子核对与工程简化透明披露。 |
+| **`AC-160-10`** | **《补充材料》全链路同权纳管** | 含独立《Supplementary Material》的论文工程在 `revision-init`、`manuscript-lint`、`deai-checker` 盲读、`latex-typesetter` 编译与 `stage-deliverable` 导出中与主稿同权受检并完整落盘至净室成品目录。 |
+| **`AC-160-11`** | **回信 `main.aux` 真编号桥接、废止句内 `...` 后门与 `RL-3b`/`RL-6e` 门禁** | 1. `aux-bridge` 从主稿 `.aux`/`.bbl` 生成标签映射供回信加载，回信 `revisedexcerpt` 原样含 `\ref/\eqref/\cite` 编译后零 `??` 且编号与主稿一致，`response-template.sty` 0 字节改动；<br>2. `response-letter-lint` `RL-9` **硬阻断单句内用 `...` / `\ldots` 涂抹绕过不一致词句或引用的样本**（仅放行显式跨段独立分隔）；<br>3. `RL-3b` 准确拦截 `response` 散文中的 `fig1.pdf` / `run.py` / `data.csv`、裸 BibKey 与裸 `tab:foo`；`RL-6e` 准确拦截 `!`、`spot-on`、裸 `RGB(0,0,255)` 及 `declined to cite` / `unrelated` / `off-topic`；<br>4. `reviewer-response-playbook.md` 完整包含“海量清单式审稿”与“强引无关领域文献”两套标准高情商话术模板。 |
+| **`AC-160-12`** | **Wave 3 只读 `sim-critic` 二审挑刺与 4 类冲突前置 Option-HITL** | 总控 `accept-paper-swarm/SKILL.md`、`critic-checker/SKILL.md`、`sim-critic/SKILL.md` 与 `brief-templates.md` 完整固化 `Wave 0 → Wave 4` 五波编排、4 类冲突前置 `ask_question`（带 `(Recommended)`）A/B/C 选择题协议，以及 Wave 3 只读模拟二审 `#14E` 派单与点睛拍板闭环；18 个专职 `SKILL.md` 完成去重瘦身。 |
+| **`AC-160-13`** | **PDF 物理字号 / 几何对齐 / `Type3 = 0` 探针 & 剥离草稿浮动开关** | 纯 Node PDF 探针与 `log-audit` 准确检出：① 内嵌 `/Subtype /Type3` 位图字体（`type3FontCount > 0`）；② 表格最小有效渲染字号 `< 6.2 pt`；③ 左对齐模板表题-表格左边界偏差 `|dx| > 1.0 pt`、并排双表顶线偏差 `|dy| > 0.5 pt`；排版规范与技能明确在生产编译剥离 `\inlinefloatsfalse` 等草稿留白开关。 |
+| **`AC-160-14`** | **Windows 阅读器文件句柄锁（`EBUSY / EPERM / EACCES`）`.latest.pdf` 容错导出** | 单测模拟目标 `deliverables/**/*.pdf` 写入抛 `EBUSY` / `EPERM` 时：`stage-deliverable` **不崩溃且返回 `ok: true`（退出码 `0`）**，`.tex/.bib/.md` 源码 100% 更新，最新 PDF 成功落盘为同目录 `<stem>.latest.pdf`，`lockedFiles[]` 非空且 `revision-delivery.md` 置顶包含清晰覆盖指令。 |
+| **`AC-160-15`** | **60KB `< 100 ms` 抗 ReDoS 线性性能与四宿主全量测试 100% 绿灯** | 1. 全部新增 `manuscript-lint` 与 `response-letter-lint` 引擎在 60KB 恶意未闭合单行对抗样本下耗时严格 **`< 100 ms`**；<br>2. `npm run validate`、`npm run build:targets`、`npm run validate:targets` 与 `npm test` 全部 **0 Error / 0 Warning、100% 通过**。 |
+| **`AC-160-16`** | **首次编写六大章节三级优先级动态字数限制（用户决策 A1）** | 1. 覆盖 `abstract`、`introduction`、`related_work`（含 `Background/Preliminaries/Literature Review`）、`method`、`experiments`、`conclusion` 全部 6 大正文章节（自动剥离注释、表格、公式、伪代码/代码块、附录与《补充材料》）；<br>2. 严格按 **优先级 1（用户显式指定 / `writing-standards/`） > 优先级 2（参考范文统计区间） > 优先级 3（内置双档默认：`journal` `150–250 / 750–1350 / 650–1400 / 1100–2600 / 1500–3800 / 180–350` vs `conference` `120–220 / 500–950 / 400–850 / 850–1750 / 1000–2300 / 130–260`）** 动态解析预算；<br>3. 单分片（如 `sec-04a` 绑定分片任务卡 `word_budget`）不误触发整章 `minWords`，全稿合拢逐章完整校验 `[minWords, maxWords]`，且存量微型玩具夹具单测 0 误伤。 |
+| **`AC-160-17`** | **返修修改全章节固定比例基线包络（用户决策 A2）** | 1. `extractBaselineStyleProfile`（`baseline-profile.json`）在保持 `sections.abstract` / `sections.conclusion` 100% 向后兼容基础上，完整提取 6 大标准章及阅读序顶层正文章节全表 `chapters[]`，并与 `manuscript-lint` 共用同一线性净散文词数统计口径（未改章 0 统计漂移）；<br>2. `Abstract` 与 `Conclusion` 严守原稿基线 **`±15%`**（保留短节 grace 余量），`Introduction` 及所有其他正文章节（`Related Work/Preliminaries`、`Method`、`Experiments` 及 `chapters[]` 各顶层正文节）严守原稿基线 **`+25%` 上限 / `-25%` 下限**；<br>3. 支持 `revision-contract.json` 通过 `REQ.allowSectionWordExpansion`（标准章键或章节 slug/文件名）或 `chapterWordOverrides` 进行单章显式豁免/有界覆写。 |
+| **`AC-160-18`** | **`manuscript-lint` 梯度拦截力度与字数冲突 Option-HITL（用户决策 A3）** | 1. 首次编写与返修模式中：任何未豁免章节 `curWords > maxWords` 时 `M9_section_word_envelope` 一律报 **`severity: "error"`（退出码 `1`）**；`Math.floor(minWords * 0.75) <= curWords < minWords` 时报 **`severity: "warning"`**（`--strict-concise` 下为 `error`）；`curWords < Math.floor(minWords * 0.75)`（非玩具夹具）时直接报 **`severity: "error"`（退出码 `1`）**；<br>2. 总控与大纲/策略/修稿角色技能及共享手册明确固化字数冲突前置 A/B/C `(Recommended)` 选择题协议（A 精炼正文+拆详表/次要消融入《补充材料》守上限；B 合同/任务卡专项有界放宽；C 压缩同章既有冗余铺垫腾额度）。 |
+| **`AC-160-19`** | **开改前计划外改动、跨章同步与原稿未点名隐患必问门禁** | 1. 总控与 `critic-checker` / `lit-researcher` / `asset-organizer` / `outline-planner` 技能及手册明确固化冲突 ⑤：① 跨未点名章/《补充材料》的 `consistency-lock` / `syncAllowedFiles[]` 必先弹 A/B/C 选择题；② 未点名章查出原稿隐患严禁静默不报或偷改，必由作者拍板（A 以 `origin: "author_approved_unplanned"` 入合同修复；B 原文 0 改动仅记报告）；③ Mode A 偏离用户要求或已锁大纲必经 Option-HITL；<br>2. `revision-init --require-plan-approval [--author-decisions <path>]` 对含 `origin: "author_approved_unplanned"` 或非空 `syncAllowedFiles[]` 的合同硬校验 `author-decisions.json` 有效批准记录（缺批准报阻断退出码 `1`，未传该标志时存量单测 100% 兼容）。 |
+| **`AC-160-20`** | **中途计划外变更熔断（`SCOPE_AMENDMENT_NEEDED`）与 `--amend-contract` 原子扩权** | 1. `paper-reviser` / `draft-writer` / `latex-typesetter` 遇计划外修改需求时落盘 `work/blackboard/tickets/<role>-amend-XX.json`（`scenario: "SCOPE_AMENDMENT"`）并发 `SCOPE_AMENDMENT_NEEDED` 挂起，`Stop` 门禁校验工单存在后正常放行（无工单则阻断提示）；<br>2. `revision-init --amend-contract <amendment.json> --author-decisions <decisions.json>` 强制核验 `decisionId` 已批准（缺失报 `[AMENDMENT_MISSING_AUTHOR_APPROVAL]` 退出码 `1`），在不破坏在途 `working-copy/` 前提下原子追加 `REQ` / 锚点 / 字数豁免、记录含前后合同 SHA-256 的 `amendmentHistory[]` 并刷新 `ownership.json`；<br>3. `origin: "author_approved_unplanned"`（`requiresReviewerResponse: false`）修改通过 `revision-scope-audit`，且 `response-letter-lint` `RL-12` 自动豁免无需伪造审稿人问答块。 |
+| **`AC-160-21`** | **CSO 内核级防伪造人类审批锁与交付可追溯回执** | 1. 四宿主 `PreToolUse` 与 `core/shell-guard.mjs` 将 `work/blackboard/author-decisions.json` 锁死为非总控 Worker 只读 TCB，并物理阻断任何 Worker 在 Shell 调用 `revision-init --amend-contract`（`deai-checker` 同步禁传 `--amend-contract` / `--require-plan-approval` / `--author-decisions`）；<br>2. `stage-deliverable` 对含 `amendmentHistory[]` 或 `author_approved_unplanned` 的修订在交付回执/变更台账中输出可追溯 `decisionId` 与合同哈希审计摘要；全仓单测与四宿主校验 **100% 0 Error / 0 Warning**。 |
+
 
 

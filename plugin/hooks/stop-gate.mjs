@@ -398,8 +398,55 @@ function saveRecord(recordFile, rec) {
   }
 }
 
+const SCOPE_AMENDMENT_RE = /\bSCOPE_AMENDMENT_NEEDED\b/i;
 const ESCALATE_RE = /NEEDS_INPUT|STATUS:\s*BLOCKED|\[escalate\]|\[query\]|\[query-reply\]/i;
 const TICKET_RE = /\[ticket\]|\[CITE_NEEDED/i;
+
+function hasScopeAmendmentTicket(ctx) {
+  const ticketsDir = path.join(ctx.cwd, 'work', 'blackboard', 'tickets');
+  let entries;
+  try {
+    entries = fs.readdirSync(ticketsDir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  const roleLow = String(ctx.workerRole || '').trim().toLowerCase().replace(/^@/, '');
+  const baseLow = String(ctx.workerBaseRole || baseShardRole(roleLow)).trim().toLowerCase();
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const nameLow = entry.name.toLowerCase();
+    if (!nameLow.endsWith('.json') || /\.tmp\.\d+\./.test(nameLow)) continue;
+    const full = path.join(ticketsDir, entry.name);
+    if (!hasNonEmptyFile(full)) continue;
+
+    // 1. Filename convention match: `${workerRole}*amend*.json` or `${workerBaseRole}*amend*.json`
+    if (
+      nameLow.includes('amend') &&
+      ((roleLow && nameLow.startsWith(roleLow)) || (baseLow && nameLow.startsWith(baseLow)))
+    ) {
+      return true;
+    }
+
+    // 2. Structured JSON match: `scenario === "SCOPE_AMENDMENT"` with matching requester role/baseRole
+    try {
+      const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+      if (!isPlainObject(parsed)) continue;
+      if (String(parsed.scenario || '').trim().toUpperCase() !== 'SCOPE_AMENDMENT') continue;
+      const reqRole = String(parsed.requester || '').trim().toLowerCase().replace(/^@/, '');
+      if (!reqRole || reqRole === roleLow || reqRole === baseLow || baseShardRole(reqRole) === baseLow) {
+        return true;
+      }
+    } catch {
+      /* ignore malformed foreign ticket */
+    }
+  }
+  return false;
+}
+
+function scopeAmendmentMissingReason(skillName, workerRole) {
+  return `DELIVERY_CONTRACT_UNMET (${skillName}): you announced SCOPE_AMENDMENT_NEEDED, but no non-empty SCOPE_AMENDMENT ticket JSON exists under "work/blackboard/tickets/". Write work/blackboard/tickets/${workerRole}-amend-01.json (with scenario: "SCOPE_AMENDMENT", requester: "${workerRole}", target_role: "coordinator", and context { location, reason, options }) before parking.`;
+}
 
 export function evaluateStopContract(payload) {
   if (payload?.continuationActive === true || payload?.terminationReason !== 'NO_TOOL_CALL' || payload?.fullyIdle === false) {
@@ -518,8 +565,11 @@ export function evaluateStopContract(payload) {
   if (hasAskQuestion) return {};
   // Branch 2: pure standby / drained park (no post, no text)
   if (hasSwarmWait && !hasPostMessage && !plannerTrim) return {};
-  // Branch 3: circuit breaker / blocked / read-only query
-  if (ESCALATE_RE.test(combined) || (!hasPostMessage && (plannerTrim.endsWith('?') || plannerTrim.endsWith('？')))) return {};
+  // Branch 3: circuit breaker / blocked / read-only query (excluding SCOPE_AMENDMENT_NEEDED which requires a ticket on disk)
+  const isScopeAmendment = SCOPE_AMENDMENT_RE.test(combined);
+  if (!isScopeAmendment && (ESCALATE_RE.test(combined) || (!hasPostMessage && (plannerTrim.endsWith('?') || plannerTrim.endsWith('？'))))) {
+    return {};
+  }
 
   const gateDir = path.join(stateRoot(), 'stop-gate');
   const recordFile = path.join(gateDir, `${sanitizeId(recordId)}.json`);
@@ -535,6 +585,21 @@ export function evaluateStopContract(payload) {
     workerBaseRole,
     lastBoardText,
   };
+
+  // Branch 3a: mid-flight scope amendment escalation (`SCOPE_AMENDMENT_NEEDED` · AC-160-20)
+  if (isScopeAmendment) {
+    if (!ctx.hasExplicitCwd || hasScopeAmendmentTicket(ctx)) {
+      rec[turnKey] = 'met';
+      saveRecord(recordFile, rec);
+      return {};
+    }
+    rec[turnKey] = 'blocked_once';
+    saveRecord(recordFile, rec);
+    return {
+      decision: 'continue',
+      reason: `${scopeAmendmentMissingReason(loadedSkill, workerRole)} (This gate blocks at most once per turn.)`,
+    };
+  }
 
   // Branch 4: consult ticket parked mid-task ([ticket] / [CITE_NEEDED])
   if (TICKET_RE.test(combined)) {
@@ -593,19 +658,30 @@ export function evaluateDeliveryText({ role, text, cwd, slug = pluginSlug() } = 
   if (!base || !Object.hasOwn(ROLE_CONTRACTS, base)) return { ok: true, settled: 'not-a-paper-role' };
   const combined = String(text || '');
   const trimmed = combined.trim();
-  if (ESCALATE_RE.test(combined) || trimmed.endsWith('?') || trimmed.endsWith('？')) {
-    return { ok: true, settled: 'escalate' };
-  }
+  const effectiveRole = String(role || '').trim().toLowerCase().replace(/^@/, '') || base;
   const hasExplicitCwd = typeof cwd === 'string' && cwd.trim().length > 0;
   const ctx = {
     cwd: hasExplicitCwd ? path.resolve(cwd) : process.cwd(),
     hasExplicitCwd,
     slug,
-    workerRole: String(role),
+    workerRole: effectiveRole,
     workerBaseRole: base,
     lastBoardText: combined,
   };
   const skill = `${slug}-${base}`;
+  if (SCOPE_AMENDMENT_RE.test(combined)) {
+    if (!hasExplicitCwd || hasScopeAmendmentTicket(ctx)) {
+      return { ok: true, settled: 'scope-amendment' };
+    }
+    return {
+      ok: false,
+      settled: 'scope-amendment',
+      reason: scopeAmendmentMissingReason(skill, effectiveRole),
+    };
+  }
+  if (ESCALATE_RE.test(combined) || trimmed.endsWith('?') || trimmed.endsWith('？')) {
+    return { ok: true, settled: 'escalate' };
+  }
   if (TICKET_RE.test(combined)) {
     if (!hasExplicitCwd || hasNonEmptyFileIn(path.join(ctx.cwd, 'work', 'blackboard', 'tickets'), JSON_RE)) {
       return { ok: true, settled: 'ticket' };
@@ -613,7 +689,7 @@ export function evaluateDeliveryText({ role, text, cwd, slug = pluginSlug() } = 
     return {
       ok: false,
       settled: 'ticket',
-      reason: `DELIVERY_CONTRACT_UNMET (${skill}): you announced a [ticket]/[CITE_NEEDED] consult, but no non-empty ticket JSON exists under "work/blackboard/tickets/". Write work/blackboard/tickets/${role}-<id>.json (ticket_id, requester, target_role, scenario, mode, hop_ttl=2, hops_used, status, context) before ending your turn.`,
+      reason: `DELIVERY_CONTRACT_UNMET (${skill}): you announced a [ticket]/[CITE_NEEDED] consult, but no non-empty ticket JSON exists under "work/blackboard/tickets/". Write work/blackboard/tickets/${effectiveRole}-<id>.json (ticket_id, requester, target_role, scenario, mode, hop_ttl=2, hops_used, status, context) before ending your turn.`,
     };
   }
   const contract = ROLE_CONTRACTS[base];

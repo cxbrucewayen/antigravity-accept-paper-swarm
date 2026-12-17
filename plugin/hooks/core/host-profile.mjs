@@ -40,39 +40,55 @@ export const HOST_PROFILES = Object.freeze({
     label: 'Google Antigravity',
     writeTools: Object.freeze(['write_file', 'edit_file']),
     readTools: Object.freeze(['read_file']),
+    searchTools: Object.freeze([]),
+    shellTools: Object.freeze(['run_command']),
+    agentTools: Object.freeze([]),
     /** Worker identity comes from the native /swarm transcript (brief header / board assignment). */
     preToolIdentity: 'transcript',
     subagentStop: false,
+    agentTeamsHooks: false,
   }),
   'claude-code': Object.freeze({
     id: 'claude-code',
     label: 'Claude Code',
     writeTools: Object.freeze(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']),
     readTools: Object.freeze(['Read']),
-    /** PreToolUse inside a subagent carries `agent_type` (`[plugin:]aps-<role>`). */
+    searchTools: Object.freeze(['Grep', 'Glob']),
+    shellTools: Object.freeze(['Bash', 'PowerShell']),
+    agentTools: Object.freeze(['Agent']),
+    /** PreToolUse inside a subagent carries `agent_id` + `agent_type` (`[plugin:]aps-<role>`) or `teammate_name`. */
     preToolIdentity: 'agent_type',
     subagentStop: true,
+    agentTeamsHooks: true,
   }),
   codex: Object.freeze({
     id: 'codex',
     label: 'OpenAI Codex CLI',
     writeTools: Object.freeze(['apply_patch', 'Edit', 'Write']),
     readTools: Object.freeze([]),
+    searchTools: Object.freeze([]),
+    shellTools: Object.freeze(['Bash', 'shell', 'exec_command', 'shell_command']),
+    agentTools: Object.freeze([]),
     /**
-     * Observed on codex-cli 0.173: PreToolUse and SubagentStop inside a subagent carry `agent_id` + `agent_type`
-     * (the docs only list them for SubagentStart/Stop). Older builds without them fall back to role-agnostic rules.
+     * Observed on codex-cli >= 0.173: PreToolUse and SubagentStop inside a subagent carry `agent_id` + `agent_type`
+     * (main thread omits both). Older builds without them fall back to role-agnostic active-run rules.
      */
     preToolIdentity: 'agent_type',
     subagentStop: true,
+    agentTeamsHooks: false,
   }),
   'gemini-cli': Object.freeze({
     id: 'gemini-cli',
     label: 'Gemini CLI',
     writeTools: Object.freeze(['write_file', 'replace']),
     readTools: Object.freeze(['read_file']),
-    /** Hook input carries no subagent identity and there is no SubagentStop event. */
+    searchTools: Object.freeze(['grep_search', 'glob']),
+    shellTools: Object.freeze(['run_shell_command']),
+    agentTools: Object.freeze([]),
+    /** Hook input carries no subagent identity by default (forward-compat: checks agent_name/agent_type). */
     preToolIdentity: 'none',
     subagentStop: false,
+    agentTeamsHooks: false,
   }),
 });
 

@@ -1,5 +1,5 @@
 /**
- * aps-swarm brief builder: extracts the coordinator's dispatch templates from the plugin's
+ * aps-swarm brief builder: extracts the coordinator's dispatch templates and `## 【通用纪律】` from the plugin's
  * `references/brief-templates.md` at runtime (single source of truth) and fills them for headless workers.
  */
 import * as fs from 'node:fs';
@@ -9,8 +9,21 @@ export function briefTemplatesPath(pluginRoot) {
   return path.join(pluginRoot, 'skills', 'accept-paper-swarm', 'references', 'brief-templates.md');
 }
 
-/** Returns the ```text fenced block following the `## <id>.` heading (e.g. "7B", "8B"). */
-export function extractBriefTemplate(pluginRoot, id) {
+/** Extracts the `## 【通用纪律】` ```text block from `references/brief-templates.md`. */
+export function extractCommonDiscipline(pluginRoot) {
+  const md = fs.readFileSync(briefTemplatesPath(pluginRoot), 'utf8').replace(/\r\n/g, '\n');
+  const m = /^##\s+【通用纪律】/m.exec(md);
+  if (!m) return '';
+  const rest = md.slice(m.index);
+  const block = /```text\n([\s\S]*?)\n```/.exec(rest);
+  return block ? block[1] : '';
+}
+
+/**
+ * Returns the ```text fenced block following the `## <id>.` heading (e.g. "7B", "8B").
+ * Pass `{ includeCommon: true }` to append `## 【通用纪律】` automatically.
+ */
+export function extractBriefTemplate(pluginRoot, id, { includeCommon = false } = {}) {
   const md = fs.readFileSync(briefTemplatesPath(pluginRoot), 'utf8').replace(/\r\n/g, '\n');
   const heading = new RegExp(`^##\\s+${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\s`, 'm');
   const m = heading.exec(md);
@@ -18,7 +31,9 @@ export function extractBriefTemplate(pluginRoot, id) {
   const rest = md.slice(m.index);
   const block = /```text\n([\s\S]*?)\n```/.exec(rest);
   if (!block) throw new Error(`brief template ${id} has no \`\`\`text block`);
-  return block[1];
+  if (!includeCommon) return block[1];
+  const common = extractCommonDiscipline(pluginRoot);
+  return common ? `${block[1]}\n\n${common}` : block[1];
 }
 
 /** Replaces the generic placeholders; leaves unknown `<...>` tokens untouched. */
@@ -28,6 +43,12 @@ export function fillBrief(template, vars) {
     out = out.split(`<${key}>`).join(String(value));
   }
   return out;
+}
+
+/** Aligns `--upgrade-preprints <auto|suggest>` inside a brief (e.g. #7B) with the orchestrator's mode. */
+export function alignUpgradePreprints(text, mode = 'auto') {
+  const normalized = mode === 'suggest' ? 'suggest' : 'auto';
+  return String(text || '').replace(/(--upgrade-preprints\s+)(?:auto|suggest)\b/gi, `$1${normalized}`);
 }
 
 export function headlessProtocol({ name, pluginRoot, cwd, hostLabel }) {

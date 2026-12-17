@@ -3,32 +3,51 @@
  * Installs / uninstalls accept-paper-swarm for one or more hosts.
  *
  *   node scripts/install.mjs --host antigravity|claude-code|codex|gemini-cli|all [--workspace <dir>] [--uninstall]
- *                            [--dry-run] [--stage-only]
+ *                            [--force-reinstall] [--link] [--dry-run] [--stage-only]
  *
  *   antigravity  copy plugin/ to ~/.gemini/config/plugins/<slug>  (or <ws>/.agents/plugins/<slug>)
  *   claude-code  build -> stage ~/.accept-paper-swarm/marketplaces/claude-code -> `claude plugin marketplace add|update`
- *                -> `claude plugin install|update <slug>@<slug>-local` (scope user, or project with --workspace)
- *   codex        build -> stage ~/.accept-paper-swarm/marketplaces/codex -> `codex plugin marketplace add|upgrade`
- *                -> `codex plugin add <slug>@<slug>-local`; role agents -> ~/.codex/agents (or <ws>/.codex/agents)
+ *                -> `claude plugin install|update <slug>@<slug>-local` (scope user, or project with --workspace);
+ *                `--force-reinstall` clears version-pinned cache and reinstalls; `--workspace --uninstall` preserves
+ *                shared marketplace/staging when other scopes still retain the plugin.
+ *   codex        build -> stage ~/.accept-paper-swarm/marketplaces/codex -> remove-before-add local marketplace
+ *                -> `codex plugin add <slug>@<slug>-local`; role agents -> ~/.codex/agents (or <ws>/.codex/agents);
+ *                workspace hooks installed directly via `installCodexWorkspaceHooks`. `--workspace --uninstall` ONLY
+ *                cleans `<ws>/.codex/hooks.json` and `<ws>/.codex/agents/aps-*.toml` without touching global state.
  *   gemini-cli   build -> stage ~/.accept-paper-swarm/marketplaces/gemini-cli -> `gemini extensions install <dir> --consent`
+ *                (or `--link` for `gemini extensions link <built-dir> --consent` in dev mode); diagnoses broken
+ *                `~/.gemini/settings.json` and disabled `experimental.enableAgents`.
  *
  * `--stage-only` builds and stages but runs no host CLI (prints the commands to run by hand). `--dry-run` prints every
  * step without touching anything. Host CLI executables can be overridden with APS_CLAUDE_BIN / APS_CODEX_BIN /
  * APS_GEMINI_BIN (used by tests).
  */
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseSafeFlags, PAPER_SWARM_ROLES } from '../plugin/hooks/lib-swarm-scope.mjs';
 import { agentNameForRole, normalizeHost } from '../plugin/hooks/core/host-profile.mjs';
+import { installCodexWorkspaceHooks, uninstallCodexWorkspaceHooks } from '../plugin/hooks/core/codex-workspace.mjs';
+import { resolveCommand, quoteForShell, spawnCliSync } from '../orchestrator/lib/proc.mjs';
 import { BUILDABLE_HOSTS, REPO_ROOT, PLUGIN_DIR, buildTargets, sourceMeta } from './build-targets.mjs';
 import { validatePlugin } from './validate-plugin.mjs';
 
 export const INSTALLABLE_HOSTS = Object.freeze(['antigravity', ...BUILDABLE_HOSTS]);
+export const MIN_HOST_VERSIONS = Object.freeze({
+  'claude-code': '2.1.139',
+  codex: '0.173.0',
+});
 
 function home() {
   return process.env.USERPROFILE || process.env.HOME || os.homedir();
+}
+
+/** Compares two filesystem paths after resolving; case-insensitive on Windows (`win32`). */
+export function samePath(a, b) {
+  if (!a || !b) return false;
+  const pa = path.resolve(String(a));
+  const pb = path.resolve(String(b));
+  return process.platform === 'win32' ? pa.toLowerCase() === pb.toLowerCase() : pa === pb;
 }
 
 export function stagingRoot(host) {
@@ -42,23 +61,26 @@ function hostBin(host) {
   return process.env[BIN_ENV[host]] || BIN_DEFAULT[host];
 }
 
-function quoteWin(arg) {
-  const s = String(arg);
-  return /[\s"&|<>^()%!]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+/** Parses the first `major.minor.patch` semver triple from CLI version output, or null. */
+export function parseSemver(text) {
+  const m = /\b(\d+)\.(\d+)\.(\d+)\b/.exec(String(text || ''));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-/** Runs a host CLI; npm `.cmd` shims on Windows need a shell, so arguments are quoted explicitly there. */
+/** Compares two `[major, minor, patch]` tuples (`< 0`, `0`, `> 0`). */
+export function compareSemver(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+/** Runs a host CLI through shared `spawnCliSync` (unwrapping Windows shims without `shell: true` quoting bugs). */
 function runCli(ctx, bin, args, { cwd, allowFail = false } = {}) {
-  const shown = [bin, ...args].map(quoteWin).join(' ');
+  const shown = [bin, ...args].map(quoteForShell).join(' ');
   ctx.log(`$ ${shown}`);
   if (ctx.dryRun) return { status: 0, stdout: '', stderr: '' };
-  const isWin = process.platform === 'win32';
-  const isNodeScript = /\.(mjs|cjs|js)$/i.test(bin);
-  const r = isNodeScript
-    ? spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8' })
-    : isWin
-      ? spawnSync(shown, { cwd, encoding: 'utf8', shell: true })
-      : spawnSync(bin, args, { cwd, encoding: 'utf8' });
+  const r = spawnCliSync(bin, args, { cwd, encoding: 'utf8' });
   if (r.error) {
     if (allowFail) return { status: 1, stdout: '', stderr: String(r.error.message) };
     throw new Error(`${bin}: ${r.error.message}`);
@@ -69,14 +91,51 @@ function runCli(ctx, bin, args, { cwd, allowFail = false } = {}) {
   return r;
 }
 
-function hasCli(ctx, host) {
-  if (ctx.dryRun) return true;
+function probeCli(ctx, host) {
+  if (ctx.probeCache.has(host)) return ctx.probeCache.get(host);
+  if (ctx.dryRun) {
+    const dry = { available: true, status: 0, stdout: '', stderr: '', version: null, rawVersion: '' };
+    ctx.probeCache.set(host, dry);
+    return dry;
+  }
   const bin = hostBin(host);
-  if (/\.(mjs|cjs|js)$/i.test(bin)) return fs.existsSync(bin);
-  const r = process.platform === 'win32'
-    ? spawnSync(`${quoteWin(bin)} --version`, { encoding: 'utf8', shell: true })
-    : spawnSync(bin, ['--version'], { encoding: 'utf8' });
-  return !r.error && r.status === 0;
+  if (/\.(mjs|cjs|js)$/i.test(bin) && !fs.existsSync(bin)) {
+    const missing = { available: false, status: 1, stdout: '', stderr: `not found: ${bin}`, version: null, rawVersion: '' };
+    ctx.probeCache.set(host, missing);
+    return missing;
+  }
+  // Pre-resolve shim so we avoid shell invocation whenever possible
+  resolveCommand(bin);
+  const r = spawnCliSync(bin, ['--version'], { encoding: 'utf8' });
+  const stdout = String(r.stdout || '');
+  const stderr = String(r.stderr || '');
+  const combined = `${stdout}\n${stderr}`.trim();
+  const res = {
+    available: !r.error && r.status === 0,
+    status: r.status ?? 1,
+    stdout,
+    stderr,
+    version: parseSemver(combined),
+    rawVersion: stdout.trim() || stderr.trim(),
+  };
+  ctx.probeCache.set(host, res);
+  return res;
+}
+
+function minVersionWarning(host, probe) {
+  const minStr = MIN_HOST_VERSIONS[host];
+  if (!minStr || !probe?.version) return null;
+  const min = parseSemver(minStr);
+  if (min && compareSemver(probe.version, min) < 0) {
+    const found = probe.version.join('.');
+    if (host === 'claude-code') {
+      return `Warning: Claude Code ${found} is older than ${minStr} (exec-form hooks in hooks.json require >= ${minStr}). Please upgrade Claude Code.`;
+    }
+    if (host === 'codex') {
+      return `Warning: Codex CLI ${found} is older than ${minStr} (subagent agent_type in PreToolUse was verified on >= ${minStr}). Please upgrade Codex CLI.`;
+    }
+  }
+  return null;
 }
 
 function parseJsonLoose(text) {
@@ -85,6 +144,29 @@ function parseJsonLoose(text) {
   } catch {
     return null;
   }
+}
+
+function extractPluginArray(parsed) {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.plugins)) return parsed.plugins;
+    if (Array.isArray(parsed.installed)) return parsed.installed;
+  }
+  return null;
+}
+
+function hasCodexPlugin(parsed, slug, id) {
+  if (!parsed) return false;
+  const list = extractPluginArray(parsed) || (Array.isArray(parsed.marketplaces)
+    ? parsed.marketplaces.flatMap((m) => (Array.isArray(m?.plugins) ? m.plugins : []))
+    : []);
+  return list.some((p) => {
+    if (!p || typeof p !== 'object') return false;
+    const matchId = p.id === id || p.name === id || p.name === slug;
+    if (!matchId) return false;
+    // If `--available` shape is ever present, honor `installed` boolean when explicitly false
+    return p.installed !== false;
+  });
 }
 
 function stage(ctx, host) {
@@ -130,6 +212,22 @@ function marketplaceName(meta) {
   return `${meta.slug}-local`;
 }
 
+function bustClaudePluginCache(ctx, meta, mkt) {
+  const claudeDir = process.env.CLAUDE_CONFIG_DIR || path.join(home(), '.claude');
+  const cacheBase = path.join(claudeDir, 'plugins', 'cache');
+  const targets = [
+    path.join(cacheBase, mkt, meta.slug),
+    path.join(cacheBase, mkt),
+    path.join(cacheBase, meta.slug),
+  ];
+  for (const t of targets) {
+    if (ctx.dryRun || fs.existsSync(t)) {
+      ctx.log(`clear Claude plugin cache ${t}`);
+      if (!ctx.dryRun) fs.rmSync(t, { recursive: true, force: true });
+    }
+  }
+}
+
 function installClaude(ctx, meta) {
   const dir = stage(ctx, 'claude-code');
   const mkt = marketplaceName(meta);
@@ -139,51 +237,107 @@ function installClaude(ctx, meta) {
     `claude plugin marketplace add "${dir}"`,
     `claude plugin install ${id} --scope ${scope}`,
   ];
-  if (ctx.stageOnly || !hasCli(ctx, 'claude-code')) {
+  const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'claude-code');
+  if (ctx.stageOnly || !probe.available) {
     return ['Claude Code CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`)];
   }
+  const notes = [];
+  const warn = minVersionWarning('claude-code', probe);
+  if (warn) notes.push(`  ${warn}`);
+
   const bin = hostBin('claude-code');
   const cwd = ctx.workspace || process.cwd();
   const mkts = parseJsonLoose(runCli(ctx, bin, ['plugin', 'marketplace', 'list', '--json'], { allowFail: true }).stdout) || [];
-  if (Array.isArray(mkts) && mkts.some((m) => m && m.name === mkt)) runCli(ctx, bin, ['plugin', 'marketplace', 'update', mkt]);
-  else runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir]);
-  const plugins = parseJsonLoose(runCli(ctx, bin, ['plugin', 'list', '--json'], { cwd, allowFail: true }).stdout) || [];
-  const installed = Array.isArray(plugins) && plugins.some((p) => p && p.id === id && p.scope === scope);
-  if (installed) runCli(ctx, bin, ['plugin', 'update', id, '--scope', scope], { cwd });
-  else runCli(ctx, bin, ['plugin', 'install', id, '--scope', scope], { cwd });
+  const hasMkt = Array.isArray(mkts) && mkts.some((m) => m && m.name === mkt);
+  if (hasMkt && ctx.forceReinstall) {
+    runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
+    runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir]);
+  } else if (hasMkt) {
+    runCli(ctx, bin, ['plugin', 'marketplace', 'update', mkt]);
+  } else {
+    runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir]);
+  }
+
+  const plugins = extractPluginArray(parseJsonLoose(runCli(ctx, bin, ['plugin', 'list', '--json'], { cwd, allowFail: true }).stdout)) || [];
+  const installed = plugins.some((p) => {
+    if (!p || p.id !== id || p.scope !== scope) return false;
+    if (scope === 'project' && ctx.workspace) {
+      if (p.projectPath) return samePath(p.projectPath, ctx.workspace);
+      if (typeof p.projectEnabled === 'boolean') return p.projectEnabled;
+      return false;
+    }
+    return true;
+  });
+  if (ctx.forceReinstall) {
+    if (installed) runCli(ctx, bin, ['plugin', 'uninstall', id, '--scope', scope], { cwd, allowFail: true });
+    bustClaudePluginCache(ctx, meta, mkt);
+    runCli(ctx, bin, ['plugin', 'install', id, '--scope', scope], { cwd });
+  } else if (installed) {
+    runCli(ctx, bin, ['plugin', 'update', id, '--scope', scope], { cwd });
+  } else {
+    runCli(ctx, bin, ['plugin', 'install', id, '--scope', scope], { cwd });
+  }
+
   return [
-    `Claude Code: installed ${id} (scope ${scope}).`,
+    `Claude Code: installed ${id} (scope ${scope}${ctx.forceReinstall ? ', cache refreshed' : ''}).`,
     `  Start a NEW Claude Code session, then run  /${meta.slug}:start <模式与任务>  or ask for "accept-paper-swarm 模式 D ...".`,
+    '  Tip: when reinstalling the same version locally, pass --force-reinstall to refresh ~/.claude/plugins/cache/.',
+    ...notes,
   ];
 }
 
 function uninstallClaude(ctx, meta) {
   const mkt = marketplaceName(meta);
   const id = `${meta.slug}@${mkt}`;
-  if (!ctx.stageOnly && hasCli(ctx, 'claude-code')) {
-    const bin = hostBin('claude-code');
-    const scope = ctx.workspace ? 'project' : 'user';
-    runCli(ctx, bin, ['plugin', 'uninstall', id, '--scope', scope], { cwd: ctx.workspace || process.cwd(), allowFail: true });
-    runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
-  }
+  const scope = ctx.workspace ? 'project' : 'user';
+  const cwd = ctx.workspace || process.cwd();
   const dir = stagingRoot('claude-code');
-  ctx.log(`remove ${dir}`);
-  if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
-  return [`Claude Code: uninstalled ${id}`];
+
+  let removeGlobal = !ctx.workspace;
+  let remainingScopes = [];
+  const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'claude-code');
+  if (!ctx.stageOnly && probe.available) {
+    const bin = hostBin('claude-code');
+    runCli(ctx, bin, ['plugin', 'uninstall', id, '--scope', scope], { cwd, allowFail: true });
+    const listRes = runCli(ctx, bin, ['plugin', 'list', '--json'], { cwd, allowFail: true });
+    const plugins = extractPluginArray(parseJsonLoose(listRes.stdout));
+    if (plugins !== null) {
+      remainingScopes = plugins.filter((p) => {
+        if (!p || p.id !== id) return false;
+        // If project-scope entry for this exact workspace was somehow still echoed, ignore it only if projectPath matches
+        if (ctx.workspace && p.scope === 'project' && p.projectPath && samePath(p.projectPath, ctx.workspace)) {
+          return false;
+        }
+        return true;
+      });
+      removeGlobal = remainingScopes.length === 0;
+    } else if (ctx.workspace) {
+      // Cannot confirm zero remaining scopes -> preserve shared marketplace/staging
+      removeGlobal = false;
+    }
+    if (removeGlobal) {
+      runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
+    }
+  }
+
+  if (removeGlobal) {
+    ctx.log(`remove ${dir}`);
+    if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
+    return [`Claude Code: uninstalled ${id} (scope ${scope}) and removed shared local marketplace.`];
+  }
+  const keptDesc = remainingScopes.length
+    ? `${remainingScopes.length} other scope(s) still retain ${id}`
+    : 'other scopes could not be verified';
+  return [
+    `Claude Code: uninstalled ${id} (scope ${scope}).`,
+    `  Preserved shared marketplace "${mkt}" and ${dir} because ${keptDesc}.`,
+  ];
 }
 
 function codexAgentsDir(ctx) {
-  return ctx.workspace ? path.join(ctx.workspace, '.codex', 'agents') : path.join(process.env.CODEX_HOME || path.join(home(), '.codex'), 'agents');
-}
-
-function codexWorkspaceHooks(ctx, dir, meta, action) {
-  const cli = path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs');
-  if (!ctx.workspace) return [];
-  ctx.log(`${action} Codex workspace hooks in ${path.join(ctx.workspace, '.codex', 'hooks.json')}`);
-  if (ctx.dryRun) return [];
-  const r = spawnSync(process.execPath, [cli, 'workspace-hooks', action, '--cwd', ctx.workspace], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`workspace-hooks ${action} failed: ${(r.stderr || r.stdout || '').trim()}`);
-  return [];
+  return ctx.workspace
+    ? path.join(ctx.workspace, '.codex', 'agents')
+    : path.join(process.env.CODEX_HOME || path.join(home(), '.codex'), 'agents');
 }
 
 function installCodex(ctx, meta) {
@@ -199,7 +353,11 @@ function installCodex(ctx, meta) {
       fs.copyFileSync(path.join(dir, meta.slug, 'codex-agents', f), path.join(agentsDir, f));
     }
   }
-  codexWorkspaceHooks(ctx, dir, meta, 'install');
+  if (ctx.workspace) {
+    const hookEntry = path.join(dir, meta.slug, 'hooks', 'hook-entry.mjs');
+    ctx.log(`install Codex workspace hooks in ${path.join(ctx.workspace, '.codex', 'hooks.json')}`);
+    if (!ctx.dryRun) installCodexWorkspaceHooks({ workspace: ctx.workspace, hookEntry });
+  }
   const hooksCli = `node "${path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs')}" workspace-hooks install --cwd "<paper-workspace>"`;
   const manual = [`codex plugin marketplace add "${dir}"`, `codex plugin add ${id}`];
   const notes = ctx.workspace
@@ -207,63 +365,150 @@ function installCodex(ctx, meta) {
         `  Guards installed in ${path.join(ctx.workspace, '.codex', 'hooks.json')}. Codex loads them only in a trusted project:`,
         '  trust the folder when Codex asks (headless: codex exec --trust) and approve the hooks once via /hooks',
         '  (headless: --dangerously-bypass-hook-trust).',
+        '  Tip: add .codex/hooks.json to your project .gitignore (it embeds local absolute paths).',
       ]
     : [
         '  Codex CLI ignores hooks bundled in plugins. Install the zero-trust guards into each paper workspace:',
         `    node scripts/install.mjs --host codex --workspace <paper-workspace>   (or: ${hooksCli})`,
+        '  Tip: add .codex/hooks.json to each paper project .gitignore (it embeds local absolute paths).',
       ];
-  notes.push('  Role subagents use Codex multi-agent support ([agents] enabled = true in ~/.codex/config.toml).');
-  if (ctx.stageOnly || !hasCli(ctx, 'codex')) {
+  notes.push(
+    '  Role subagents use Codex multi-agent support ([agents] enabled = true, max_concurrent_threads_per_session = 12 in ~/.codex/config.toml).'
+  );
+  notes.push(`  Invoke in Codex CLI with: $${meta.slug} <模式与任务>`);
+
+  const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'codex');
+  if (ctx.stageOnly || !probe.available) {
     return ['Codex CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
+  const warn = minVersionWarning('codex', probe);
+  if (warn) notes.push(`  ${warn}`);
+
   const bin = hostBin('codex');
-  const add = runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir], { allowFail: true });
-  if (add.status !== 0) runCli(ctx, bin, ['plugin', 'marketplace', 'upgrade', mkt], { allowFail: true });
-  const added = runCli(ctx, bin, ['plugin', 'add', id], { allowFail: true });
+  // Local marketplaces are not refreshed by `marketplace upgrade` (Git-only), so remove-before-add guarantees fresh state.
+  const listed = parseJsonLoose(runCli(ctx, bin, ['plugin', 'list', '--json'], { allowFail: true }).stdout);
+  const alreadyInstalled = hasCodexPlugin(listed, meta.slug, id);
+  if (alreadyInstalled || ctx.forceReinstall) {
+    runCli(ctx, bin, ['plugin', 'remove', id], { allowFail: true });
+  }
+  runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
+  const mktAdd = runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir], { allowFail: true });
+  if (mktAdd.status !== 0) {
+    throw new Error(
+      `Codex: plugin marketplace add failed (${mktAdd.status}): ${(mktAdd.stderr || mktAdd.stdout || '').trim()}`
+    );
+  }
+  let added = runCli(ctx, bin, ['plugin', 'add', id], { allowFail: true });
+  if (added.status !== 0 && !alreadyInstalled && !ctx.forceReinstall) {
+    runCli(ctx, bin, ['plugin', 'remove', id], { allowFail: true });
+    added = runCli(ctx, bin, ['plugin', 'add', id], { allowFail: true });
+  }
   if (added.status !== 0) {
-    return [`Codex: plugin add failed: ${(added.stderr || added.stdout || '').trim()}`, 'Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
+    throw new Error(`Codex: plugin add failed (${added.status}): ${(added.stderr || added.stdout || '').trim()}`);
   }
   return [`Codex: installed ${id}; role agents in ${agentsDir}.`, ...notes];
 }
 
 function uninstallCodex(ctx, meta) {
   const mkt = marketplaceName(meta);
-  const dir = stagingRoot('codex');
-  if (ctx.workspace && fs.existsSync(path.join(dir, meta.slug, 'hooks', 'aps-runtime-cli.mjs'))) codexWorkspaceHooks(ctx, dir, meta, 'remove');
-  if (!ctx.stageOnly && hasCli(ctx, 'codex')) {
+  const agentsDir = codexAgentsDir(ctx);
+  if (ctx.workspace) {
+    // Workspace-scoped uninstall MUST ONLY clean this workspace's `.codex/hooks.json` & `.codex/agents/aps-*.toml`,
+    // never touching the global Codex plugin, marketplace, or ~/.accept-paper-swarm/marketplaces/codex staging dir!
+    ctx.log(`remove Codex workspace hooks in ${path.join(ctx.workspace, '.codex', 'hooks.json')}`);
+    if (!ctx.dryRun) uninstallCodexWorkspaceHooks({ workspace: ctx.workspace });
+    for (const role of PAPER_SWARM_ROLES) {
+      const f = path.join(agentsDir, `${agentNameForRole(role)}.toml`);
+      ctx.log(`remove ${f}`);
+      if (!ctx.dryRun) fs.rmSync(f, { force: true });
+    }
+    return [
+      `Codex: removed workspace hooks and ${PAPER_SWARM_ROLES.length} role agents in ${ctx.workspace} (global plugin & staging preserved).`,
+    ];
+  }
+
+  const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'codex');
+  if (!ctx.stageOnly && probe.available) {
     const bin = hostBin('codex');
     runCli(ctx, bin, ['plugin', 'remove', `${meta.slug}@${mkt}`], { allowFail: true });
     runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
   }
-  const agentsDir = codexAgentsDir(ctx);
   for (const role of PAPER_SWARM_ROLES) {
     const f = path.join(agentsDir, `${agentNameForRole(role)}.toml`);
     ctx.log(`remove ${f}`);
     if (!ctx.dryRun) fs.rmSync(f, { force: true });
   }
+  const dir = stagingRoot('codex');
+  ctx.log(`remove ${dir}`);
   if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
-  return [`Codex: uninstalled ${meta.slug}@${mkt} and its role agents`];
+  return [`Codex: uninstalled ${meta.slug}@${mkt}, global role agents, and staging dir.`];
+}
+
+function diagnoseGeminiSettings(probe) {
+  const notes = [];
+  const settingsPath = path.join(home(), '.gemini', 'settings.json');
+  if (probe?.stderr && /Invalid configuration in .*settings\.json/i.test(probe.stderr)) {
+    const firstLines = probe.stderr.trim().split(/\r?\n/).slice(0, 4).join(' | ');
+    notes.push(`  Warning: Gemini CLI reported invalid configuration in settings.json (${firstLines}).`);
+  }
+  if (!fs.existsSync(settingsPath)) return notes;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.model === 'string') {
+        notes.push(
+          `  Warning: ${settingsPath} has "model" set to a string ("${parsed.model}"); Gemini CLI expects an object (e.g. { "name": "${parsed.model}" }).`
+        );
+      }
+      if (parsed.experimental && parsed.experimental.enableAgents === false) {
+        notes.push(
+          `  Warning: ${settingsPath} sets "experimental.enableAgents": false — enable it to allow aps-<role> specialist subagents to load.`
+        );
+      }
+    }
+  } catch (err) {
+    notes.push(`  Warning: ${settingsPath} is not valid JSON (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  return notes;
 }
 
 function installGemini(ctx, meta) {
-  const dir = stage(ctx, 'gemini-cli');
-  const ext = path.join(dir, meta.slug);
-  const manual = [`gemini extensions install "${ext}" --consent`];
-  if (ctx.stageOnly || !hasCli(ctx, 'gemini-cli')) {
-    return ['Gemini CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`)];
+  const ext = ctx.link ? path.join(ctx.out, 'gemini-cli', meta.slug) : path.join(stage(ctx, 'gemini-cli'), meta.slug);
+  const subcmd = ctx.link ? 'link' : 'install';
+  const manual = [`gemini extensions ${subcmd} "${ext}" --consent`];
+  const notes = [];
+  if (ctx.workspace) {
+    notes.push(
+      `  Warning: Gemini CLI extensions are user-scoped (not workspace-scoped); ignoring --workspace for extension install. Run "aps-runtime-cli.mjs run start --host gemini-cli --cwd <ws>" inside each paper workspace.`
+    );
+  }
+  const probe = ctx.stageOnly ? { available: false, stderr: '' } : probeCli(ctx, 'gemini-cli');
+  notes.push(...diagnoseGeminiSettings(probe));
+  if (ctx.stageOnly || !probe.available) {
+    return ['Gemini CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
   const bin = hostBin('gemini-cli');
   runCli(ctx, bin, ['extensions', 'uninstall', meta.slug], { allowFail: true });
-  const r = runCli(ctx, bin, ['extensions', 'install', ext, '--consent'], { allowFail: true });
+  const r = runCli(ctx, bin, ['extensions', subcmd, ext, '--consent'], { allowFail: true });
   if (r.status !== 0) {
-    return [`Gemini CLI: install failed: ${(r.stderr || r.stdout || '').trim()}`, 'Install by hand:', ...manual.map((c) => `  ${c}`)];
+    throw new Error(`Gemini CLI: extensions ${subcmd} failed (${r.status}): ${(r.stderr || r.stdout || '').trim()}`);
   }
-  return [`Gemini CLI: installed extension ${meta.slug}. Start gemini and run /${meta.slug} <模式与任务>.`];
+  const verb = ctx.link ? `linked dev extension ${meta.slug} -> ${ext}` : `installed extension ${meta.slug}`;
+  return [`Gemini CLI: ${verb}. Start gemini and run /${meta.slug} <模式与任务>.`, ...notes];
 }
 
 function uninstallGemini(ctx, meta) {
-  if (!ctx.stageOnly && hasCli(ctx, 'gemini-cli')) runCli(ctx, hostBin('gemini-cli'), ['extensions', 'uninstall', meta.slug], { allowFail: true });
+  if (ctx.workspace) {
+    return [
+      `Gemini CLI: extensions are user-scoped (not workspace-scoped); global extension "${meta.slug}" was left untouched. Rerun without --workspace to uninstall it globally.`,
+    ];
+  }
+  const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'gemini-cli');
+  if (!ctx.stageOnly && probe.available) {
+    runCli(ctx, hostBin('gemini-cli'), ['extensions', 'uninstall', meta.slug], { allowFail: true });
+  }
   const dir = stagingRoot('gemini-cli');
+  ctx.log(`remove ${dir}`);
   if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
   return [`Gemini CLI: uninstalled extension ${meta.slug}`];
 }
@@ -275,14 +520,27 @@ const INSTALLERS = Object.freeze({
   'gemini-cli': [installGemini, uninstallGemini],
 });
 
-export function run({ hosts, workspace = '', uninstall = false, dryRun = false, stageOnly = false, out, log = console.log } = {}) {
+export function run({
+  hosts,
+  workspace = '',
+  uninstall = false,
+  forceReinstall = false,
+  link = false,
+  dryRun = false,
+  stageOnly = false,
+  out,
+  log = console.log,
+} = {}) {
   const meta = sourceMeta();
   const ctx = {
     workspace: workspace ? path.resolve(workspace) : '',
-    dryRun,
-    stageOnly,
+    forceReinstall: Boolean(forceReinstall),
+    link: Boolean(link),
+    dryRun: Boolean(dryRun),
+    stageOnly: Boolean(stageOnly),
     out: path.resolve(out || path.join(REPO_ROOT, 'dist')),
     log,
+    probeCache: new Map(),
   };
   const ids = hosts.map((h) => {
     const id = normalizeHost(h);
@@ -312,6 +570,8 @@ if (isMain) {
       hosts,
       workspace: typeof flags.workspace === 'string' ? flags.workspace : '',
       uninstall: Boolean(flags.uninstall),
+      forceReinstall: Boolean(flags['force-reinstall']),
+      link: Boolean(flags.link),
       dryRun: Boolean(flags['dry-run']),
       stageOnly: Boolean(flags['stage-only']),
       out: typeof flags.out === 'string' ? flags.out : undefined,

@@ -1,6 +1,6 @@
 /**
- * Extracts file targets from an OpenAI Codex `apply_patch` payload (`tool_input.command`), which is either the
- * patch text itself or an argv-like array such as `["apply_patch", "<patch>"]`.
+ * Extracts file targets from an OpenAI Codex `apply_patch` payload (`tool_input` object, string, or argv array):
+ * supports `.patch`, `.input`, `.command`, `.diff`, `.text` (string or argv array), raw string, and raw array.
  *
  *   *** Begin Patch
  *   *** Add File: path        -> write
@@ -15,8 +15,13 @@ function patchText(command) {
   if (Array.isArray(command)) return command.filter((x) => typeof x === 'string').join('\n');
   if (typeof command === 'string') return command;
   if (command && typeof command === 'object') {
-    for (const k of ['patch', 'input', 'command']) {
-      if (typeof command[k] === 'string') return command[k];
+    for (const k of ['patch', 'input', 'command', 'diff', 'text']) {
+      const val = command[k];
+      if (typeof val === 'string' && val.trim()) return val;
+      if (Array.isArray(val)) {
+        const joined = val.filter((x) => typeof x === 'string').join('\n');
+        if (joined.trim()) return joined;
+      }
     }
   }
   return '';

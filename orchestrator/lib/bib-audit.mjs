@@ -11,7 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { extractBriefTemplate, fillBrief, headlessProtocol, reworkPrompt } from './briefs.mjs';
+import { alignUpgradePreprints, extractBriefTemplate, extractCommonDiscipline, fillBrief, headlessProtocol, reworkPrompt } from './briefs.mjs';
 import { mapLimit } from './proc.mjs';
 import { getWorker, runWorker } from './workers.mjs';
 
@@ -26,7 +26,7 @@ function lastVerdict(text) {
 }
 
 function nodeCli(script, args, { cwd, env }) {
-  const r = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   let json = null;
   try {
     json = JSON.parse(String(r.stdout || '').trim());
@@ -40,10 +40,19 @@ function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
+function routeEntryToConfig(entry) {
+  if (!entry) return {};
+  if (typeof entry === 'string') return { worker: entry };
+  if (typeof entry === 'object') return entry;
+  return {};
+}
+
 /**
  * Runs Mode D. Returns the summary object (also written to `<logDir>/summary.json`).
- * Options: cwd, bib, tex, pluginRoot, worker (default worker id), route ({ role: workerId }), maxParallel,
- * maxGateRetries, maxReviseRounds, timeoutMs, upgradePreprints ('auto'|'suggest'), installCodexHooks, log(fn).
+ * Options: cwd, bib, tex, pluginRoot, worker (default worker id), route ({ role: workerId | routeConfig }),
+ * roleConfigs, defaultConfig, maxParallel, maxGateRetries, maxReviseRounds, timeoutMs,
+ * upgradePreprints ('auto'|'suggest'), installCodexHooks, model, permissionMode, maxBudgetUsd, effort,
+ * pluginDir, profile, log(fn).
  */
 export async function runBibAudit(opts) {
   const log = opts.log || (() => {});
@@ -56,13 +65,56 @@ export async function runBibAudit(opts) {
   const bibRel = path.relative(cwd, path.resolve(cwd, opts.bib)).split(path.sep).join('/');
   if (!fs.existsSync(path.join(cwd, ...bibRel.split('/')))) throw new Error(`--bib not found: ${opts.bib}`);
   const texRel = opts.tex ? path.relative(cwd, path.resolve(cwd, opts.tex)).split(path.sep).join('/') : '';
-  const workerFor = (role) => getWorker((opts.route && (opts.route[role] || opts.route[role.replace(/-\d+$/, '')])) || opts.worker || 'claude-code');
+  const upgradePreprints = opts.upgradePreprints === 'suggest' ? 'suggest' : 'auto';
+
+  const cliOverrides = {
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.permissionMode ? { permissionMode: opts.permissionMode } : {}),
+    ...(opts.maxBudgetUsd !== undefined && opts.maxBudgetUsd !== null ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
+    ...(opts.effort ? { effort: opts.effort } : {}),
+    ...(opts.pluginDir !== undefined ? { pluginDir: opts.pluginDir } : {}),
+    ...(opts.profile ? { profile: opts.profile } : {}),
+  };
+
+  const configFor = (role) => {
+    const baseRole = role.replace(/-\d+$/, '');
+    const defCfg = routeEntryToConfig(opts.defaultConfig);
+    const rCfg = routeEntryToConfig(
+      (opts.roleConfigs && (opts.roleConfigs[role] || opts.roleConfigs[baseRole])) ||
+      (opts.route && (opts.route[role] || opts.route[baseRole]))
+    );
+    const mergedEnv = {
+      ...(defCfg.env && typeof defCfg.env === 'object' ? defCfg.env : {}),
+      ...(rCfg.env && typeof rCfg.env === 'object' ? rCfg.env : {}),
+    };
+    const merged = {
+      ...defCfg,
+      ...rCfg,
+      ...cliOverrides,
+      worker: rCfg.worker || opts.worker || defCfg.worker || 'claude-code',
+      ...(Object.keys(mergedEnv).length > 0 ? { extraEnv: mergedEnv } : {}),
+    };
+    return merged;
+  };
+
+  const workerFor = (role) => getWorker(configFor(role).worker);
   const maxGateRetries = opts.maxGateRetries ?? 2;
   const maxReviseRounds = opts.maxReviseRounds ?? 2;
   const runId = stamp();
   const logDir = path.join(cwd, 'work', '.aps-swarm', `bib-audit-${runId}`);
   fs.mkdirSync(logDir, { recursive: true });
-  const summary = { mode: 'bib-audit', runId, cwd, bib: bibRel, tex: texRel || null, startedAt: new Date().toISOString(), steps: [], audits: [], ok: false };
+  const summary = {
+    mode: 'bib-audit',
+    runId,
+    cwd,
+    bib: bibRel,
+    tex: texRel || null,
+    upgradePreprints,
+    startedAt: new Date().toISOString(),
+    steps: [],
+    audits: [],
+    ok: false,
+  };
   const record = (step) => {
     summary.steps.push(step);
     log(`  ${step.role} [${step.worker}] ${step.ok ? 'PASS' : 'BLOCK'}${step.status ? ` ${step.status}` : ''} (turns=${step.turns}, ${Math.round(step.durationMs / 1000)}s)${step.error ? ` - ${step.error}` : ''}`);
@@ -82,16 +134,24 @@ export async function runBibAudit(opts) {
   summary.shards = shards.map((s) => ({ id: s.shardId, keys: s.keys.length }));
   log(`${map.entryCount} entries -> ${shards.length} lit-researcher shard(s)`);
 
-  if (opts.installCodexHooks && Object.values({ default: opts.worker, ...(opts.route || {}) }).some((w) => getWorker(w)?.id === 'codex')) {
-    const r = nodeCli(aps, ['workspace-hooks', 'install', '--cwd', cwd], { cwd, env });
+  const allConfiguredWorkers = [
+    opts.worker,
+    routeEntryToConfig(opts.defaultConfig).worker,
+    ...Object.values(opts.route || {}).map((v) => routeEntryToConfig(v).worker),
+    ...Object.values(opts.roleConfigs || {}).map((v) => routeEntryToConfig(v).worker),
+  ].filter(Boolean);
+  if (opts.installCodexHooks && allConfiguredWorkers.some((w) => getWorker(w)?.id === 'codex')) {
+    const r = nodeCli(aps, ['workspace-hooks', 'install', '--cwd', cwd, '--host', 'codex'], { cwd, env });
     log(r.status === 0 ? 'codex workspace hooks installed' : `codex workspace hooks failed: ${r.stderr}`);
   }
 
   const hostOf = (role) => workerFor(role).id;
   nodeCli(aps, ['run', 'start', '--cwd', cwd, '--host', hostOf('lit-researcher'), '--mode', 'bib-audit'], { cwd, env });
 
+  const registeredSessions = new Set();
   const registerSession = (sessionId, role, host) => {
-    if (host !== 'gemini-cli') return;
+    if (host !== 'gemini-cli' || !sessionId) return;
+    registeredSessions.add(sessionId);
     nodeCli(aps, ['register-session', '--session-id', sessionId, '--role', role, '--host', host], { cwd, env });
   };
 
@@ -106,7 +166,8 @@ export async function runBibAudit(opts) {
     });
 
   async function runRole({ role, prompt, resumeId = '', turnTag }) {
-    const worker = workerFor(role);
+    const cfg = configFor(role);
+    const worker = getWorker(cfg.worker);
     let turns = 0;
     let res = null;
     let gate = null;
@@ -121,6 +182,19 @@ export async function runBibAudit(opts) {
         cwd,
         role,
         resumeId: session,
+        model: cfg.model,
+        permission: cfg.permission,
+        permissionMode: cfg.permissionMode,
+        maxBudgetUsd: cfg.maxBudgetUsd,
+        effort: cfg.effort,
+        pluginDir: cfg.pluginDir,
+        disallowedTools: cfg.disallowedTools,
+        networkAccess: cfg.networkAccess,
+        profile: cfg.profile,
+        configOverrides: cfg.configOverrides,
+        provider: cfg.provider,
+        extension: cfg.extension,
+        extraEnv: cfg.extraEnv,
         env,
         logDir,
         logName: `${role}-${turnTag}-t${turns}`,
@@ -141,27 +215,38 @@ export async function runBibAudit(opts) {
   }
 
   async function wave(name, tasks) {
-    const snap = nodeCli(aps, ['snapshot', '--cwd', cwd, '--json'], { cwd, env });
+    const snap = nodeCli(aps, ['snapshot', '--cwd', cwd, '--backup-work', '--json'], { cwd, env });
     if (snap.status !== 0 || !snap.json) throw new Error(`snapshot failed: ${snap.stderr}`);
     log(`wave ${name}: ${tasks.map((t) => t.role).join(', ')}`);
     const results = await mapLimit(tasks, opts.maxParallel || 4, (t) => runRole(t));
     results.forEach(record);
-    const audit = nodeCli(aps, ['ownership-audit', '--cwd', cwd, '--before', snap.json.file, '--roles', tasks.map((t) => t.role).join(','), '--revert', '--json'], { cwd, env });
+    const audit = nodeCli(
+      aps,
+      ['ownership-audit', '--cwd', cwd, '--before', snap.json.file, '--roles', tasks.map((t) => t.role).join(','), '--strict', '--revert', '--revert-soft', '--json'],
+      { cwd, env }
+    );
     const a = audit.json || { ok: false, hardViolations: [], softViolations: [], error: audit.stderr };
-    summary.audits.push({ wave: name, ok: a.ok, hard: a.hardViolations.length, soft: a.softViolations.length, reverted: a.reverted || [], quarantined: a.quarantined || [], unrecoverable: a.unrecoverable || [] });
-    log(`  audit ${name}: ${a.ok ? 'CLEAN' : 'VIOLATIONS'} hard=${a.hardViolations.length} soft=${a.softViolations.length}${a.reverted?.length ? ` reverted=${a.reverted.length}` : ''}`);
+    const hardLen = Array.isArray(a.hardViolations) ? a.hardViolations.length : 0;
+    const softLen = Array.isArray(a.softViolations) ? a.softViolations.length : 0;
+    summary.audits.push({ wave: name, ok: Boolean(a.ok), hard: hardLen, soft: softLen, reverted: a.reverted || [], quarantined: a.quarantined || [], unrecoverable: a.unrecoverable || [] });
+    log(`  audit ${name}: ${a.ok ? 'CLEAN' : 'VIOLATIONS'} hard=${hardLen} soft=${softLen}${a.reverted?.length ? ` reverted=${a.reverted.length}` : ''}`);
     return results;
   }
 
   try {
     // --- Wave 1: lit-researcher shards ----------------------------------------------------------------
     const tmpl7 = extractBriefTemplate(pluginRoot, '7B');
+    const commonRaw = extractCommonDiscipline(pluginRoot);
+    const commonFilled = commonRaw ? fill(commonRaw, {}) : '';
     const sessions = new Map();
     const researcherTasks = shards.map((s) => {
       const name = s.shardId;
       const task = `【本分片 task 行】${name}: keys=${s.keys.join(', ')}${s.preprintKeys?.length ? `；预印本嫌疑=${s.preprintKeys.join(', ')}` : ''}${s.mustReadFullTextKeys?.length ? `；必读全文=${s.mustReadFullTextKeys.join(', ')}` : ''}`;
-      const brief = fill(tmpl7, {}).replace('[swarm:accept-paper-swarm]', `[swarm:accept-paper-swarm] @${name}`);
-      return { role: name, prompt: `${brief}\n${task}\n\n${headlessProtocol({ name, pluginRoot, cwd, hostLabel: workerFor(name).label })}`, turnTag: 'w1' };
+      const brief = alignUpgradePreprints(fill(tmpl7, {}), upgradePreprints).replace('[swarm:accept-paper-swarm]', `[swarm:accept-paper-swarm] @${name}`);
+      const parts = [brief, task];
+      if (commonFilled) parts.push(commonFilled);
+      parts.push(headlessProtocol({ name, pluginRoot, cwd, hostLabel: workerFor(name).label }));
+      return { role: name, prompt: parts.join('\n\n'), turnTag: 'w1' };
     });
     const r1 = await wave('1-research', researcherTasks);
     r1.forEach((r) => sessions.set(r.role, r.sessionId));
@@ -169,7 +254,10 @@ export async function runBibAudit(opts) {
 
     // --- Wave 2..: lit-checker with bounded REVISE loop ------------------------------------------------
     const tmpl8 = extractBriefTemplate(pluginRoot, '8B');
-    const checkerBrief = `${fill(tmpl8, {}).replace('[swarm:accept-paper-swarm]', '[swarm:accept-paper-swarm] @lit-checker')}\n\n${headlessProtocol({ name: 'lit-checker', pluginRoot, cwd, hostLabel: workerFor('lit-checker').label })}`;
+    const checkerParts = [fill(tmpl8, {}).replace('[swarm:accept-paper-swarm]', '[swarm:accept-paper-swarm] @lit-checker')];
+    if (commonFilled) checkerParts.push(commonFilled);
+    checkerParts.push(headlessProtocol({ name: 'lit-checker', pluginRoot, cwd, hostLabel: workerFor('lit-checker').label }));
+    const checkerBrief = checkerParts.join('\n\n');
     let checkerSession = '';
     let verdict = null;
     for (let round = 0; round <= maxReviseRounds; round++) {
@@ -195,7 +283,7 @@ export async function runBibAudit(opts) {
     if (verdict !== 'PASS') throw new Error(`lit-checker final verdict ${verdict || 'missing'}; the user's .bib was NOT modified`);
 
     // --- Finalize: canonicalize back into the user's .bib ---------------------------------------------
-    const canonArgs = ['bib-canonicalize', '--cwd', cwd, '--bib', bibRel, '--cards-dir', 'work/04-literature/cards', '--out', bibRel, '--backup', '--preserve-keys', '--preserve-order', '--style', 'infer', '--upgrade-preprints', opts.upgradePreprints || 'auto', '--citation-map', 'work/04-literature/citation-map.json'];
+    const canonArgs = ['bib-canonicalize', '--cwd', cwd, '--bib', bibRel, '--cards-dir', 'work/04-literature/cards', '--out', bibRel, '--backup', '--preserve-keys', '--preserve-order', '--style', 'infer', '--upgrade-preprints', upgradePreprints, '--citation-map', 'work/04-literature/citation-map.json'];
     const canon = nodeCli(paperCli, canonArgs, { cwd, env });
     summary.canonicalize = { status: canon.status, ok: canon.status === 0 && canon.json?.ok !== false };
     if (!summary.canonicalize.ok) throw new Error(`bib-canonicalize failed: ${canon.stderr || canon.stdout}`);
@@ -212,14 +300,26 @@ export async function runBibAudit(opts) {
     if (!summary.finalAudit.ok) throw new Error(`final bib-audit of ${bibRel} failed: ${summary.finalAudit.errors.join(' | ')}`);
     summary.ok = summary.audits.every((a) => a.unrecoverable.length === 0);
     summary.hardViolations = summary.audits.reduce((n, a) => n + a.hard, 0);
+    summary.softViolations = summary.audits.reduce((n, a) => n + a.soft, 0);
     if (summary.hardViolations > 0) {
       log(`WARNING: ${summary.hardViolations} read-only-zone write(s) by workers were reverted/quarantined (work/.quarantine/); review those roles' output.`);
+    }
+    if (summary.softViolations > 0) {
+      log(`WARNING: ${summary.softViolations} cross-role ownership write(s) by workers were reverted/quarantined (work/.quarantine/); review those roles' output.`);
     }
   } catch (err) {
     summary.error = err instanceof Error ? err.message : String(err);
     log(`FAILED: ${summary.error}`);
   } finally {
+    for (const sid of registeredSessions) {
+      try {
+        nodeCli(aps, ['unregister-session', '--session-id', sid], { cwd, env });
+      } catch {
+        /* best effort cleanup */
+      }
+    }
     nodeCli(aps, ['run', 'stop', '--cwd', cwd], { cwd, env });
+    summary.sessionsRegistered = [...registeredSessions];
     summary.finishedAt = new Date().toISOString();
     summary.costUsd = summary.steps.reduce((s, x) => (typeof x.costUsd === 'number' ? s + x.costUsd : s), 0) || null;
     summary.report = fs.existsSync(path.join(cwd, 'work', '04-literature', 'audit', 'FINAL_verification_report.md')) ? 'work/04-literature/audit/FINAL_verification_report.md' : null;

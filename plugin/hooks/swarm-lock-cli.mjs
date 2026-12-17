@@ -13,16 +13,34 @@ import {
   pluginSlug,
   sanitizeId,
 } from './lib-swarm-scope.mjs';
+import { HOSTS, neutralStateRoot, normalizeHost } from './core/host-profile.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = parseSafeFlags(rest);
 const slug = pluginSlug();
 
+if (flags.host !== undefined && flags.host !== false) {
+  const hostId = normalizeHost(flags.host);
+  if (!hostId) {
+    console.error(`swarm-lock-cli: unknown --host "${flags.host}" (expected ${HOSTS.join(', ')})`);
+    process.exit(2);
+  }
+  if (hostId !== 'antigravity' && !process.env.SWARM_STATE_ROOT) {
+    process.env.SWARM_STATE_ROOT = neutralStateRoot(process.env);
+  }
+}
+
 if (cmd === 'set') {
-  const id = String(flags.id || process.env.ANTIGRAVITY_CONVERSATION_ID || '');
+  const id = String(
+    flags.id ||
+      process.env.APS_SESSION_ID ||
+      process.env.CLAUDE_SESSION_ID ||
+      process.env.ANTIGRAVITY_CONVERSATION_ID ||
+      ''
+  );
   if (!id) {
     console.error(
-      'Usage: node swarm-lock-cli.mjs set --id <conversationId> --allow "dir1/**,dir2/**" [--deny "dir3/**"] [--worker <name>] [--cwd <dir>]'
+      'Usage: node swarm-lock-cli.mjs set --id <conversationId|sessionId> --allow "dir1/**,dir2/**" [--deny "dir3/**"] [--worker <name>] [--cwd <dir>] [--host <host>]'
     );
     process.exit(2);
   }

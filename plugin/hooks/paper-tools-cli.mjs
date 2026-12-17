@@ -19,7 +19,7 @@
  *   pdf-render-pages  pdfRenderPages({ cwd, pdfPath, outDir, allowExternalInput, dpi, pages, maxBatchSize, mdPath, boundaryContextLines, noRender, force, probeTools, toolsOverride, renderImpl })
  *   pdf-md-lint       pdfMdLint({ cwd, mdPath, layoutPath, pdfPath, allowExternalInput, expectedPages, expectedLang, baselinePath, allowedDirtyPages, splitChaptersOut, checkAuditCoverageDir, planPath, exemplarId, summaryReportOut, outPath })
  *   style-lint        styleLint({ cwd, styleDir, processDir, exemplarsDir, userDirs, mode })
- *   revision-init         revisionInit({ cwd, sourcePaperDir, allowExternalInput, contractPath, glossaryPath, mode, responseTemplatePath, workingCopyDir, outPath })
+ *   revision-init         revisionInit({ cwd, sourcePaperDir, allowExternalInput, contractPath, sealContractFrom, glossaryPath, mode, responseTemplatePath, workingCopyDir, outPath })
  *   revision-scope-audit  revisionScopeAudit({ cwd, sourcePaperDir, allowExternalInput, baselineDir, workingCopyDir, contractPath, tracesDir, outPath })
  *   marked-manuscript     markedManuscript({ cwd, action, cleanDir, markedDir, baselineDir, cleanLogPath, markedLogPath, outPath })
  *   response-letter-lint  responseLetterLint({ cwd, responsePath, revisedTexDir, revisedLogPath, contractPath, allowPlaceholders, allowFutureCommitments, strictSubmission, outPath })
@@ -36,6 +36,7 @@ import { isIP } from 'node:net';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 import {
+  CONTROL_PLANE_GLOBS,
   FORBIDDEN_OBJECT_KEYS,
   PAPER_SWARM_ROLES,
   atomicWriteFile,
@@ -47,9 +48,80 @@ import {
   parseSafeFlags,
   pluginRoot,
   pluginSlug,
+  relGlobToRegExp,
   resolveDeepestRealPath,
   safeOwnGet,
 } from './lib-swarm-scope.mjs';
+import { neutralStateRoot } from './core/host-profile.mjs';
+import {
+  CANONICAL_CHAPTER_KEYS,
+  DEFAULT_CHAPTER_BUDGETS,
+  classifyCanonicalChapterHeading,
+  countCleanTexWordsLinear,
+  extractManuscriptSectionMetricsLinear,
+  resolveFirstWriteChapterBudgets,
+  scanCaptionConciseness,
+  scanDraftFloatLockToggle,
+  scanEntityFontAndHyphenConsistency,
+  scanProseCleanlinessV160,
+  scanResponseProseLeaksAndTone,
+  scanSectionWordEnvelope,
+  scanTableCleanlinessAndScale,
+  splitExcerptParagraphBlocksStrict,
+} from './lib-prose-table-lint.mjs';
+import {
+  DANGEROUS_TEX_PRIMITIVE_RE,
+  applyAtomicContractAmendment,
+  compileConsistencyTransformRules,
+  discoverCompanionTexTargets,
+  discoverWritingStandardsPackage,
+  extractBaselineStyleProfile,
+  inspectOutOfAnchorConsistencyDiff,
+  isOutOfAnchorDiffConsistencyWhitelisted,
+  lookupApprovedAuthorDecision,
+  validateConsistencyLockSchema,
+  validateContractPlanApprovals,
+} from './lib-revision-baseline.mjs';
+import {
+  buildManuscriptAuxBridge,
+  copyOrWritePdfWithLockFallback,
+  parseManuscriptAuxAndBbl,
+  renderHyperrefSafeAuxBridgeTex,
+  renderLockedPdfRecoveryBanner,
+} from './lib-aux-bridge.mjs';
+import { inspectPdfPhysicalGeometry } from './lib-pdf-geometry.mjs';
+
+export {
+  CANONICAL_CHAPTER_KEYS,
+  DEFAULT_CHAPTER_BUDGETS,
+  classifyCanonicalChapterHeading,
+  countCleanTexWordsLinear,
+  extractManuscriptSectionMetricsLinear,
+  resolveFirstWriteChapterBudgets,
+  scanProseCleanlinessV160,
+  scanEntityFontAndHyphenConsistency,
+  scanSectionWordEnvelope,
+  scanCaptionConciseness,
+  scanTableCleanlinessAndScale,
+  scanDraftFloatLockToggle,
+  splitExcerptParagraphBlocksStrict,
+  scanResponseProseLeaksAndTone,
+  discoverWritingStandardsPackage,
+  discoverCompanionTexTargets,
+  extractBaselineStyleProfile,
+  validateConsistencyLockSchema,
+  compileConsistencyTransformRules,
+  isOutOfAnchorDiffConsistencyWhitelisted,
+  lookupApprovedAuthorDecision,
+  validateContractPlanApprovals,
+  applyAtomicContractAmendment,
+  parseManuscriptAuxAndBbl,
+  renderHyperrefSafeAuxBridgeTex,
+  buildManuscriptAuxBridge,
+  copyOrWritePdfWithLockFallback,
+  renderLockedPdfRecoveryBanner,
+  inspectPdfPhysicalGeometry,
+};
 
 function nullDict(obj) {
   return Object.freeze(Object.assign(Object.create(null), obj));
@@ -69,6 +141,18 @@ export class PaperToolsError extends Error {
 
 function usageError(msg) {
   return new PaperToolsError(msg, 2);
+}
+
+function callSubmoduleSafe(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof PaperToolsError) throw err;
+    if (err && typeof err === 'object' && Number.isInteger(err.exitCode)) {
+      throw new PaperToolsError(err.message || String(err), err.exitCode);
+    }
+    throw err;
+  }
 }
 
 function isInside(root, abs) {
@@ -167,6 +251,7 @@ function blank(s) {
 
 /** Removes LaTeX `%` comments (keeps `\%`), preserving line structure. */
 export function stripTexComments(text) {
+  if (!text.includes('%')) return text;
   return text
     .split('\n')
     .map((line) => {
@@ -239,8 +324,21 @@ const WIN_RESERVED_FOLDER_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$
 function trimEdgeCharsLinear(str, charRe) {
   let start = 0;
   let end = str.length;
-  while (start < end && charRe.test(str[start])) start++;
-  while (end > start && charRe.test(str[end - 1])) end--;
+  let prevCode = -1;
+  let prevMatch = false;
+  while (start < end) {
+    const c = str.charCodeAt(start);
+    const ok = c === prevCode ? prevMatch : ((prevCode = c), (prevMatch = charRe.test(str[start])));
+    if (!ok) break;
+    start++;
+  }
+  prevCode = -1;
+  while (end > start) {
+    const c = str.charCodeAt(end - 1);
+    const ok = c === prevCode ? prevMatch : ((prevCode = c), (prevMatch = charRe.test(str[end - 1])));
+    if (!ok) break;
+    end--;
+  }
   return str.slice(start, end);
 }
 
@@ -313,7 +411,14 @@ export function defaultResourcesManifest({
   };
 }
 
+function assertCoordinatorOnlyRole(subcommand) {
+  const raw = String(process.env.APS_ROLE || '').trim().toLowerCase();
+  if (!raw || raw === 'coordinator') return;
+  throw usageError(`${subcommand}: coordinator-only subcommand cannot be invoked by worker role "${raw}" (APS_ROLE)`);
+}
+
 export function initWorkspace({ cwd = process.cwd(), force = false, title, templateDir, authorInfoPath, paperOutputRoot } = {}) {
+  assertCoordinatorOnlyRole('init-workspace');
   if (!cwd || typeof cwd !== 'string') throw usageError('init-workspace: --cwd is required');
   const root = path.resolve(cwd);
   if (hasWindowsAdsStream(cwd, root)) throw usageError('init-workspace: NTFS alternate data stream paths are rejected');
@@ -321,7 +426,12 @@ export function initWorkspace({ cwd = process.cwd(), force = false, title, templ
 
   const tplRel = templateDir ? relPosix(root, resolveInsideWorkspace(templateDir, root, '--template-dir')) : undefined;
   const authRel = authorInfoPath ? relPosix(root, resolveInsideWorkspace(authorInfoPath, root, '--author-info')) : undefined;
-  const outRootRel = paperOutputRoot ? relPosix(root, resolveInsideWorkspace(paperOutputRoot, root, '--paper-output-root')) : undefined;
+  let outRootRel;
+  if (paperOutputRoot) {
+    const outRootAbs = resolveInsideWorkspace(paperOutputRoot, root, '--paper-output-root');
+    assertNotProtectedOutputTarget(outRootAbs, root, '--paper-output-root');
+    outRootRel = relPosix(root, outRootAbs);
+  }
 
   const slug = pluginSlug();
   const createdDirs = [];
@@ -1854,16 +1964,26 @@ export function bibCanonicalize({
         // Auto upgrade or formal-to-formal card reconciliation preserving original key and extra non-preprint fields
         const winner = item.e;
         winner.key = targetKey;
-        if (bibWasPreprint && !isPreprintEntry(winner) && FORMAL_TYPES.has(winner.type)) {
+        const winnerIsPreprint = isPreprintEntry(winner);
+        if (bibWasPreprint && !winnerIsPreprint && FORMAL_TYPES.has(winner.type)) {
           winner.upgradedFromArxiv = true;
         }
+        const upgradedFromPreprint = Boolean(winner.upgradedFromArxiv) || (bibWasPreprint && !winnerIsPreprint);
         for (const [fk, fv] of existing.e.fields.entries()) {
           if (winner.fields.has(fk)) continue;
-          if (winner.upgradedFromArxiv && (PREPRINT_ONLY_FIELDS.includes(fk) || fk === 'howpublished' || (fk === 'note' && PREPRINT_KEYWORD_RE.test(fv)))) {
+          if (
+            upgradedFromPreprint &&
+            (PREPRINT_ONLY_FIELDS.includes(fk) ||
+              fk === 'journal' ||
+              fk === 'booktitle' ||
+              fk === 'series' ||
+              fk === 'howpublished' ||
+              PREPRINT_KEYWORD_RE.test(String(fv || '')))
+          ) {
             continue;
           }
-          if (!isPreprintEntry(winner) && fk === 'doi' && isPreprintDoi(fv)) continue;
-          if (!isPreprintEntry(winner) && fk === 'url' && PREPRINT_URL_RE.test(fv)) continue;
+          if (!winnerIsPreprint && fk === 'doi' && isPreprintDoi(fv)) continue;
+          if (!winnerIsPreprint && fk === 'url' && PREPRINT_URL_RE.test(fv)) continue;
           winner.fields.set(fk, fv);
         }
         existing.e = winner;
@@ -2108,6 +2228,9 @@ export function bibCanonicalize({
   let backupPath = null;
   const syncedCards = [];
   if (target) {
+    if (cwd) {
+      assertNotControlPlaneTarget(target, path.resolve(cwd), inPlace ? '--bib' : '--out');
+    }
     if (backup && fs.existsSync(target)) {
       const bakAbs = resolveInsideWorkspace(`${target}.bak`, cwd, '--backup');
       atomicWriteFile(bakAbs, fs.readFileSync(target, 'utf8'));
@@ -2881,6 +3004,9 @@ export function citationMap({
       byKey,
       shards,
     };
+    if (cwd) {
+      assertSafeOutputTarget(outDirAbs, outDirAbs, path.resolve(cwd), '--out-dir');
+    }
     atomicWriteJson(path.join(outDirAbs, 'entry-index.json'), entryIndexPayload);
     atomicWriteFile(path.join(outDirAbs, '00_entry_index.md'), renderEntryIndexMarkdown(entryIndexPayload));
     atomicWriteJson(path.join(outDirAbs, 'citation-map.json'), citationMapPayload);
@@ -4315,6 +4441,7 @@ export function templateProbe({
     notes,
     generated_at: nowIso(),
   };
+  assertSafeOutputTarget(outAbs, path.dirname(outAbs), root, '--out');
   atomicWriteJson(outAbs, profile);
 
   const statePath = path.join(root, 'work', 'blackboard', 'state.json');
@@ -4347,10 +4474,25 @@ function unwrapTexLog(text, width = 79) {
   return out;
 }
 
-export function logAudit({ logPath, blgPath, maxOverfullPt = 3.0, maxPages, cwd } = {}) {
+export function logAudit({
+  logPath,
+  blgPath,
+  maxOverfullPt = 3.0,
+  maxPages,
+  pdfPath,
+  minTableFontPt = 6.2,
+  maxLeftAlignDxPt = 1.0,
+  maxSideBySideDyPt = 0.5,
+  captionAlignmentMode = 'auto',
+  strictGeometry = false,
+  cwd,
+} = {}) {
   const logAbs = resolveInsideWorkspace(logPath, cwd, '--log', { mustExist: true });
   if (!logAbs) throw usageError('log-audit: --log is required');
   const blgAbs = resolveInsideWorkspace(blgPath, cwd, '--blg');
+  const pdfInfo = pdfPath
+    ? resolveSafePdfInput(pdfPath, path.resolve(cwd || process.cwd()), '--pdf', { allowExternalInput: false })
+    : null;
   const threshold = Number.isFinite(Number(maxOverfullPt)) ? Number(maxOverfullPt) : 3.0;
   const pageLimit = maxPages === undefined || maxPages === null || maxPages === '' ? null : Number(maxPages);
   if (pageLimit !== null && !Number.isFinite(pageLimit)) throw usageError('log-audit: --max-pages must be a number');
@@ -4480,12 +4622,30 @@ export function logAudit({ logPath, blgPath, maxOverfullPt = 3.0, maxPages, cwd 
   for (const b of blgWarnings) warnings.push(`BibTeX: ${b.message}`);
   if (pageCount === null) warnings.push('No "Output written on ... (N pages)" line found (compilation may have aborted).');
 
+  let pdfGeometry = null;
+  if (pdfInfo) {
+    pdfGeometry = callSubmoduleSafe(() =>
+      inspectPdfPhysicalGeometry(fs.readFileSync(pdfInfo.realPath), {
+        minTableFontPt: Number.isFinite(Number(minTableFontPt)) ? Number(minTableFontPt) : 6.2,
+        maxLeftAlignDxPt: Number.isFinite(Number(maxLeftAlignDxPt)) ? Number(maxLeftAlignDxPt) : 1.0,
+        maxSideBySideDyPt: Number.isFinite(Number(maxSideBySideDyPt)) ? Number(maxSideBySideDyPt) : 0.5,
+        captionAlignmentMode: captionAlignmentMode || 'auto',
+      })
+    );
+    for (const gw of pdfGeometry.warnings) warnings.push(`PDF geometry: ${gw}`);
+    for (const ge of pdfGeometry.errors) {
+      if (strictGeometry) errors.push(`PDF geometry: ${ge}`);
+      else warnings.push(`PDF geometry: ${ge}`);
+    }
+  }
+
   return {
     ok: errors.length === 0,
     pageCount,
     maxPages: pageLimit,
     pageBudgetExceeded,
     maxOverfullPt: threshold,
+    pdfGeometry,
     latexErrors,
     floatIssues,
     packageConflicts,
@@ -4558,7 +4718,15 @@ function compilePhraseGroupRegex(phrases, flags = 'gi') {
   return new RegExp(`(?:${parts.join('|')})`, flags);
 }
 
+const phraseGroupRegexCache = new WeakMap();
 function findPhrases(text, phrases, lineOf) {
+  if (!text || !phrases || phrases.length === 0) return [];
+  let fastGroupRe = phraseGroupRegexCache.get(phrases);
+  if (!fastGroupRe) {
+    fastGroupRe = compilePhraseGroupRegex(phrases, 'i');
+    if (typeof phrases === 'object') phraseGroupRegexCache.set(phrases, fastGroupRe);
+  }
+  if (!fastGroupRe.test(text)) return [];
   const hits = [];
   for (const ph of phrases) {
     for (const m of text.matchAll(cachedPhraseRegex(ph, 'gi'))) hits.push({ phrase: ph, line: lineOf(m.index), match: m[0] });
@@ -4708,12 +4876,14 @@ function buildExemplarIndex(exemplarFiles, allowedPhrases, rootForRel) {
   const index = new Map();
   const docs = [];
   const han = new Map();
-  for (const f of exemplarFiles) {
-    let prose = mdToProse(readText(f));
+  for (const item of exemplarFiles) {
+    const fPath = typeof item === 'string' ? item : item.realPath || item.abs;
+    const rawContent = typeof item === 'string' ? readText(item) : typeof item.text === 'string' ? item.text : readText(fPath);
+    let prose = mdToProse(rawContent);
     for (const re of allowRes) prose = prose.replace(re, ` ${BREAK_TOKEN} `);
     const toks = tokenize(prose);
     const di = docs.length;
-    docs.push({ file: relPosix(rootForRel, f), toks });
+    docs.push({ file: relPosix(rootForRel, fPath), toks });
     for (const { start, hash } of rollingWindows(toks)) {
       const arr = index.get(hash);
       if (arr) {
@@ -6168,6 +6338,47 @@ function computeChangedLineNumbers(baseText, curText) {
   return changed;
 }
 
+function loadSafeWritingStandardsTexts(wsTargetAbs, cwdBase, flagLabel = '--writing-standards') {
+  if (!wsTargetAbs || !fs.existsSync(wsTargetAbs)) return null;
+  const info = inspectSafeSourcePath(wsTargetAbs, cwdBase, flagLabel);
+  if (info.isFile) {
+    return {
+      mainMd: fs.readFileSync(info.realPath, 'utf8').replace(/^\uFEFF/, ''),
+      sectionMds: [],
+    };
+  }
+  if (!info.isDir) return null;
+  let mainMd = '';
+  const mainCand = path.join(wsTargetAbs, 'writing-standard.md');
+  if (fs.existsSync(mainCand)) {
+    const mInfo = inspectSafeSourcePath(mainCand, cwdBase, flagLabel);
+    if (mInfo.isFile) {
+      mainMd = fs.readFileSync(mInfo.realPath, 'utf8').replace(/^\uFEFF/, '');
+    }
+  }
+  const sectionMds = [];
+  const secDir = path.join(wsTargetAbs, 'sections');
+  if (fs.existsSync(secDir)) {
+    const sDirInfo = inspectSafeSourcePath(secDir, cwdBase, flagLabel);
+    if (sDirInfo.isDir) {
+      const entries = fs.readdirSync(secDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      for (const ent of entries) {
+        if (!/\.md$/i.test(ent.name)) continue;
+        const fAbs = path.join(secDir, ent.name);
+        const fInfo = inspectSafeSourcePath(fAbs, cwdBase, flagLabel);
+        if (fInfo.isFile) {
+          sectionMds.push({
+            name: ent.name,
+            text: fs.readFileSync(fInfo.realPath, 'utf8').replace(/^\uFEFF/, ''),
+          });
+        }
+      }
+    }
+  }
+  if (!mainMd && sectionMds.length === 0) return null;
+  return { mainMd, sectionMds };
+}
+
 export function manuscriptLint({
   texPaths,
   frozenMetricsPath,
@@ -6181,14 +6392,40 @@ export function manuscriptLint({
   authorTerms = [],
   strictSubmission = false,
   allowProseBold = false,
+  allowCaptionParens = false,
+  consistencyLockPath,
+  consistencyLock = null,
+  baselineProfilePath,
+  baselineProfile = null,
+  contractPath,
+  companionTexPaths = [],
+  strictConcise = false,
+  chapterBudgets = null,
+  checkChapterBudgets = false,
+  authorDecisionsPath,
+  authorDecisions = null,
+  writingStandardsDir,
   diffOnlyAgainstDir,
+  diffOnlyAgainst,
   cwd,
 } = {}) {
   if (!texPaths || (Array.isArray(texPaths) && texPaths.length === 0)) throw usageError('manuscript-lint: --tex is required');
   const errors = [];
   const warnings = [];
+  const cwdBase = path.resolve(cwd || process.cwd());
 
-  const files = collectLintFilesInReadingOrder(texPaths, cwd, warnings);
+  const normalizedExtraCompanions = Array.isArray(companionTexPaths)
+    ? companionTexPaths.map((s) => String(s).trim()).filter(Boolean)
+    : typeof companionTexPaths === 'string' && companionTexPaths.trim()
+      ? companionTexPaths.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+  const mergedTexSpecs = (() => {
+    const primary = Array.isArray(texPaths) ? [...texPaths] : [texPaths];
+    return normalizedExtraCompanions.length > 0 ? [...primary, ...normalizedExtraCompanions] : texPaths;
+  })();
+
+  const files = collectLintFilesInReadingOrder(mergedTexSpecs, cwd, warnings);
   if (files.length === 0) throw usageError('manuscript-lint: no .tex files found under --tex');
   const metricsAbs = resolveInsideWorkspace(frozenMetricsPath, cwd, '--metrics', { mustExist: Boolean(frozenMetricsPath) });
   const quarAbs = resolveInsideWorkspace(quarantinePath, cwd, '--quarantine', { mustExist: Boolean(quarantinePath) });
@@ -6197,8 +6434,134 @@ export function manuscriptLint({
   const taskCardAbs = resolveInsideWorkspace(taskCardPath, cwd, '--task-card', { mustExist: Boolean(taskCardPath) });
   const venueProfileAbs = resolveInsideWorkspace(venueProfilePath, cwd, '--venue-profile', { mustExist: Boolean(venueProfilePath) });
   const authorInfoAbs = resolveInsideWorkspace(authorInfoPath, cwd, '--author-info', { mustExist: Boolean(authorInfoPath) });
-  const diffBaseAbs = resolveInsideWorkspace(diffOnlyAgainstDir, cwd, '--diff-only-against', { mustExist: Boolean(diffOnlyAgainstDir) });
-  if (diffBaseAbs) inspectSafeSourcePath(diffBaseAbs, cwd || process.cwd(), '--diff-only-against');
+  const effectiveDiffOnlySpec = diffOnlyAgainstDir || diffOnlyAgainst;
+  const diffBaseAbs = resolveInsideWorkspace(effectiveDiffOnlySpec, cwd, '--diff-only-against', { mustExist: Boolean(effectiveDiffOnlySpec) });
+  if (diffBaseAbs) inspectSafeSourcePath(diffBaseAbs, cwdBase, '--diff-only-against');
+  const consistencyLockAbs = resolveInsideWorkspace(consistencyLockPath, cwd, '--consistency-lock', {
+    mustExist: Boolean(consistencyLockPath),
+  });
+  if (consistencyLockAbs) inspectSafeSourcePath(consistencyLockAbs, cwdBase, '--consistency-lock');
+  const baselineProfileAbs = resolveInsideWorkspace(baselineProfilePath, cwd, '--baseline-profile', {
+    mustExist: Boolean(baselineProfilePath),
+  });
+  if (baselineProfileAbs) inspectSafeSourcePath(baselineProfileAbs, cwdBase, '--baseline-profile');
+  const lintContractAbs = resolveInsideWorkspace(contractPath, cwd, '--contract', {
+    mustExist: Boolean(contractPath),
+  });
+  if (lintContractAbs) inspectSafeSourcePath(lintContractAbs, cwdBase, '--contract');
+
+  const authorDecisionsAbs = resolveInsideWorkspace(authorDecisionsPath, cwd, '--author-decisions', {
+    mustExist: Boolean(authorDecisionsPath),
+  });
+  if (authorDecisionsAbs) inspectSafeSourcePath(authorDecisionsAbs, cwdBase, '--author-decisions');
+
+  const writingStandardsAbs = resolveInsideWorkspace(writingStandardsDir, cwd, '--writing-standards', {
+    mustExist: Boolean(writingStandardsDir),
+  });
+  if (writingStandardsAbs) inspectSafeSourcePath(writingStandardsAbs, cwdBase, '--writing-standards');
+
+  let explicitBudgetsSpec = null;
+  const hasExplicitChapterBudgetsArg =
+    chapterBudgets !== null &&
+    chapterBudgets !== undefined &&
+    chapterBudgets !== false &&
+    !(typeof chapterBudgets === 'string' && !chapterBudgets.trim());
+  if (chapterBudgets === true) {
+    explicitBudgetsSpec = 'auto';
+  } else if (isPlainObject(chapterBudgets)) {
+    explicitBudgetsSpec = chapterBudgets;
+  } else if (typeof chapterBudgets === 'string' && chapterBudgets.trim()) {
+    const trimmedCb = chapterBudgets.trim();
+    if (/^(?:auto|journal|conference)$/i.test(trimmedCb)) {
+      explicitBudgetsSpec = trimmedCb.toLowerCase();
+    } else if (trimmedCb.startsWith('{')) {
+      let parsedInline = null;
+      try {
+        parsedInline = JSON.parse(trimmedCb);
+      } catch {
+        throw usageError('manuscript-lint: --chapter-budgets inline JSON is malformed');
+      }
+      if (!isPlainObject(parsedInline)) {
+        throw usageError('manuscript-lint: --chapter-budgets inline JSON must be a JSON object');
+      }
+      explicitBudgetsSpec = parsedInline;
+    } else {
+      const cbAbs = resolveInsideWorkspace(trimmedCb, cwd, '--chapter-budgets', { mustExist: true });
+      inspectSafeSourcePath(cbAbs, cwdBase, '--chapter-budgets');
+      const cbObj = readJsonSafe(cbAbs);
+      if (!isPlainObject(cbObj)) {
+        errors.push(`--chapter-budgets: expected JSON object in ${relPosix(cwd, cbAbs)}`);
+      } else {
+        explicitBudgetsSpec = cbObj;
+      }
+    }
+  }
+
+  let effectiveAuthorDecisions = isPlainObject(authorDecisions) ? authorDecisions : null;
+  if (authorDecisionsAbs) {
+    const rawAd = readJsonSafe(authorDecisionsAbs);
+    if (!isPlainObject(rawAd)) {
+      errors.push(`--author-decisions: expected JSON object in ${relPosix(cwd, authorDecisionsAbs)}`);
+    } else {
+      effectiveAuthorDecisions = rawAd;
+    }
+  }
+
+  let effectiveConsistencyLock = isPlainObject(consistencyLock) ? consistencyLock : null;
+  if (consistencyLockAbs) {
+    const rawLock = readJsonSafe(consistencyLockAbs);
+    const vLock = validateConsistencyLockSchema(rawLock);
+    if (!vLock.valid) {
+      errors.push(`--consistency-lock: invalid schema in ${relPosix(cwd, consistencyLockAbs)} (${vLock.errors[0] || 'invalid JSON'})`);
+    } else {
+      effectiveConsistencyLock = vLock.normalized;
+    }
+  }
+
+  let effectiveBaselineProfile = isPlainObject(baselineProfile) ? baselineProfile : null;
+  if (baselineProfileAbs) {
+    const bpStat = fs.statSync(baselineProfileAbs);
+    if (bpStat.isDirectory()) {
+      const cand1 = path.join(baselineProfileAbs, 'baseline-profile.json');
+      const cand2 = path.join(baselineProfileAbs, 'baseline-style-profile.json');
+      const candSnap = path.join(baselineProfileAbs, 'snapshot');
+      if (fs.existsSync(cand1)) effectiveBaselineProfile = readJsonSafe(cand1);
+      else if (fs.existsSync(cand2)) effectiveBaselineProfile = readJsonSafe(cand2);
+      else if (fs.existsSync(candSnap)) {
+        effectiveBaselineProfile = callSubmoduleSafe(() => extractBaselineStyleProfile({ snapshotDir: candSnap }));
+      }
+    } else {
+      effectiveBaselineProfile = readJsonSafe(baselineProfileAbs);
+    }
+    if (!isPlainObject(effectiveBaselineProfile)) {
+      errors.push(`--baseline-profile: invalid JSON in ${relPosix(cwd, baselineProfileAbs)}`);
+      effectiveBaselineProfile = null;
+    }
+  }
+
+  const exemptWordEnvelopeSections = new Set();
+  let contractChapterWordOverrides = null;
+  if (lintContractAbs) {
+    const parsedLintC = loadAndParseRevisionContract(contractPath, cwdBase, '--contract');
+    if (parsedLintC.parseError) {
+      errors.push(parsedLintC.parseError);
+    } else if (isPlainObject(parsedLintC.contract)) {
+      if (isPlainObject(parsedLintC.contract.chapterWordOverrides)) {
+        contractChapterWordOverrides = parsedLintC.contract.chapterWordOverrides;
+      }
+      if (Array.isArray(parsedLintC.contract.requestedChanges)) {
+        for (const rq of parsedLintC.contract.requestedChanges) {
+          if (isPlainObject(rq) && rq.action === 'revise' && Array.isArray(rq.allowSectionWordExpansion)) {
+            for (const secName of rq.allowSectionWordExpansion) {
+              if (typeof secName === 'string' && secName.trim()) {
+                exemptWordEnvelopeSections.add(secName.trim().toLowerCase());
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
   const parsedAuthorInfo = authorInfoAbs ? parseAuthorInfo(authorInfoAbs) : null;
   const terms = [
@@ -6272,6 +6635,9 @@ export function manuscriptLint({
   let isIeee = Boolean(venueProfile?.venue_id === 'ieee');
   const tableCaptionPosition = typeof venueProfile?.table_caption_position === 'string' ? venueProfile.table_caption_position : 'above';
   let anyFileHasDocumentclass = false;
+  let detectedDocClass = 'article';
+  let detectedClassOptions = '';
+  let detectedPreambleTex = '';
 
   const preparedFiles = files.map((f) => {
     const rel = relPosix(cwd, f);
@@ -6281,6 +6647,12 @@ export function manuscriptLint({
     if (isTex) {
       const clsM = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/.exec(stripped);
       if (clsM) {
+        if (!anyFileHasDocumentclass) {
+          detectedClassOptions = clsM[1] || '';
+          detectedDocClass = (clsM[2] || '').trim() || 'article';
+          const bDocIdx = stripped.indexOf('\\begin{document}');
+          detectedPreambleTex = bDocIdx >= 0 ? stripped.slice(0, bDocIdx) : stripped;
+        }
         anyFileHasDocumentclass = true;
         const opts = clsM[1] || '';
         const cls = (clsM[2] || '').trim();
@@ -6599,9 +6971,10 @@ export function manuscriptLint({
       });
     }
 
-    // Engine 5 & Engine 6 (LaTeX prose/math M1-M7 & table/figure T1-T10)
+    // Engine 5 & Engine 6 (LaTeX prose/math M1-M9 & table/figure T1-T12 — strictly isTex === true)
     if (isTex) {
       styleViolations.push(...scanStyleM1ToM7(proseOnly, strippedMasked, lineOf, rel, { allowProseBold, strictSubmission }));
+      styleViolations.push(...scanProseCleanlinessV160(raw, { file: rel, allowProseBold, strictConcise }));
       const tfRes = scanTablesAndFiguresT1ToT10(strippedMasked, lineOf, rel, {
         isDoubleColumn,
         isElsevierCas,
@@ -6609,6 +6982,39 @@ export function manuscriptLint({
         tableCaptionPosition,
       });
       tableFigureViolations.push(...tfRes.violations);
+      const effectiveAllowCaptionParens = Boolean(
+        allowCaptionParens ||
+          venueProfile?.captionRequiresSubfigParens === true ||
+          venueProfile?.allow_caption_parens === true
+      );
+      const docClsForTable =
+        typeof venueProfile?.document_class === 'string' && venueProfile.document_class.trim()
+          ? venueProfile.document_class.trim()
+          : isElsevierCas
+            ? isDoubleColumn
+              ? 'cas-dc'
+              : 'cas-sc'
+            : isIeee
+              ? 'IEEEtran'
+              : '';
+      tableFigureViolations.push(
+        ...scanCaptionConciseness(raw, {
+          file: rel,
+          allowCaptionParens: effectiveAllowCaptionParens,
+          strictSubmission,
+          strictConcise,
+        }),
+        ...scanTableCleanlinessAndScale(raw, {
+          file: rel,
+          documentClass: docClsForTable,
+          strictConcise,
+        }),
+        ...scanDraftFloatLockToggle(raw, {
+          file: rel,
+          strictSubmission,
+          strictConcise,
+        })
+      );
       allFloatLabels.push(...tfRes.floatLabels);
       for (const rk of tfRes.referencedLabels) allReferencedLabels.add(rk);
       for (const p of ['subfigure', 'subfig', 'subcaption']) if (tfRes.loadedPackages.has(p)) globalSubfigPackages.add(p);
@@ -6866,6 +7272,129 @@ export function manuscriptLint({
     }
   }
 
+  // Cross-file v1.6.0 M8 (entity font & hyphen consistency) and M9 (section word envelope & figure width conservation)
+  const texPreparedEntries = preparedFiles
+    .filter((pf) => pf.isTex)
+    .map((pf) => ({ file: pf.rel, raw: pf.raw, isTex: true }));
+  let resolvedFirstWriteBudgets = null;
+  if (texPreparedEntries.length > 0) {
+    styleViolations.push(
+      ...scanEntityFontAndHyphenConsistency(texPreparedEntries, {
+        consistencyLock: effectiveConsistencyLock,
+        strictConcise,
+      })
+    );
+
+    const taskCardHasWordBudgets =
+      isPlainObject(taskCardObj) &&
+      (isPlainObject(taskCardObj.chapter_word_budgets) ||
+        isPlainObject(taskCardObj.chapterBudgets) ||
+        isPlainObject(taskCardObj.word_budgets) ||
+        (Array.isArray(taskCardObj.sections) &&
+          taskCardObj.sections.some(
+            (sec) =>
+              isPlainObject(sec) &&
+              (sec.word_budget !== undefined ||
+                sec.min_words !== undefined ||
+                sec.max_words !== undefined ||
+                sec.minWords !== undefined ||
+                sec.maxWords !== undefined ||
+                sec.target_words !== undefined ||
+                sec.targetWords !== undefined)
+          )));
+
+    const venueProfileHasWordBudgets =
+      isPlainObject(venueProfile) &&
+      (venueProfile.enforce_chapter_budgets === true ||
+        venueProfile.enforceChapterBudgets === true ||
+        isPlainObject(venueProfile.chapter_word_budgets) ||
+        isPlainObject(venueProfile.chapterBudgets) ||
+        isPlainObject(venueProfile.exemplar_chapter_word_ranges) ||
+        isPlainObject(venueProfile.exemplarChapterWordRanges) ||
+        isPlainObject(venueProfile.exemplar_word_budgets) ||
+        isPlainObject(venueProfile.reference_word_budgets));
+
+    const shouldActivateFirstWriteBudgets =
+      !effectiveBaselineProfile &&
+      (Boolean(checkChapterBudgets) ||
+        hasExplicitChapterBudgetsArg ||
+        Boolean(authorDecisionsAbs) ||
+        isPlainObject(effectiveAuthorDecisions) ||
+        Boolean(writingStandardsAbs) ||
+        taskCardHasWordBudgets ||
+        venueProfileHasWordBudgets);
+
+    if (shouldActivateFirstWriteBudgets) {
+      let writingStandardsTexts = null;
+      if (writingStandardsAbs) {
+        writingStandardsTexts = loadSafeWritingStandardsTexts(writingStandardsAbs, cwdBase, '--writing-standards');
+      } else {
+        for (const relCand of ['work/02-style/output', 'inputs/writing-standards']) {
+          const candAbs = path.join(cwdBase, ...relCand.split('/'));
+          if (!fs.existsSync(candAbs)) continue;
+          try {
+            const loaded = loadSafeWritingStandardsTexts(candAbs, cwdBase, '--writing-standards');
+            if (loaded) {
+              writingStandardsTexts = loaded;
+              break;
+            }
+          } catch {
+            // Skip unsafe symlinked auto-discovery candidate without breaking normal execution
+          }
+        }
+      }
+      resolvedFirstWriteBudgets = resolveFirstWriteChapterBudgets({
+        explicitBudgets: explicitBudgetsSpec,
+        authorDecisions: effectiveAuthorDecisions,
+        taskCard: taskCardObj,
+        writingStandardsTexts,
+        venueProfile,
+        documentClass: detectedDocClass,
+        classOptions: detectedClassOptions,
+        preambleTex: detectedPreambleTex,
+      });
+    }
+
+    if (effectiveBaselineProfile || resolvedFirstWriteBudgets) {
+      const mergedCompanionFiles = new Set();
+      if (Array.isArray(effectiveBaselineProfile?.companionTargets)) {
+        for (const ct of effectiveBaselineProfile.companionTargets) {
+          if (typeof ct === 'string' && ct.trim()) mergedCompanionFiles.add(ct.trim().replace(/\\/g, '/'));
+        }
+      }
+      for (const spec of normalizedExtraCompanions) {
+        mergedCompanionFiles.add(spec.replace(/\\/g, '/'));
+        try {
+          const specAbs = resolveInsideWorkspace(spec, cwd, '--companion-tex', { mustExist: false });
+          if (specAbs) mergedCompanionFiles.add(relPosix(cwd, specAbs));
+        } catch {
+          // Ignore unresolvable companion path string here
+        }
+      }
+
+      styleViolations.push(
+        ...scanSectionWordEnvelope(texPreparedEntries, {
+          baselineProfile: effectiveBaselineProfile,
+          exemptSections: exemptWordEnvelopeSections,
+          chapterWordOverrides: contractChapterWordOverrides,
+          firstWriteBudgets: resolvedFirstWriteBudgets,
+          taskCard: taskCardObj,
+          companionFiles: [...mergedCompanionFiles],
+          strictConcise,
+        })
+      );
+    }
+  }
+
+  if (strictConcise) {
+    for (const sv of styleViolations) {
+      if (sv.severity === 'warning') sv.severity = 'error';
+    }
+    for (const tfv of tableFigureViolations) {
+      if (tfv.severity === 'warning') tfv.severity = 'error';
+    }
+  }
+
   // Mode E incremental diff filter (--diff-only-against <baseline-dir>)
   const baselineInheritedAdvisories = [];
   if (diffBaseAbs) {
@@ -6956,7 +7485,12 @@ export function manuscriptLint({
     filterByDiff(acronymViolations, 'acronymViolations', (av) => `acronym (${av.kind} in ${av.scope}): ${av.message}`);
     filterByDiff(terminologyViolations, 'terminologyViolations', (tv) => `terminology violation: avoid "${tv.match}", prefer "${tv.canonical}"`);
     filterByDiff(deaiViolations, 'deaiViolations', (dv) => `de-AI (${dv.kind}): "${dv.match}"`);
-    filterByDiff(styleViolations, 'styleViolations', (sv) => `style (${sv.rule}): ${sv.message}`);
+    filterByDiff(
+      styleViolations,
+      'styleViolations',
+      (sv) => `style (${sv.rule}): ${sv.message}`,
+      (sv) => sv.rule === 'M9_section_word_envelope'
+    );
     filterByDiff(tableFigureViolations, 'tableFigureViolations', (tfv) => `table/figure (${tfv.rule}): ${tfv.message}`);
   }
 
@@ -7022,6 +7556,7 @@ export function manuscriptLint({
     tableFigureViolations,
     baselineInheritedAdvisories,
     strongClaimScan,
+    chapterBudgetsResolved: resolvedFirstWriteBudgets,
     errors,
     warnings,
   };
@@ -7062,6 +7597,33 @@ function sha256Buffer(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+function isControlPlaneRelPath(rel) {
+  const norm = String(rel || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!norm) return false;
+  const lower = norm.toLowerCase();
+  const slugPrefix = `.${pluginSlug().toLowerCase()}`;
+  if (lower === slugPrefix || lower.startsWith(`${slugPrefix}/`)) return true;
+  const probe = `${norm}/__probe__`;
+  const lowerProbe = `${lower}/__probe__`;
+  for (const glob of CONTROL_PLANE_GLOBS) {
+    const re = relGlobToRegExp(glob);
+    if (re.test(norm) || re.test(probe) || re.test(lower) || re.test(lowerProbe)) return true;
+  }
+  return false;
+}
+
+function assertNotControlPlaneTarget(absTarget, root, label) {
+  const realRoot = resolveDeepestRealPath(path.resolve(root));
+  const realTarget = resolveDeepestRealPath(path.resolve(absTarget));
+  const rel = path.relative(realRoot, realTarget).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw usageError(`${label}: output directory must stay strictly inside --cwd`);
+  }
+  if (isControlPlaneRelPath(rel)) {
+    throw usageError(`${label}: refusing to write into protected control-plane directory "${rel}"`);
+  }
+}
+
 function assertNotProtectedOutputTarget(absTarget, root, label) {
   const realRoot = resolveDeepestRealPath(path.resolve(root));
   const realTarget = resolveDeepestRealPath(path.resolve(absTarget));
@@ -7069,8 +7631,11 @@ function assertNotProtectedOutputTarget(absTarget, root, label) {
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw usageError(`${label}: output directory must stay strictly inside --cwd`);
   }
+  if (isControlPlaneRelPath(rel)) {
+    throw usageError(`${label}: refusing to write into protected control-plane directory "${rel}"`);
+  }
   const firstSeg = rel.split('/')[0].toLowerCase();
-  if (READ_ONLY_TOP_DIRS.has(firstSeg) || firstSeg === `.${pluginSlug().toLowerCase()}`) {
+  if (READ_ONLY_TOP_DIRS.has(firstSeg)) {
     throw usageError(`${label}: refusing to stage deliverables into protected read-only directory "${rel}"`);
   }
 }
@@ -7968,7 +8533,115 @@ function detectMainTexInDir(dirAbs) {
   return rootTex[0] || texFiles[0];
 }
 
-function renderDefaultRevisionChangelog({ paperFolderName, revisionMode, reportOnly }) {
+function extractAuthorApprovalAudit(contractObj, contractFileAbs = null) {
+  let contractSha256 = null;
+  if (contractFileAbs && fs.existsSync(contractFileAbs)) {
+    try {
+      const rawNorm = readText(contractFileAbs).replace(/\r\n?/g, '\n').trim();
+      if (rawNorm) {
+        contractSha256 = crypto.createHash('sha256').update(rawNorm, 'utf8').digest('hex');
+      }
+    } catch {
+      contractSha256 = null;
+    }
+  }
+  const consistencySyncDecisionId =
+    isPlainObject(contractObj) &&
+    typeof contractObj.consistencySyncDecisionId === 'string' &&
+    contractObj.consistencySyncDecisionId.trim()
+      ? contractObj.consistencySyncDecisionId.trim()
+      : null;
+
+  const unplannedApprovedChanges = (Array.isArray(contractObj?.requestedChanges) ? contractObj.requestedChanges : [])
+    .filter((r) => isPlainObject(r) && r.origin === 'author_approved_unplanned')
+    .map((r) => ({
+      changeId: typeof r.changeId === 'string' ? r.changeId.trim() : '',
+      approvalDecisionId:
+        typeof r.approvalDecisionId === 'string' && r.approvalDecisionId.trim()
+          ? r.approvalDecisionId.trim()
+          : typeof r.decisionId === 'string' && r.decisionId.trim()
+            ? r.decisionId.trim()
+            : null,
+      allowedFiles: Array.isArray(r.allowedFiles) ? r.allowedFiles.filter((f) => typeof f === 'string') : [],
+      requiresReviewerResponse: typeof r.requiresReviewerResponse === 'boolean' ? r.requiresReviewerResponse : false,
+    }));
+
+  const amendmentHistory = (Array.isArray(contractObj?.amendmentHistory) ? contractObj.amendmentHistory : [])
+    .filter((ah) => isPlainObject(ah))
+    .map((ah) => ({
+      amendmentId: typeof ah.amendmentId === 'string' ? ah.amendmentId : null,
+      decisionId: typeof ah.decisionId === 'string' ? ah.decisionId : null,
+      ticketId: typeof ah.ticketId === 'string' ? ah.ticketId : null,
+      summary: typeof ah.summary === 'string' ? ah.summary : '',
+      prevContractSha256: typeof ah.prevContractSha256 === 'string' ? ah.prevContractSha256 : null,
+      addedChangeIds: Array.isArray(ah.addedChangeIds) ? [...ah.addedChangeIds] : [],
+      extendedChangeIds: Array.isArray(ah.extendedChangeIds) ? [...ah.extendedChangeIds] : [],
+      appliedAt: typeof ah.appliedAt === 'string' ? ah.appliedAt : null,
+    }));
+
+  return {
+    contractSha256,
+    consistencySyncDecisionId,
+    unplannedApprovedChanges,
+    amendmentHistory,
+  };
+}
+
+function renderAuthorApprovalTraceabilitySection(authorApprovalAudit) {
+  if (!isPlainObject(authorApprovalAudit)) return '';
+  const {
+    contractSha256,
+    consistencySyncDecisionId,
+    unplannedApprovedChanges = [],
+    amendmentHistory = [],
+  } = authorApprovalAudit;
+  if (!consistencySyncDecisionId && unplannedApprovedChanges.length === 0 && amendmentHistory.length === 0) {
+    return '';
+  }
+
+  const lines = [
+    '## Author-Approved Unplanned Edits & Scope Amendments Traceability',
+    '',
+    contractSha256 ? `- **Sealed Contract SHA-256**: \`${contractSha256}\`` : null,
+    consistencySyncDecisionId
+      ? `- **Cross-Chapter Consistency Sync Approval**: \`decisionId=${consistencySyncDecisionId}\``
+      : null,
+  ].filter(Boolean);
+
+  if (unplannedApprovedChanges.length > 0) {
+    lines.push(
+      '',
+      '| Change ID | Approval Decision ID | Authorized Files | Reviewer Reply Exempt |',
+      '| :--- | :--- | :--- | :-: |',
+      ...unplannedApprovedChanges.map(
+        (u) =>
+          `| \`${u.changeId || '-'}\` | \`${u.approvalDecisionId || 'UNBOUND'}\` | ${
+            u.allowedFiles.length > 0 ? u.allowedFiles.map((f) => `\`${f}\``).join(', ') : '-'
+          } | \`${!u.requiresReviewerResponse}\` |`
+      )
+    );
+  }
+
+  if (amendmentHistory.length > 0) {
+    lines.push(
+      '',
+      '| Amendment ID | Decision ID | Ticket ID | Prev Contract SHA-256 | Added / Extended REQs |',
+      '| :--- | :--- | :--- | :--- | :--- |',
+      ...amendmentHistory.map((ah) => {
+        const affected = [...(ah.addedChangeIds || []), ...(ah.extendedChangeIds || [])];
+        return `| \`${ah.amendmentId || '-'}\` | \`${ah.decisionId || '-'}\` | \`${ah.ticketId || '-'}\` | \`${
+          ah.prevContractSha256 || '-'
+        }\` | ${affected.length > 0 ? affected.map((c) => `\`${c}\``).join(', ') : '-'} |`;
+      })
+    );
+  }
+
+  lines.push('');
+  return lines.join('\n');
+}
+
+function renderDefaultRevisionChangelog({ paperFolderName, revisionMode, reportOnly, authorApprovalAudit = null }) {
+  const traceSection = renderAuthorApprovalTraceabilitySection(authorApprovalAudit);
   return [
     '# 论文返修与核查闭环台账（Revision & Verification Changelog）',
     '',
@@ -7990,6 +8663,7 @@ function renderDefaultRevisionChangelog({ paperFolderName, revisionMode, reportO
     '',
     '- 所有范围外潜在改进项仅记录备查，正文保持 0 字节越界修改。',
     '',
+    ...(traceSection ? [traceSection] : []),
   ].join('\n');
 }
 
@@ -7999,16 +8673,20 @@ function renderRevisionDeliveryNote({
   reportOnly,
   mainStem,
   copiedFiles,
+  stagedCompanionPdfs = [],
   strippedGarbageFiles,
   templateChecksums,
   manuscriptAuthorChecks,
   responseAuthorChecks,
+  authorApprovalAudit = null,
 }) {
   const cleanPdfRel = `${mainStem}_revised.pdf`;
   const markedPdfRel = `${mainStem}_marked_for_reviewers.pdf`;
-  const hasCleanPdf = copiedFiles.includes(cleanPdfRel);
-  const hasMarkedPdf = copiedFiles.includes(markedPdfRel);
-  const hasRespPdf = copiedFiles.includes('response-to-reviewers/response-to-reviewers.pdf');
+  const hasCleanPdf = copiedFiles.includes(cleanPdfRel) || copiedFiles.includes(`${mainStem}_revised.latest.pdf`);
+  const hasMarkedPdf = copiedFiles.includes(markedPdfRel) || copiedFiles.includes(`${mainStem}_marked_for_reviewers.latest.pdf`);
+  const hasRespPdf =
+    copiedFiles.includes('response-to-reviewers/response-to-reviewers.pdf') ||
+    copiedFiles.includes('response-to-reviewers/response-to-reviewers.latest.pdf');
   const hasRespDir = copiedFiles.some((f) => f.startsWith('response-to-reviewers/'));
 
   const lines = [
@@ -8026,8 +8704,11 @@ function renderRevisionDeliveryNote({
     revisionMode === 'review' && !reportOnly
       ? `- **纯蓝对比版 PDF**：${hasMarkedPdf ? `\`${paperFolderName}/${markedPdfRel}\`（纯蓝 \`RGB(0,0,255)\` 高亮修改 + 100% 剥蓝词法恒等）` : '未生成标蓝对比 PDF'}`
       : null,
+    stagedCompanionPdfs.length > 0
+      ? `- **配套补充材料 PDF**：${stagedCompanionPdfs.map((cp) => `\`${paperFolderName}/${cp.relInPaper}\``).join('、')}`
+      : null,
     hasRespDir
-      ? `- **审稿回信工程与 PDF**：\`${paperFolderName}/response-to-reviewers/\`${hasRespPdf ? `（含 \`response-to-reviewers.pdf\`）` : ''}`
+      ? `- **审稿回信工程与 PDF**：\`${paperFolderName}/response-to-reviewers/\`${hasRespPdf ? `（含 \`response-to-reviewers.pdf\` 与同源双格式源码）` : ''}`
       : null,
     '- **四板块闭环变更报告**：`revision-changelog.md`',
     '',
@@ -8079,6 +8760,10 @@ function renderRevisionDeliveryNote({
       : null,
     ''
   );
+  const traceSection = renderAuthorApprovalTraceabilitySection(authorApprovalAudit);
+  if (traceSection) {
+    lines.push(traceSection);
+  }
   return lines.filter((x) => x !== null).join('\n');
 }
 
@@ -8087,6 +8772,42 @@ function readBuiltinResponseTemplateManifest() {
   const manifestAbs = path.join(builtinDir, 'template-manifest.json');
   const manifest = fs.existsSync(manifestAbs) ? readJsonSafe(manifestAbs) : null;
   return { builtinDir, manifest };
+}
+
+function parseExplicitCompanionPdfSpecs(companionPdfs, root) {
+  if (!companionPdfs) return [];
+  const rawList = Array.isArray(companionPdfs)
+    ? companionPdfs
+    : typeof companionPdfs === 'string' && companionPdfs.trim()
+      ? companionPdfs.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+  const resolved = [];
+  for (const item of rawList) {
+    if (typeof item === 'string') {
+      const srcAbs = resolveInsideWorkspace(item, root, '--companion-pdfs', { mustExist: true });
+      const info = inspectSafeSourcePath(srcAbs, root, '--companion-pdfs');
+      if (!info.isFile) throw usageError(`--companion-pdfs: expected a PDF file ("${item}")`);
+      const destFileName = path.basename(srcAbs);
+      if (!/\.pdf$/i.test(destFileName)) throw usageError(`--companion-pdfs: file must end in .pdf ("${item}")`);
+      resolved.push({ label: destFileName, srcRealPath: info.realPath, destRel: destFileName });
+    } else if (isPlainObject(item) && typeof item.srcPdf === 'string' && item.srcPdf.trim()) {
+      const srcAbs = resolveInsideWorkspace(item.srcPdf, root, '--companion-pdfs', { mustExist: true });
+      const info = inspectSafeSourcePath(srcAbs, root, '--companion-pdfs');
+      if (!info.isFile) throw usageError(`--companion-pdfs: expected a PDF file ("${item.srcPdf}")`);
+      const destRel = item.destFileName
+        ? normalizeContractRelPath(item.destFileName)
+        : path.basename(srcAbs);
+      if (!destRel || !/\.pdf$/i.test(destRel)) {
+        throw usageError(`--companion-pdfs: invalid destFileName "${String(item.destFileName)}"`);
+      }
+      resolved.push({
+        label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : destRel,
+        srcRealPath: info.realPath,
+        destRel,
+      });
+    }
+  }
+  return resolved;
 }
 
 function stageDeliverablePaperRevision({
@@ -8105,12 +8826,15 @@ function stageDeliverablePaperRevision({
   deliveryNotePath,
   title,
   keepBbl = false,
+  companionPdfs = null,
+  simulateLockedPdfRelPaths = null,
 }) {
   const bbDir = path.join(root, 'work', 'blackboard');
   const manifestPath = path.join(bbDir, 'resources-manifest.json');
   const manifest = fs.existsSync(manifestPath) ? readJsonSafe(manifestPath) : null;
   const contractFile = path.join(root, 'work', '09-revisions', 'revision-contract.json');
   const contractObj = fs.existsSync(contractFile) ? readJsonSafe(contractFile) : null;
+  const authorApprovalAudit = extractAuthorApprovalAudit(contractObj, contractFile);
 
   if (revisionMode !== undefined && revisionMode !== null && revisionMode !== '') {
     const rm = String(revisionMode).trim().toLowerCase();
@@ -8387,6 +9111,7 @@ function stageDeliverablePaperRevision({
       pendingAuthorChecks: [],
       manuscriptAuthorChecks: [],
       responseAuthorChecks: [],
+      authorApprovalAudit,
       errors,
       warnings,
     };
@@ -8396,6 +9121,46 @@ function stageDeliverablePaperRevision({
   let mainStem = 'main';
   let paperDirOutAbs = null;
   let respOutDirAbs = null;
+  const lockedFiles = [];
+  const stagedCompanionPdfs = [];
+
+  const baselineProfileFile = path.join(root, 'work', '09-revisions', 'baseline', 'baseline-profile.json');
+  const baselineProfileObj = fs.existsSync(baselineProfileFile) ? readJsonSafe(baselineProfileFile) : null;
+  const companionTargetTexList = [
+    ...new Set([
+      ...(Array.isArray(contractObj?.companionTargets) ? contractObj.companionTargets : []),
+      ...(Array.isArray(manifest?.companionTargets) ? manifest.companionTargets : []),
+      ...(Array.isArray(manifest?.companion_targets) ? manifest.companion_targets : []),
+      ...(Array.isArray(baselineProfileObj?.companionTargets) ? baselineProfileObj.companionTargets : []),
+    ].map(normalizeContractRelPath).filter(Boolean)),
+  ];
+  const companionPdfRelLowerMap = new Map(
+    companionTargetTexList.map((rel) => {
+      const pdfRel = rel.replace(/\.tex$/i, '.pdf');
+      return [pdfRel.toLowerCase(), pdfRel];
+    })
+  );
+  const explicitCompanionPdfList = parseExplicitCompanionPdfSpecs(companionPdfs, root);
+
+  const stagePdfWithFallback = ({ srcRealPath, destAbs, relInPaper }) => {
+    const relFromRoot = relPosix(root, destAbs);
+    const res = callSubmoduleSafe(() =>
+      copyOrWritePdfWithLockFallback({
+        srcPdfPath: srcRealPath,
+        destPdfPath: destAbs,
+        relTarget: relFromRoot,
+        assertSafeWrite: (targetAbs) => assertSafeOutputTarget(targetAbs, outRootAbs, root, 'stage-deliverable'),
+        simulateLockForTest: simulateLockedPdfRelPaths || false,
+      })
+    );
+    if (res.locked && res.lockedEntry) {
+      lockedFiles.push(res.lockedEntry);
+      recordCopied(relPosix(paperDirAbs, res.writtenPath));
+    } else {
+      recordCopied(relInPaper);
+    }
+    return res;
+  };
 
   if (!reportOnly && texAbs) {
     fs.mkdirSync(paperDirAbs, { recursive: true });
@@ -8442,6 +9207,7 @@ function stageDeliverablePaperRevision({
       }
     }
 
+    const autoFoundCompanionPdfs = [];
     for (const xe of texEntries) {
       if (xe.rel.split('/').some((seg) => seg.toLowerCase() === '.flowcopilot-revision')) {
         strippedGarbageFiles.push(xe.rel);
@@ -8458,6 +9224,14 @@ function stageDeliverablePaperRevision({
           xe.name.toLowerCase() === `${mainStem.toLowerCase()}_revised.pdf` ||
           xe.name.toLowerCase() === `${mainStem.toLowerCase()}_marked_for_reviewers.pdf`)
       ) {
+        continue;
+      }
+      if (companionPdfRelLowerMap.has(xe.rel.toLowerCase())) {
+        autoFoundCompanionPdfs.push({
+          label: xe.rel,
+          srcRealPath: xe.realPath,
+          destRel: companionPdfRelLowerMap.get(xe.rel.toLowerCase()),
+        });
         continue;
       }
       if (!xe.rel.includes('/') && /^references\.bib$/i.test(xe.name) && bibAbs) {
@@ -8484,17 +9258,67 @@ function stageDeliverablePaperRevision({
     if (cleanPdfSrcAbs) {
       const cleanPdfRel = `${mainStem}_revised.pdf`;
       const destCleanPdf = path.join(paperDirAbs, cleanPdfRel);
-      assertSafeOutputTarget(destCleanPdf, outRootAbs, root, 'stage-deliverable');
-      atomicWriteBuffer(destCleanPdf, fs.readFileSync(cleanPdfSrcAbs));
-      recordCopied(cleanPdfRel);
+      stagePdfWithFallback({
+        srcRealPath: inspectSafeSourcePath(cleanPdfSrcAbs, root, '--pdf').realPath,
+        destAbs: destCleanPdf,
+        relInPaper: cleanPdfRel,
+      });
     }
 
     if (markedPdfSrcAbs) {
       const markedPdfRel = `${mainStem}_marked_for_reviewers.pdf`;
       const destMarkedPdf = path.join(paperDirAbs, markedPdfRel);
-      assertSafeOutputTarget(destMarkedPdf, outRootAbs, root, 'stage-deliverable');
-      atomicWriteBuffer(destMarkedPdf, fs.readFileSync(markedPdfSrcAbs));
-      recordCopied(markedPdfRel);
+      stagePdfWithFallback({
+        srcRealPath: inspectSafeSourcePath(markedPdfSrcAbs, root, '--marked-pdf').realPath,
+        destAbs: destMarkedPdf,
+        relInPaper: markedPdfRel,
+      });
+    }
+
+    // Export auto-detected & explicit Supplementary Material / companion PDFs via lock-safe writer
+    const mergedCompanionSpecs = [...autoFoundCompanionPdfs];
+    const seenCompDest = new Set(mergedCompanionSpecs.map((c) => c.destRel.toLowerCase()));
+    for (const ec of explicitCompanionPdfList) {
+      if (!seenCompDest.has(ec.destRel.toLowerCase())) {
+        seenCompDest.add(ec.destRel.toLowerCase());
+        mergedCompanionSpecs.push(ec);
+      } else {
+        const idx = mergedCompanionSpecs.findIndex((c) => c.destRel.toLowerCase() === ec.destRel.toLowerCase());
+        if (idx >= 0) mergedCompanionSpecs[idx] = ec;
+      }
+    }
+    for (const cp of mergedCompanionSpecs) {
+      const destCompPdf = path.join(paperDirAbs, ...cp.destRel.split('/'));
+      const cpRes = stagePdfWithFallback({
+        srcRealPath: cp.srcRealPath,
+        destAbs: destCompPdf,
+        relInPaper: cp.destRel,
+      });
+      stagedCompanionPdfs.push({
+        label: cp.label,
+        relInPaper: cp.destRel,
+        targetRel: relPosix(root, destCompPdf),
+        writtenRel: relPosix(root, cpRes.writtenPath),
+        locked: cpRes.locked,
+      });
+    }
+  } else if (!reportOnly && explicitCompanionPdfList.length > 0) {
+    fs.mkdirSync(paperDirAbs, { recursive: true });
+    paperDirOutAbs = paperDirAbs;
+    for (const cp of explicitCompanionPdfList) {
+      const destCompPdf = path.join(paperDirAbs, ...cp.destRel.split('/'));
+      const cpRes = stagePdfWithFallback({
+        srcRealPath: cp.srcRealPath,
+        destAbs: destCompPdf,
+        relInPaper: cp.destRel,
+      });
+      stagedCompanionPdfs.push({
+        label: cp.label,
+        relInPaper: cp.destRel,
+        targetRel: relPosix(root, destCompPdf),
+        writtenRel: relPosix(root, cpRes.writtenPath),
+        locked: cpRes.locked,
+      });
     }
   }
 
@@ -8514,7 +9338,7 @@ function stageDeliverablePaperRevision({
       if (/^reviewer-n\.tex$/i.test(reEntry.name) || /^template-manifest\.json$/i.test(reEntry.name)) {
         continue;
       }
-      if (!reEntry.rel.includes('/') && /^(?:main|response-to-reviewers)\.pdf$/i.test(reEntry.name)) {
+      if (!reEntry.rel.includes('/') && /^(?:main|response-to-reviewers)(?:\.latest)?\.pdf$/i.test(reEntry.name)) {
         continue;
       }
       const buf = fs.readFileSync(reEntry.realPath);
@@ -8529,11 +9353,40 @@ function stageDeliverablePaperRevision({
       recordCopied(`response-to-reviewers/${reEntry.rel}`);
     }
 
+    // Ensure manuscript-aux-labels.tex is bridged into deliverables response-to-reviewers/ when manuscript .aux exists
+    const destAuxBridgeTex = path.join(respOutAbs, 'manuscript-aux-labels.tex');
+    if (!fs.existsSync(destAuxBridgeTex)) {
+      const siblingRlAuxBridge = path.join(root, 'work', '09-revisions', 'response-letter', 'manuscript-aux-labels.tex');
+      if (fs.existsSync(siblingRlAuxBridge)) {
+        const sbInfo = inspectSafeSourcePath(siblingRlAuxBridge, root, 'manuscript-aux-labels.tex');
+        if (sbInfo.isFile) {
+          assertSafeOutputTarget(destAuxBridgeTex, outRootAbs, root, 'stage-deliverable');
+          atomicWriteBuffer(destAuxBridgeTex, fs.readFileSync(sbInfo.realPath));
+          recordCopied('response-to-reviewers/manuscript-aux-labels.tex');
+        }
+      } else if (texAbs) {
+        const bridgeRes = callSubmoduleSafe(() =>
+          buildManuscriptAuxBridge({
+            manuscriptDir: texAbs,
+            mainTexRel: `${mainStem}.tex`,
+            companionTargets: companionTargetTexList,
+          })
+        );
+        if (bridgeRes.auxFound) {
+          assertSafeOutputTarget(destAuxBridgeTex, outRootAbs, root, 'stage-deliverable');
+          atomicWriteFile(destAuxBridgeTex, bridgeRes.texContent);
+          recordCopied('response-to-reviewers/manuscript-aux-labels.tex');
+        }
+      }
+    }
+
     if (respPdfSrcAbs) {
       const destRespPdf = path.join(respOutAbs, 'response-to-reviewers.pdf');
-      assertSafeOutputTarget(destRespPdf, outRootAbs, root, 'stage-deliverable');
-      atomicWriteBuffer(destRespPdf, fs.readFileSync(respPdfSrcAbs));
-      recordCopied('response-to-reviewers/response-to-reviewers.pdf');
+      stagePdfWithFallback({
+        srcRealPath: inspectSafeSourcePath(respPdfSrcAbs, root, '--response-pdf').realPath,
+        destAbs: destRespPdf,
+        relInPaper: 'response-to-reviewers/response-to-reviewers.pdf',
+      });
     }
 
     const siblingRespMd = path.join(root, 'work', '09-revisions', 'reports', 'response-to-reviewers.md');
@@ -8549,13 +9402,22 @@ function stageDeliverablePaperRevision({
   }
 
   // Write outer revision-changelog.md first so we can scan it for response/report pendingAuthorChecks too
-  const changelogContent = changelogSrcAbs
+  const traceAuditMarkdown = renderAuthorApprovalTraceabilitySection(authorApprovalAudit);
+  let changelogContent = changelogSrcAbs
     ? readText(changelogSrcAbs)
     : renderDefaultRevisionChangelog({
         paperFolderName: lockedRevisionFolderName,
         revisionMode: effectiveRevisionMode,
         reportOnly: Boolean(reportOnly),
+        authorApprovalAudit,
       });
+  if (
+    changelogSrcAbs &&
+    traceAuditMarkdown &&
+    !changelogContent.includes('Author-Approved Unplanned Edits & Scope Amendments Traceability')
+  ) {
+    changelogContent = `${changelogContent.trimEnd()}\n\n${traceAuditMarkdown}`;
+  }
   atomicWriteFile(changelogOutAbs, changelogContent);
 
   // Dual-surface \authorcheck scan
@@ -8586,7 +9448,7 @@ function stageDeliverablePaperRevision({
       respFiles = walkFiles(respStagedAbs, { exts: /\.(?:tex|md)$/i });
     }
     for (const rAbs of respFiles) {
-      if (/^reviewer-n\.tex$/i.test(path.basename(rAbs))) continue;
+      if (/^(?:reviewer-n|manuscript-aux-labels)\.tex$/i.test(path.basename(rAbs))) continue;
       const isMd = /\.md$/i.test(rAbs);
       const rawNorm = readText(rAbs).replace(/\r\n?/g, '\n');
       const stripped = isMd ? rawNorm : stripTexComments(rawNorm);
@@ -8608,7 +9470,7 @@ function stageDeliverablePaperRevision({
   }
 
   const pendingAuthorChecks = [...manuscriptAuthorChecks, ...responseAuthorChecks];
-  const deliveryContent = deliveryNoteSrcAbs
+  let rawDeliveryBody = deliveryNoteSrcAbs
     ? readText(deliveryNoteSrcAbs)
     : renderRevisionDeliveryNote({
         paperFolderName: lockedRevisionFolderName,
@@ -8616,11 +9478,22 @@ function stageDeliverablePaperRevision({
         reportOnly: Boolean(reportOnly),
         mainStem,
         copiedFiles,
+        stagedCompanionPdfs,
         strippedGarbageFiles,
         templateChecksums,
         manuscriptAuthorChecks,
         responseAuthorChecks,
+        authorApprovalAudit,
       });
+  if (
+    deliveryNoteSrcAbs &&
+    traceAuditMarkdown &&
+    !rawDeliveryBody.includes('Author-Approved Unplanned Edits & Scope Amendments Traceability')
+  ) {
+    rawDeliveryBody = `${rawDeliveryBody.trimEnd()}\n\n${traceAuditMarkdown}`;
+  }
+  const lockBanner = renderLockedPdfRecoveryBanner(lockedFiles);
+  const deliveryContent = lockBanner ? `${lockBanner}${rawDeliveryBody}` : rawDeliveryBody;
   atomicWriteFile(deliveryOutAbs, deliveryContent);
 
   return {
@@ -8634,12 +9507,15 @@ function stageDeliverablePaperRevision({
     changelogOutputPath: changelogOutAbs,
     deliveryNotePath: deliveryOutAbs,
     copiedFiles,
+    stagedCompanionPdfs,
+    lockedFiles,
     strippedGarbageFiles,
     templateChecksums,
     tamperedTemplateFiles,
     pendingAuthorChecks,
     manuscriptAuthorChecks,
     responseAuthorChecks,
+    authorApprovalAudit,
     errors,
     warnings,
   };
@@ -8667,6 +9543,8 @@ export function stageDeliverable({
   paperOutputRoot,
   title,
   keepBbl = false,
+  companionPdfs = null,
+  simulateLockedPdfRelPaths = null,
 } = {}) {
   if (!cwd || typeof cwd !== 'string') throw usageError('stage-deliverable: --cwd is required');
   const root = path.resolve(cwd);
@@ -8700,6 +9578,8 @@ export function stageDeliverable({
       deliveryNotePath,
       title,
       keepBbl,
+      companionPdfs,
+      simulateLockedPdfRelPaths,
     });
   }
 
@@ -8966,11 +9846,51 @@ export function stageDeliverable({
     recordCopied('references.bib');
   }
 
+  const lockedFiles = [];
+  const stagedCompanionPdfs = [];
+  const stageModeAPdf = ({ srcRealPath, destAbs, relInPaper }) => {
+    const relFromRoot = relPosix(root, destAbs);
+    const res = callSubmoduleSafe(() =>
+      copyOrWritePdfWithLockFallback({
+        srcPdfPath: srcRealPath,
+        destPdfPath: destAbs,
+        relTarget: relFromRoot,
+        assertSafeWrite: (targetAbs) => assertSafeOutputTarget(targetAbs, outRootAbs, root, 'stage-deliverable'),
+        simulateLockForTest: simulateLockedPdfRelPaths || false,
+      })
+    );
+    if (res.locked && res.lockedEntry) {
+      lockedFiles.push(res.lockedEntry);
+      recordCopied(relPosix(paperDirAbs, res.writtenPath));
+    } else {
+      recordCopied(relInPaper);
+    }
+    return res;
+  };
+
   if (pdfAbs) {
     const destPdf = path.join(paperDirAbs, 'main.pdf');
-    assertSafeOutputTarget(destPdf, outRootAbs, root, 'stage-deliverable');
-    atomicWriteBuffer(destPdf, fs.readFileSync(inspectSafeSourcePath(pdfAbs, root, '--pdf').realPath));
-    recordCopied('main.pdf');
+    stageModeAPdf({
+      srcRealPath: inspectSafeSourcePath(pdfAbs, root, '--pdf').realPath,
+      destAbs: destPdf,
+      relInPaper: 'main.pdf',
+    });
+  }
+
+  for (const cp of parseExplicitCompanionPdfSpecs(companionPdfs, root)) {
+    const destCompPdf = path.join(paperDirAbs, ...cp.destRel.split('/'));
+    const cpRes = stageModeAPdf({
+      srcRealPath: cp.srcRealPath,
+      destAbs: destCompPdf,
+      relInPaper: cp.destRel,
+    });
+    stagedCompanionPdfs.push({
+      label: cp.label,
+      relInPaper: cp.destRel,
+      targetRel: relPosix(root, destCompPdf),
+      writtenRel: relPosix(root, cpRes.writtenPath),
+      locked: cpRes.locked,
+    });
   }
 
   // Step 5: Scan staged .tex files for pendingAuthorChecks[] and write outer terminology-glossary.md + paper-delivery.md
@@ -8994,20 +9914,17 @@ export function stageDeliverable({
   }
 
   assertSafeOutputTarget(deliveryNoteOutAbs, outRootAbs, root, 'stage-deliverable');
-  if (deliveryNoteSrcAbs) {
-    atomicWriteFile(deliveryNoteOutAbs, readText(inspectSafeSourcePath(deliveryNoteSrcAbs, root, '--delivery-note').realPath));
-  } else {
-    atomicWriteFile(
-      deliveryNoteOutAbs,
-      renderFourSectionDeliveryNote({
+  const rawModeADelivery = deliveryNoteSrcAbs
+    ? readText(inspectSafeSourcePath(deliveryNoteSrcAbs, root, '--delivery-note').realPath)
+    : renderFourSectionDeliveryNote({
         paperFolderName,
         copiedFiles,
         strippedGarbageFiles,
         templateChecksums,
         pendingAuthorChecks,
-      })
-    );
-  }
+      });
+  const modeALockBanner = renderLockedPdfRecoveryBanner(lockedFiles);
+  atomicWriteFile(deliveryNoteOutAbs, modeALockBanner ? `${modeALockBanner}${rawModeADelivery}` : rawModeADelivery);
 
   return {
     ok: errors.length === 0,
@@ -9016,6 +9933,8 @@ export function stageDeliverable({
     deliveryNotePath: relPosix(root, deliveryNoteOutAbs),
     glossaryOutputPath: relPosix(root, glossaryOutAbs),
     copiedFiles,
+    stagedCompanionPdfs,
+    lockedFiles,
     strippedGarbageFiles,
     templateChecksums,
     tamperedTemplateFiles,
@@ -10206,9 +11125,11 @@ export function readPngDimensions(filePath) {
 }
 
 /**
- * Enforces the two-zone render output allowlist with zero literal personal home paths:
- *   1) Non-protected directory strictly inside `--cwd` (blocks inputs/src/data/results/.accept-paper-swarm), OR
- *   2) `<homeDir>/.gemini/antigravity/brain/<conv-id>/scratch` (or `/scratch/**`, strictly blocking `.system_generated`).
+ * Enforces the render output allowlist with zero literal personal home paths:
+ *   Zone 1  (inside `--cwd`): `work/.scratch/**` or `work/01-exemplars/cache/**` only;
+ *   Zone 2a (Antigravity Brain): `<homeDir>/.gemini/antigravity/brain/<conv-id>/scratch/**` (blocks `.system_generated`);
+ *   Zone 2b (Host-neutral state root): `<neutralStateRoot>/scratch/**` (`SWARM_STATE_ROOT/scratch/**` or
+ *           `~/.accept-paper-swarm/state/<slug>/scratch/**`).
  * Walks every path component via `fs.lstatSync` to reject symlinks and Windows NTFS junctions.
  */
 export function resolveSafeRenderDir(outDir, cwd = process.cwd()) {
@@ -10225,16 +11146,29 @@ export function resolveSafeRenderDir(outDir, cwd = process.cwd()) {
   const absOut = path.resolve(root, raw);
   if (hasWindowsAdsStream(raw, absOut)) throw usageError(`--out-dir: NTFS alternate data stream paths are rejected ("${raw}")`);
 
-  // Zone 1: Inside workspace `root`
+  const normCase = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+
+  // Zone 1: Inside workspace `root` — narrowed to `work/.scratch/**` and `work/01-exemplars/cache/**`
   const relToRoot = path.relative(root, absOut);
-  if (relToRoot !== '' && !relToRoot.startsWith('..') && !path.isAbsolute(relToRoot)) {
+  if (relToRoot === '' || (!relToRoot.startsWith('..') && !path.isAbsolute(relToRoot))) {
+    const relNorm = relToRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+    const relCheck = normCase(relNorm);
+    const inAllowedZone1 =
+      relCheck === 'work/.scratch' ||
+      relCheck.startsWith('work/.scratch/') ||
+      relCheck === 'work/01-exemplars/cache' ||
+      relCheck.startsWith('work/01-exemplars/cache/');
+    if (!inAllowedZone1) {
+      throw usageError(
+        `--out-dir: workspace render output must target "work/.scratch/**" or "work/01-exemplars/cache/**" (rejected "${relNorm || '.'}")`
+      );
+    }
     assertSafeOutputTarget(absOut, absOut, root, '--out-dir');
     return absOut;
   }
 
-  // Zone 2: Dynamic Brain `<conv-id>/scratch` or `<conv-id>/scratch/**`
+  // Zone 2a: Antigravity Brain `<conv-id>/scratch` or `<conv-id>/scratch/**`
   const brainRoot = path.resolve(homeDir(), '.gemini', 'antigravity', 'brain');
-  const normCase = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
   const relBrain = path.relative(brainRoot, absOut).replace(/\\/g, '/');
   const insideBrainLexical =
     relBrain !== '' &&
@@ -10242,51 +11176,109 @@ export function resolveSafeRenderDir(outDir, cwd = process.cwd()) {
     !path.isAbsolute(relBrain) &&
     normCase(absOut).startsWith(normCase(brainRoot + path.sep));
 
-  if (!insideBrainLexical) {
-    throw usageError(
-      `--out-dir: "${raw}" is outside --cwd and not under <appData>/brain/<conv-id>/scratch/**`
-    );
-  }
-
-  const segs = relBrain.split('/').filter(Boolean);
-  if (segs.length < 2 || segs[1] !== 'scratch') {
-    throw usageError(
-      `--out-dir: Brain render output must target "<conv-id>/scratch" or "<conv-id>/scratch/**" (rejected "${relBrain}")`
-    );
-  }
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(segs[0])) {
-    throw usageError(`--out-dir: invalid Brain conversation directory "${segs[0]}"`);
-  }
-  for (const seg of segs) {
-    if (seg === '.' || seg === '..' || seg.toLowerCase() === '.system_generated' || WIN_RESERVED_DEVICE_SEG_RE.test(seg)) {
-      throw usageError(`--out-dir: forbidden segment "${seg}" in Brain scratch path`);
+  if (insideBrainLexical) {
+    const segs = relBrain.split('/').filter(Boolean);
+    if (segs.length < 2 || segs[1] !== 'scratch') {
+      throw usageError(
+        `--out-dir: Brain render output must target "<conv-id>/scratch" or "<conv-id>/scratch/**" (rejected "${relBrain}")`
+      );
     }
-  }
-
-  // Walk brainRoot and every sub-segment via lstatSync to block symlinks & Windows NTFS junctions
-  try {
-    const brainLst = fs.lstatSync(brainRoot);
-    if (brainLst.isSymbolicLink()) {
-      throw usageError('--out-dir: symbolic link or NTFS junction on Brain root rejected');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(segs[0])) {
+      throw usageError(`--out-dir: invalid Brain conversation directory "${segs[0]}"`);
     }
-  } catch (err) {
-    if (err instanceof PaperToolsError) throw err;
-  }
-
-  let cur = brainRoot;
-  for (const seg of segs) {
-    cur = path.join(cur, seg);
-    let lst = null;
+    for (const seg of segs) {
+      if (seg === '.' || seg === '..' || seg.toLowerCase() === '.system_generated' || WIN_RESERVED_DEVICE_SEG_RE.test(seg)) {
+        throw usageError(`--out-dir: forbidden segment "${seg}" in scratch path`);
+      }
+    }
     try {
-      lst = fs.lstatSync(cur);
-    } catch {
-      lst = null;
+      const brainLst = fs.lstatSync(brainRoot);
+      if (brainLst.isSymbolicLink()) {
+        throw usageError('--out-dir: symbolic link or NTFS junction on Brain root rejected');
+      }
+    } catch (err) {
+      if (err instanceof PaperToolsError) throw err;
     }
-    if (lst && lst.isSymbolicLink()) {
-      throw usageError(`--out-dir: symbolic link or NTFS junction in Brain scratch path rejected ("${seg}")`);
+    let cur = brainRoot;
+    for (const seg of segs) {
+      cur = path.join(cur, seg);
+      let lst = null;
+      try {
+        lst = fs.lstatSync(cur);
+      } catch {
+        lst = null;
+      }
+      if (lst && lst.isSymbolicLink()) {
+        throw usageError(`--out-dir: symbolic link or NTFS junction in scratch path rejected ("${seg}")`);
+      }
     }
+    return absOut;
   }
-  return absOut;
+
+  // Zone 2b: Host-neutral state root `<neutralStateRoot>/scratch` or `<neutralStateRoot>/scratch/**`
+  const neutralRoot = path.resolve(neutralStateRoot());
+  const relNeutral = path.relative(neutralRoot, absOut).replace(/\\/g, '/');
+  const insideNeutralLexical =
+    relNeutral !== '' &&
+    !relNeutral.startsWith('..') &&
+    !path.isAbsolute(relNeutral) &&
+    normCase(absOut).startsWith(normCase(neutralRoot + path.sep));
+
+  if (insideNeutralLexical) {
+    const segs = relNeutral.split('/').filter(Boolean);
+    if (segs.length < 1 || segs[0] !== 'scratch') {
+      throw usageError(
+        `--out-dir: state-root render output must target "<state-root>/scratch" or "<state-root>/scratch/**" (rejected "${relNeutral}")`
+      );
+    }
+    for (const seg of segs) {
+      if (seg === '.' || seg === '..' || seg.toLowerCase() === '.system_generated' || WIN_RESERVED_DEVICE_SEG_RE.test(seg)) {
+        throw usageError(`--out-dir: forbidden segment "${seg}" in scratch path`);
+      }
+    }
+    // Check default state root components inside homeDir (when SWARM_STATE_ROOT is not overriding) + neutralRoot itself
+    if (!process.env.SWARM_STATE_ROOT) {
+      let homeCur = path.resolve(homeDir());
+      for (const seg of ['.accept-paper-swarm', 'state', pluginSlug()]) {
+        homeCur = path.join(homeCur, seg);
+        let lst = null;
+        try {
+          lst = fs.lstatSync(homeCur);
+        } catch {
+          lst = null;
+        }
+        if (lst && lst.isSymbolicLink()) {
+          throw usageError(`--out-dir: symbolic link or NTFS junction in state root rejected ("${seg}")`);
+        }
+      }
+    }
+    try {
+      const neutralLst = fs.lstatSync(neutralRoot);
+      if (neutralLst.isSymbolicLink()) {
+        throw usageError('--out-dir: symbolic link or NTFS junction on state root rejected');
+      }
+    } catch (err) {
+      if (err instanceof PaperToolsError) throw err;
+    }
+    let cur = neutralRoot;
+    for (const seg of segs) {
+      cur = path.join(cur, seg);
+      let lst = null;
+      try {
+        lst = fs.lstatSync(cur);
+      } catch {
+        lst = null;
+      }
+      if (lst && lst.isSymbolicLink()) {
+        throw usageError(`--out-dir: symbolic link or NTFS junction in scratch path rejected ("${seg}")`);
+      }
+    }
+    return absOut;
+  }
+
+  throw usageError(
+    `--out-dir: "${raw}" is outside allowed render zones (work/.scratch/**, work/01-exemplars/cache/**, <state-root>/scratch/**, or <appData>/brain/<conv-id>/scratch/**)`
+  );
 }
 
 function assertSafeFileInRenderDir(fileAbs, safeOutDir) {
@@ -10801,23 +11793,19 @@ function collectHtmlCommentRangesLinear(src) {
 function collectInlineCodeSpanRangesLinear(src) {
   const text = String(src || '');
   const ranges = [];
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] !== '`') {
-      i++;
-      continue;
-    }
+  let i = text.indexOf('`');
+  while (i >= 0 && i < text.length) {
     let tickLen = 1;
-    while (i + tickLen < text.length && text[i + tickLen] === '`') tickLen++;
+    while (i + tickLen < text.length && text.charCodeAt(i + tickLen) === 96) tickLen++;
     const nl = text.indexOf('\n', i + tickLen);
     const limit = nl >= 0 ? nl : text.length;
-    const delim = '`'.repeat(tickLen);
+    const delim = tickLen === 1 ? '`' : '`'.repeat(tickLen);
     const close = text.indexOf(delim, i + tickLen);
     if (close >= 0 && close < limit) {
       ranges.push([i, close + tickLen]);
-      i = close + tickLen;
+      i = text.indexOf('`', close + tickLen);
     } else {
-      i += tickLen;
+      i = text.indexOf('`', i + tickLen);
     }
   }
   return ranges;
@@ -11870,21 +12858,21 @@ function parseMarkdownPipeTablesWithSpans(srcText) {
     let unescapedPipes = 0;
 
     for (let i = 0; i < trimmed.length; i++) {
-      const c = trimmed[i];
-      if (c === '\\') {
+      const c = trimmed.charCodeAt(i);
+      if (c === 92) {
         i++;
         continue;
       }
-      if (c === '`' && !inMath) {
+      if (c === 96 && !inMath) {
         inCode = !inCode;
         continue;
       }
-      if (c === '$' && !inCode) {
-        if (trimmed[i + 1] === '$') i++;
+      if (c === 36 && !inCode) {
+        if (trimmed.charCodeAt(i + 1) === 36) i++;
         else inMath = !inMath;
         continue;
       }
-      if (c === '|' && !inCode && !inMath) {
+      if (c === 124 && !inCode && !inMath) {
         unescapedPipes++;
         rawSegs.push({
           text: trimmed.slice(segStart, i).trim(),
@@ -12001,11 +12989,11 @@ function parseNumberedStyleColumns(mdText) {
   return byCol;
 }
 
-function collectSection7AntiPatternRanges(mdText, isChapterStd = false) {
+function collectSection7AntiPatternRanges(mdText, isChapterStd = false, precomputedCols = null) {
   const text = String(mdText || '');
   const ranges = [];
   if (isChapterStd) {
-    const cols = parseNumberedStyleColumns(text);
+    const cols = precomputedCols || parseNumberedStyleColumns(text);
     const col7 = cols.get(7);
     if (col7) ranges.push([col7.charStart, col7.endChar]);
   }
@@ -12048,18 +13036,20 @@ function collectSection7AntiPatternRanges(mdText, isChapterStd = false) {
   }
 
   // Blank cells inside any pipe-table column explicitly labeled Avoid / Bad / 禁用 / 反例
-  for (const tbl of parseMarkdownPipeTablesWithSpans(text)) {
-    const antiCols = [];
-    for (let c = 0; c < tbl.headers.length; c++) {
-      if (/禁用|反例|错误|忌用|反面|Avoid|Bad|Don['’]?t|Forbidden|Anti-pattern|Wrong/i.test(tbl.headers[c])) {
-        antiCols.push(c);
+  if (/禁用|反例|错误|忌用|反面|Avoid|Bad|Don['’]?t|Forbidden|Anti-pattern|Wrong/i.test(text)) {
+    for (const tbl of parseMarkdownPipeTablesWithSpans(text)) {
+      const antiCols = [];
+      for (let c = 0; c < tbl.headers.length; c++) {
+        if (/禁用|反例|错误|忌用|反面|Avoid|Bad|Don['’]?t|Forbidden|Anti-pattern|Wrong/i.test(tbl.headers[c])) {
+          antiCols.push(c);
+        }
       }
-    }
-    if (antiCols.length === 0) continue;
-    for (const row of tbl.dataRows) {
-      for (const c of antiCols) {
-        if (c < row.cells.length) {
-          ranges.push([row.cells[c].charStart, row.cells[c].charEnd]);
+      if (antiCols.length === 0) continue;
+      for (const row of tbl.dataRows) {
+        for (const c of antiCols) {
+          if (c < row.cells.length) {
+            ranges.push([row.cells[c].charStart, row.cells[c].charEnd]);
+          }
         }
       }
     }
@@ -12078,11 +13068,21 @@ function countExampleEnglishWords(exampleRaw) {
 
 function detectBareNumbersInSkeleton(skeletonWithoutSlots) {
   const s = String(skeletonWithoutSlots || '');
-  const m =
-    /(?<![A-Za-z0-9.+-])(?:[+-]?\d+(?:\.\d+)?[ \t]*(?:%|pp\b|x\b)|\d+\.\d+\b)|\bp[ \t]*[<=>≤≥][ \t]*0\.\d+\b/i.exec(
-      s
-    );
-  return m ? m[0] : null;
+  for (const m of s.matchAll(/[+-]?\d+(?:\.\d+)?/g)) {
+    const start = m.index;
+    if (start > 0 && /[A-Za-z0-9.+-]/.test(s[start - 1])) continue;
+    const tok = m[0];
+    const end = start + tok.length;
+    const tail = s.slice(end, end + 16);
+    const unitM = /^[ \t]*(%|pp\b|x\b)/i.exec(tail);
+    if (unitM) return tok + unitM[0];
+    if (tok.includes('.')) {
+      const unsigned = tok[0] === '+' || tok[0] === '-' ? tok.slice(1) : tok;
+      if (end >= s.length || !/[A-Za-z0-9_]/.test(s[end])) return unsigned;
+    }
+  }
+  const pm = /\bp[ \t]*[<=>≤≥][ \t]*0\.\d+\b/i.exec(s);
+  return pm ? pm[0] : null;
 }
 
 export function styleLint({
@@ -12174,11 +13174,27 @@ export function styleLint({
   const quarantineDoc = readNonEmptyStyleFile(quarantineAbs, 'quarantine-blacklist.json');
   const crossCheckDoc = readNonEmptyStyleFile(crossCheckAbs, 'sections/std-cross-check.md');
 
-  const glossaryObj = glossaryDoc ? readJsonSafe(glossaryDoc.realPath) : null;
+  const glossaryObj = glossaryDoc
+    ? (() => {
+        try {
+          return JSON.parse(glossaryDoc.text);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
   if (glossaryDoc && !isPlainObject(glossaryObj)) {
     pushStruct(glossaryDoc.rel, 1, 'S1_invalid_json', 'terminology-glossary.json must be a valid JSON object');
   }
-  const quarantineObj = quarantineDoc ? readJsonSafe(quarantineDoc.realPath) : null;
+  const quarantineObj = quarantineDoc
+    ? (() => {
+        try {
+          return JSON.parse(quarantineDoc.text);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
   if (quarantineDoc && !isPlainObject(quarantineObj)) {
     pushStruct(quarantineDoc.rel, 1, 'S1_invalid_json', 'quarantine-blacklist.json must be a valid JSON object');
   }
@@ -12499,7 +13515,7 @@ export function styleLint({
 
   if (primaryExemplars.length > 0) {
     const exIndex = buildExemplarIndex(
-      primaryExemplars.map((p) => p.realPath),
+      primaryExemplars,
       allowedStandardPhrases,
       root
     );
@@ -12664,7 +13680,7 @@ export function styleLint({
     const lineOf = buildLineIndex(doc.text);
     const exemptRanges = [
       ...collectMarkdownFenceAndExemptRanges(doc.text),
-      ...collectSection7AntiPatternRanges(doc.text, doc.isChapter),
+      ...collectSection7AntiPatternRanges(doc.text, doc.isChapter, doc.cols || null),
       ...(chapterExemptExampleSpans.get(doc.rel) || []),
     ];
     const positiveView = applyBlankRanges(doc.text, exemptRanges);
@@ -12679,7 +13695,8 @@ export function styleLint({
       [D3_ERR_RE, 'D3_prompt_disclaimer_tone'],
       [D5_ERR_RE, 'D5_ai_plastic_word'],
     ]) {
-      for (const m of positiveView.matchAll(new RegExp(re.source, re.flags))) {
+      re.lastIndex = 0;
+      for (const m of positiveView.matchAll(re)) {
         const hitLine = lineOf(m.index);
         if (purityViolations.some((pv) => pv.file === doc.rel && pv.line === hitLine && pv.match.toLowerCase() === m[0].toLowerCase())) {
           continue;
@@ -12690,41 +13707,51 @@ export function styleLint({
 
     // 2. English prose M1 em-dash (excluding headings, OPTIONAL_REFERENCE_ONLY banner, inline code spans, and math)
     const noInlineCodeOrMath = applyBlankRanges(positiveView, [
-      ...collectInlineCodeSpanRangesLinear(positiveView),
+      ...(positiveView.includes('`') ? collectInlineCodeSpanRangesLinear(positiveView) : []),
       ...[...positiveView.matchAll(/^[ \t]{0,3}#{1,6}[ \t]+[^\n]*$/gm)].map((m) => [m.index, m.index + m[0].length]),
-      ...[...positiveView.matchAll(/^[ \t]*>[^\n]*\bOPTIONAL_REFERENCE_ONLY\b[^\n]*$/gm)].map((m) => [m.index, m.index + m[0].length]),
-      ...[...positiveView.matchAll(/\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]+?(?<!\\)\$/g)].map((m) => [m.index, m.index + m[0].length]),
+      ...(positiveView.includes('OPTIONAL_REFERENCE_ONLY')
+        ? [...positiveView.matchAll(/^[ \t]*>[^\n]*\bOPTIONAL_REFERENCE_ONLY\b[^\n]*$/gm)].map((m) => [m.index, m.index + m[0].length])
+        : []),
+      ...(positiveView.includes('$')
+        ? [...positiveView.matchAll(/\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]+?(?<!\\)\$/g)].map((m) => [m.index, m.index + m[0].length])
+        : []),
     ]);
-    for (const em of noInlineCodeOrMath.matchAll(/[A-Za-z][a-z,)][ \t]{0,4}(?:\u2014|---)[ \t]{0,4}[a-z]/g)) {
-      pushPurity(
-        doc.rel,
-        lineOf(em.index),
-        'S5_prose_em_dash',
-        em[0],
-        'Avoid M1 narrative em-dashes (— / ---) in positive English prose rules (Columns 0–6)'
-      );
+    if (noInlineCodeOrMath.includes('\u2014') || noInlineCodeOrMath.includes('---')) {
+      for (const em of noInlineCodeOrMath.matchAll(/[A-Za-z][a-z,)][ \t]{0,4}(?:\u2014|---)[ \t]{0,4}[a-z]/g)) {
+        pushPurity(
+          doc.rel,
+          lineOf(em.index),
+          'S5_prose_em_dash',
+          em[0],
+          'Avoid M1 narrative em-dashes (— / ---) in positive English prose rules (Columns 0–6)'
+        );
+      }
     }
 
     // 3. Process log leakage in main clean style Markdown
-    for (const pm of noInlineCodeOrMath.matchAll(PROCESS_LOG_LEAK_RE)) {
-      pushPurity(
-        doc.rel,
-        lineOf(pm.index),
-        'S5_process_log_leak',
-        pm[0],
-        `Internal process-log artifact "${pm[0]}" leaked into clean style Markdown; keep process records inside work/02-style/process/`
-      );
+    if (/step-complete|corpus-registry|OCR|WS-/i.test(noInlineCodeOrMath)) {
+      for (const pm of noInlineCodeOrMath.matchAll(PROCESS_LOG_LEAK_RE)) {
+        pushPurity(
+          doc.rel,
+          lineOf(pm.index),
+          'S5_process_log_leak',
+          pm[0],
+          `Internal process-log artifact "${pm[0]}" leaked into clean style Markdown; keep process records inside work/02-style/process/`
+        );
+      }
     }
 
     // 4. Rigid sentence-count / forced paragraph-tail limitation mandates
-    for (const rm of noInlineCodeOrMath.matchAll(RIGID_FORMULAIC_MANDATE_RE)) {
-      pushPurity(
-        doc.rel,
-        lineOf(rm.index),
-        'S5_rigid_formulaic_mandate',
-        rm[0],
-        `Rigid formulaic rule "${rm[0]}" is forbidden (never mandate fixed sentence counts per paragraph or forced paragraph-end limitations)`
-      );
+    if (/每段|固定|段尾|paragraph/i.test(noInlineCodeOrMath)) {
+      for (const rm of noInlineCodeOrMath.matchAll(RIGID_FORMULAIC_MANDATE_RE)) {
+        pushPurity(
+          doc.rel,
+          lineOf(rm.index),
+          'S5_rigid_formulaic_mandate',
+          rm[0],
+          `Rigid formulaic rule "${rm[0]}" is forbidden (never mandate fixed sentence counts per paragraph or forced paragraph-end limitations)`
+        );
+      }
     }
   }
 
@@ -13233,14 +14260,14 @@ function isSpineTexFile(relPath) {
   return /^(?:main|paper|manuscript|00[-_].*|.*(?:title|abstract|intro|introduction|conclu|conclusion|discussion).*)\.tex$/i.test(base);
 }
 
-function validateRevisionContractV11(contract, snapshotDirAbs) {
+export function validateRevisionContractV11(contract, snapshotDirAbs) {
   const errors = [];
   const warnings = [];
   if (!isPlainObject(contract)) {
     return { valid: false, errors: ['[CONTRACT_INVALID_JSON] Contract must be a plain object'], warnings };
   }
-  if (contract.contractVersion !== '1.1') {
-    errors.push(`[CONTRACT_VERSION_MISMATCH] Expected contractVersion === "1.1", got "${contract.contractVersion ?? ''}"`);
+  if (contract.contractVersion !== '1.1' && contract.contractVersion !== '1.2') {
+    errors.push(`[CONTRACT_VERSION_MISMATCH] Expected contractVersion === "1.1" or "1.2", got "${contract.contractVersion ?? ''}"`);
   }
   const reviewMode = contract.reviewMode;
   if (reviewMode !== 'normal' && reviewMode !== 'review') {
@@ -13285,6 +14312,8 @@ function validateRevisionContractV11(contract, snapshotDirAbs) {
     return { valid: false, reviewMode, scopeMode, errors, warnings };
   }
 
+  const isPureReportOnly = reqs.every((r) => isPlainObject(r) && r.action === 'report_only');
+
   const seenIds = new Set();
   const snapshotCache = new Map();
   const readSnapshotNormalized = (relFile) => {
@@ -13298,6 +14327,192 @@ function validateRevisionContractV11(contract, snapshotDirAbs) {
     snapshotCache.set(relFile, content);
     return content;
   };
+
+  if (contract.consistencyLockPath !== undefined && contract.consistencyLockPath !== null && contract.consistencyLockPath !== '') {
+    const normLockRel = normalizeContractRelPath(contract.consistencyLockPath);
+    if (!normLockRel) {
+      errors.push(`[INVALID_ALLOWED_FILE_PATH] Unsafe consistencyLockPath: "${String(contract.consistencyLockPath)}"`);
+    }
+  }
+
+  if (contract.companionTargets !== undefined) {
+    if (!Array.isArray(contract.companionTargets)) {
+      errors.push('[INVALID_ALLOWED_FILE_PATH] companionTargets must be an array');
+    } else {
+      for (const rawCt of contract.companionTargets) {
+        const normCt = normalizeContractRelPath(rawCt);
+        if (!normCt || !/\.tex$/i.test(normCt)) {
+          errors.push(`[INVALID_ALLOWED_FILE_PATH] Unsafe or non-.tex path in companionTargets: "${String(rawCt)}"`);
+        } else if (TEMPLATE_MACRO_EXT_RE.test(normCt)) {
+          errors.push(`[FORBIDDEN_TEMPLATE_EDIT] Template file "${normCt}" is forbidden in companionTargets`);
+        } else if (!allowedNewFilesSet.has(normCt) && readSnapshotNormalized(normCt) === null) {
+          errors.push(`[ANCHOR_FILE_NOT_FOUND] companionTarget "${normCt}" does not exist in baseline snapshot`);
+        }
+      }
+    }
+  }
+
+  if (contract.syncAllowedFiles !== undefined) {
+    if (!Array.isArray(contract.syncAllowedFiles)) {
+      errors.push('[INVALID_ALLOWED_FILE_PATH] syncAllowedFiles must be an array');
+    } else {
+      if (isPureReportOnly && contract.syncAllowedFiles.length > 0) {
+        errors.push('[REPORT_ONLY_SIX_ZERO_VIOLATION] syncAllowedFiles must be empty when all requestedChanges are report_only');
+      }
+      for (const rawSf of contract.syncAllowedFiles) {
+        const normSf = normalizeContractRelPath(rawSf);
+        if (!normSf || !/\.tex$/i.test(normSf)) {
+          errors.push(`[INVALID_ALLOWED_FILE_PATH] Unsafe or non-.tex path in syncAllowedFiles: "${String(rawSf)}"`);
+        } else if (TEMPLATE_MACRO_EXT_RE.test(normSf)) {
+          errors.push(`[FORBIDDEN_TEMPLATE_EDIT] Template file "${normSf}" is forbidden in syncAllowedFiles`);
+        } else if (!allowedNewFilesSet.has(normSf) && readSnapshotNormalized(normSf) === null) {
+          errors.push(`[ANCHOR_FILE_NOT_FOUND] syncAllowedFile "${normSf}" does not exist in baseline snapshot`);
+        }
+      }
+    }
+  }
+
+  if (contract.globalConsistencyRules !== undefined) {
+    if (!Array.isArray(contract.globalConsistencyRules)) {
+      errors.push('[CONTRACT_INVALID_JSON] globalConsistencyRules must be an array');
+    } else {
+      if (isPureReportOnly && contract.globalConsistencyRules.length > 0) {
+        errors.push('[REPORT_ONLY_SIX_ZERO_VIOLATION] globalConsistencyRules must be empty when all requestedChanges are report_only');
+      }
+      const allowedRuleKinds = new Set(['term', 'symbol', 'upright_entity', 'hyphen', 'acronym', 'dedup_callback']);
+      const dangerousRuleTexRe = DANGEROUS_TEX_PRIMITIVE_RE;
+      for (let gi = 0; gi < contract.globalConsistencyRules.length; gi++) {
+        const gr = contract.globalConsistencyRules[gi];
+        if (
+          !isPlainObject(gr) ||
+          !allowedRuleKinds.has(String(gr.kind || '')) ||
+          typeof gr.from !== 'string' ||
+          !gr.from.trim() ||
+          typeof gr.to !== 'string' ||
+          !gr.to.trim()
+        ) {
+          errors.push(
+            `[CONTRACT_INVALID_JSON] globalConsistencyRules[${gi}] must have valid kind in term|symbol|upright_entity|hyphen|acronym|dedup_callback and non-empty from/to`
+          );
+          continue;
+        }
+        if (gr.from.length > 240 || gr.to.length > 240) {
+          errors.push(`[CONTRACT_INVALID_JSON] globalConsistencyRules[${gi}] from/to exceeds 240-char atomic consistency limit`);
+        }
+        if (dangerousRuleTexRe.test(gr.from) || dangerousRuleTexRe.test(gr.to)) {
+          errors.push(`[FORBIDDEN_TEMPLATE_EDIT] globalConsistencyRules[${gi}] contains forbidden TeX primitive`);
+        }
+        if (gr.files !== undefined) {
+          if (!Array.isArray(gr.files)) {
+            errors.push(`[INVALID_ALLOWED_FILE_PATH] globalConsistencyRules[${gi}].files must be an array`);
+          } else {
+            for (const gf of gr.files) {
+              if (!normalizeContractRelPath(gf)) {
+                errors.push(`[INVALID_ALLOWED_FILE_PATH] globalConsistencyRules[${gi}].files contains unsafe path "${String(gf)}"`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const isValidWordEnvelopeTargetSpec = (rawSpec) => {
+    if (typeof rawSpec !== 'string') return false;
+    const trimmed = rawSpec.trim();
+    if (!trimmed || trimmed.length > 160) return false;
+    if (trimmed === '__proto__' || trimmed === 'constructor' || trimmed === 'prototype') return false;
+    if (CANONICAL_CHAPTER_KEYS.includes(trimmed.toLowerCase())) return true;
+    if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(trimmed)) return true;
+    const normRel = normalizeContractRelPath(trimmed);
+    return Boolean(normRel && /\.tex$/i.test(normRel) && !TEMPLATE_MACRO_EXT_RE.test(normRel));
+  };
+
+  if (contract.chapterWordOverrides !== undefined) {
+    if (!isPlainObject(contract.chapterWordOverrides)) {
+      errors.push('[CONTRACT_INVALID_JSON] chapterWordOverrides must be an object');
+    } else {
+      const ovEntries = Object.entries(contract.chapterWordOverrides);
+      if (isPureReportOnly && ovEntries.length > 0) {
+        errors.push('[REPORT_ONLY_SIX_ZERO_VIOLATION] chapterWordOverrides must be empty when all requestedChanges are report_only');
+      }
+      for (const [ovKey, ovVal] of ovEntries) {
+        if (!isValidWordEnvelopeTargetSpec(ovKey)) {
+          errors.push(
+            `[CONTRACT_INVALID_JSON] chapterWordOverrides key "${String(ovKey)}" must be a canonical chapter key, chapter slug, or safe relative .tex path`
+          );
+          continue;
+        }
+        if (!isPlainObject(ovVal)) {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"] must be an object`);
+          continue;
+        }
+        const hasMin = ovVal.minWords !== undefined;
+        const hasMax = ovVal.maxWords !== undefined;
+        const hasRatio = ovVal.maxRatio !== undefined;
+        if (!hasMin && !hasMax && !hasRatio) {
+          errors.push(
+            `[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"] must specify at least one of minWords, maxWords, or maxRatio`
+          );
+        }
+        if (hasMin && (typeof ovVal.minWords !== 'number' || !Number.isFinite(ovVal.minWords) || ovVal.minWords < 0)) {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"].minWords must be a finite number >= 0`);
+        }
+        if (hasMax && (typeof ovVal.maxWords !== 'number' || !Number.isFinite(ovVal.maxWords) || ovVal.maxWords < 0)) {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"].maxWords must be a finite number >= 0`);
+        }
+        if (
+          hasMin &&
+          hasMax &&
+          typeof ovVal.minWords === 'number' &&
+          typeof ovVal.maxWords === 'number' &&
+          ovVal.maxWords < ovVal.minWords
+        ) {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"].maxWords must be >= minWords`);
+        }
+        if (
+          hasRatio &&
+          (typeof ovVal.maxRatio !== 'number' || !Number.isFinite(ovVal.maxRatio) || ovVal.maxRatio <= 0 || ovVal.maxRatio > 5.0)
+        ) {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"].maxRatio must be a finite number in (0, 5.0]`);
+        }
+        if (ovVal.reason !== undefined && typeof ovVal.reason !== 'string') {
+          errors.push(`[CONTRACT_INVALID_JSON] chapterWordOverrides["${ovKey}"].reason must be a string`);
+        }
+      }
+    }
+  }
+
+  if (contract.consistencySyncDecisionId !== undefined && contract.consistencySyncDecisionId !== null) {
+    if (
+      typeof contract.consistencySyncDecisionId !== 'string' ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(contract.consistencySyncDecisionId.trim()) ||
+      FORBIDDEN_OBJECT_KEYS.has(contract.consistencySyncDecisionId.trim())
+    ) {
+      errors.push('[CONTRACT_INVALID_JSON] consistencySyncDecisionId must be a valid non-empty decision ID string');
+    }
+  }
+
+  if (contract.amendmentHistory !== undefined) {
+    if (!Array.isArray(contract.amendmentHistory)) {
+      errors.push('[CONTRACT_INVALID_JSON] amendmentHistory must be an array');
+    } else {
+      for (let ai = 0; ai < contract.amendmentHistory.length; ai++) {
+        const ah = contract.amendmentHistory[ai];
+        if (
+          !isPlainObject(ah) ||
+          typeof ah.decisionId !== 'string' ||
+          !/^[A-Za-z0-9._:-]{1,128}$/.test(ah.decisionId.trim()) ||
+          typeof ah.prevContractSha256 !== 'string' ||
+          !/^[0-9a-f]{64}$/i.test(ah.prevContractSha256.trim())
+        ) {
+          errors.push(
+            `[CONTRACT_INVALID_JSON] amendmentHistory[${ai}] must be an object with a valid decisionId and 64-hex prevContractSha256`
+          );
+        }
+      }
+    }
+  }
 
   for (let idx = 0; idx < reqs.length; idx++) {
     const req = reqs[idx];
@@ -13316,9 +14531,45 @@ function validateRevisionContractV11(contract, snapshotDirAbs) {
       errors.push(`[EMPTY_REQUEST_VERBATIM] ${cid || `item[${idx}]`} must have non-empty requestVerbatim`);
     }
 
+    if (req.origin !== undefined) {
+      if (
+        req.origin !== 'reviewer_comment' &&
+        req.origin !== 'user_request' &&
+        req.origin !== 'author_approved_unplanned'
+      ) {
+        errors.push(
+          `[CONTRACT_INVALID_JSON] ${cid} origin must be "reviewer_comment" | "user_request" | "author_approved_unplanned" (got "${String(req.origin)}")`
+        );
+      }
+    }
+    if (req.requiresReviewerResponse !== undefined && typeof req.requiresReviewerResponse !== 'boolean') {
+      errors.push(`[CONTRACT_INVALID_JSON] ${cid} requiresReviewerResponse must be a boolean`);
+    }
+    if (req.approvalDecisionId !== undefined && req.approvalDecisionId !== null) {
+      if (
+        typeof req.approvalDecisionId !== 'string' ||
+        !/^[A-Za-z0-9._:-]{1,128}$/.test(req.approvalDecisionId.trim()) ||
+        FORBIDDEN_OBJECT_KEYS.has(req.approvalDecisionId.trim())
+      ) {
+        errors.push(`[CONTRACT_INVALID_JSON] ${cid} approvalDecisionId must be a valid non-empty decision ID string`);
+      }
+    }
+
+    if (req.allowSectionWordExpansion !== undefined) {
+      if (
+        !Array.isArray(req.allowSectionWordExpansion) ||
+        req.allowSectionWordExpansion.some((sec) => !isValidWordEnvelopeTargetSpec(sec))
+      ) {
+        errors.push(
+          `[CONTRACT_INVALID_JSON] ${cid} allowSectionWordExpansion must be an array of canonical chapter keys, chapter slugs, or safe relative .tex paths`
+        );
+      }
+    }
+
     const action = req.action;
     if (action === 'report_only') {
       const auxArr = req.allowedAuxiliaryFiles ?? [];
+      const expArr = req.allowSectionWordExpansion ?? [];
       const sixZeroOk =
         (req.operation ?? 'none') === 'none' &&
         Array.isArray(req.allowedFiles) &&
@@ -13327,6 +14578,8 @@ function validateRevisionContractV11(contract, snapshotDirAbs) {
         req.allowedLocations.length === 0 &&
         Array.isArray(auxArr) &&
         auxArr.length === 0 &&
+        Array.isArray(expArr) &&
+        expArr.length === 0 &&
         req.allowBibChange === false &&
         req.allowFigureChange === false &&
         req.allowLinkedSectionChange === false;
@@ -13417,6 +14670,42 @@ function validateRevisionContractV11(contract, snapshotDirAbs) {
   }
 
   return { valid: errors.length === 0, reviewMode, scopeMode, errors, warnings };
+}
+
+function loadAndParseConsistencyLock(lockSpec, root, label = '--consistency-lock') {
+  const lockAbs = resolveInsideWorkspace(lockSpec, root, label, { mustExist: true });
+  const info = inspectSafeSourcePath(lockAbs, root, label);
+  if (!info.isFile) throw usageError(`${label}: expected a JSON or Markdown file`);
+  const rawFileText = readText(info.realPath);
+  const trimmed = rawFileText.trim();
+  const rawJsonText =
+    trimmed.startsWith('{') || /\.json$/i.test(lockAbs)
+      ? trimmed
+      : extractLastJsonCodeBlockLinear(rawFileText);
+
+  if (!rawJsonText) {
+    return {
+      lockAbs,
+      rawJsonText: null,
+      lockSha256: null,
+      lockObj: null,
+      parseError: `[CONSISTENCY_LOCK_INVALID_JSON] No JSON object found in "${relPosix(root, lockAbs)}"`,
+    };
+  }
+  const normalizedRaw = rawJsonText.replace(/\r\n?/g, '\n').trim();
+  const lockSha256 = crypto.createHash('sha256').update(normalizedRaw, 'utf8').digest('hex');
+  try {
+    const parsed = JSON.parse(normalizedRaw);
+    return { lockAbs, rawJsonText: normalizedRaw, lockSha256, lockObj: parsed, parseError: null };
+  } catch (err) {
+    return {
+      lockAbs,
+      rawJsonText: normalizedRaw,
+      lockSha256: null,
+      lockObj: null,
+      parseError: `[CONSISTENCY_LOCK_INVALID_JSON] Failed to parse consistency-lock JSON in "${relPosix(root, lockAbs)}": ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
 }
 
 function detectInheritedVenueFromDir(workingCopyAbs) {
@@ -13568,6 +14857,19 @@ function planDisjointRevisionShards(contract) {
     };
   });
 
+  const allReportOnly = reqs.length > 0 && reqs.every((r) => r.action === 'report_only');
+  if (!allReportOnly) {
+    const assignedBodyFiles = new Set(shards.flatMap((s) => s.files));
+    for (const extraList of [contract?.syncAllowedFiles, contract?.companionTargets]) {
+      for (const rawExtra of Array.isArray(extraList) ? extraList : []) {
+        const normExtra = normalizeContractRelPath(rawExtra);
+        if (normExtra && /\.tex$/i.test(normExtra) && !TEMPLATE_MACRO_EXT_RE.test(normExtra) && !assignedBodyFiles.has(normExtra)) {
+          spineFilesSet.add(normExtra);
+        }
+      }
+    }
+  }
+
   const spineShard =
     spineChangeIds.length > 0 || spineFilesSet.size > 0
       ? {
@@ -13578,7 +14880,6 @@ function planDisjointRevisionShards(contract) {
         }
       : null;
 
-  const allReportOnly = reqs.length > 0 && reqs.every((r) => r.action === 'report_only');
   return { allReportOnly, shards, spineShard, readOnlyChecks };
 }
 
@@ -13588,6 +14889,9 @@ function parseReviewerTokensFromContract(contract) {
   const reviewerTokens = [];
   const seen = new Set();
   for (const r of reqs) {
+    if (isPlainObject(r) && (r.origin === 'author_approved_unplanned' || r.requiresReviewerResponse === false)) {
+      continue;
+    }
     const rawRev = String(r?.reviewerId || '').trim();
     if (!rawRev) continue;
     if (/^(?:editor|associate\s+editor|area\s+chair|ae|eic|meta[- ]?reviewer)\b/i.test(rawRev)) {
@@ -13607,23 +14911,137 @@ function parseReviewerTokensFromContract(contract) {
   return { hasEditor, reviewerTokens };
 }
 
+function loadAndParseAmendmentPayload(amendSpec, root, label = '--amend-contract') {
+  const amendAbs = resolveInsideWorkspace(amendSpec, root, label, { mustExist: true });
+  const info = inspectSafeSourcePath(amendAbs, root, label);
+  if (!info.isFile) throw usageError(`${label}: expected a JSON or Markdown file`);
+  const rawFileText = readText(info.realPath);
+  const trimmed = rawFileText.trim();
+  const rawJsonText =
+    trimmed.startsWith('{') || /\.json$/i.test(amendAbs)
+      ? trimmed
+      : extractLastJsonCodeBlockLinear(rawFileText);
+  if (!rawJsonText) {
+    return {
+      amendAbs,
+      payload: null,
+      parseError: `[CONTRACT_INVALID_JSON] No JSON object found in "${relPosix(root, amendAbs)}"`,
+    };
+  }
+  try {
+    const parsed = JSON.parse(rawJsonText.replace(/\r\n?/g, '\n').trim());
+    if (!isPlainObject(parsed)) {
+      return {
+        amendAbs,
+        payload: null,
+        parseError: `[CONTRACT_INVALID_JSON] Expected JSON object in "${relPosix(root, amendAbs)}"`,
+      };
+    }
+    return { amendAbs, payload: parsed, parseError: null };
+  } catch {
+    return {
+      amendAbs,
+      payload: null,
+      parseError: `[CONTRACT_INVALID_JSON] Malformed JSON in "${relPosix(root, amendAbs)}"`,
+    };
+  }
+}
+
+function loadWorkspaceAuthorDecisionsSafe(authorDecisionsPath, directObj, root, autoDefault = false) {
+  if (isPlainObject(directObj) && !authorDecisionsPath) {
+    return { obj: directObj, parseError: null };
+  }
+  const effectiveSpec =
+    typeof authorDecisionsPath === 'string' && authorDecisionsPath.trim()
+      ? authorDecisionsPath.trim()
+      : autoDefault
+        ? 'work/blackboard/author-decisions.json'
+        : null;
+  if (!effectiveSpec) return { obj: null, parseError: null };
+
+  const adAbs = resolveInsideWorkspace(effectiveSpec, root, '--author-decisions', { mustExist: false });
+  if (!adAbs) return { obj: null, parseError: null };
+
+  // Inspect even dangling symlinks via lstatSync before checking existsSync (CSO L2)
+  let hasEntry = false;
+  try {
+    fs.lstatSync(adAbs);
+    hasEntry = true;
+  } catch {
+    hasEntry = false;
+  }
+  if (!hasEntry) {
+    // Also verify deepest existing ancestor is inside workspace and not an escaping symlink
+    const deepestReal = resolveDeepestRealPath(adAbs);
+    const rootReal = resolveDeepestRealPath(root);
+    if (!isInside(rootReal, deepestReal)) {
+      throw usageError(`--author-decisions: symbolic link or junction escapes --cwd "${root}"`);
+    }
+    return { obj: null, parseError: null };
+  }
+  const adInfo = inspectSafeSourcePath(adAbs, root, '--author-decisions');
+  if (!adInfo.isFile) {
+    throw usageError(`--author-decisions: expected a JSON file ("${relPosix(root, adAbs)}")`);
+  }
+  const parsed = readJsonSafe(adInfo.realPath);
+  if (!isPlainObject(parsed)) {
+    return {
+      obj: null,
+      parseError: `[PLAN_APPROVAL_MISSING] Invalid JSON object in "${relPosix(root, adAbs)}"`,
+    };
+  }
+  return { obj: parsed, parseError: null };
+}
+
 export function revisionInit({
   cwd = process.cwd(),
   sourcePaperDir,
   allowExternalInput = false,
   contractPath,
+  sealContractFrom,
+  requirePlanApproval = false,
+  authorDecisionsPath,
+  authorDecisions = null,
+  amendContractPath,
+  decisionId,
   glossaryPath,
   mode,
   revisionMode,
   responseTemplatePath,
+  writingStandardsDir,
+  companionTex,
+  consistencyLockPath,
   workingCopyDir = 'work/09-revisions/working-copy',
   outPath,
 } = {}) {
+  assertCoordinatorOnlyRole('revision-init');
   if (!cwd || typeof cwd !== 'string') throw usageError('revision-init: --cwd is required');
   const root = path.resolve(cwd);
   if (hasWindowsAdsStream(cwd, root)) throw usageError('revision-init: NTFS alternate data stream paths are rejected');
   if (!fs.existsSync(root)) throw usageError(`revision-init: --cwd not found "${cwd}"`);
-  if (!sourcePaperDir) throw usageError('revision-init: --source-paper-dir is required');
+  if (contractPath && sealContractFrom) {
+    throw usageError('revision-init: --contract and --seal-contract-from are mutually exclusive');
+  }
+  if (amendContractPath && (contractPath || sealContractFrom)) {
+    throw usageError('revision-init: --amend-contract is mutually exclusive with --contract and --seal-contract-from');
+  }
+  const isAmendMode = Boolean(amendContractPath);
+
+  let effectiveSourcePaperDir = sourcePaperDir;
+  let effectiveAllowExternalInput = Boolean(allowExternalInput);
+  if (!effectiveSourcePaperDir && (sealContractFrom || consistencyLockPath || isAmendMode)) {
+    const existingMeta = readJsonSafe(path.join(root, 'work', '09-revisions', 'baseline', 'source-tree-sha256.json'));
+    const existingRm = readJsonSafe(path.join(root, 'work', 'blackboard', 'resources-manifest.json'));
+    if (isPlainObject(existingMeta) && typeof existingMeta.sourcePaperDir === 'string' && existingMeta.sourcePaperDir.trim()) {
+      effectiveSourcePaperDir = existingMeta.sourcePaperDir.trim();
+    } else if (isPlainObject(existingRm) && typeof existingRm.source_paper_dir === 'string' && existingRm.source_paper_dir.trim()) {
+      effectiveSourcePaperDir = existingRm.source_paper_dir.trim();
+    }
+    if (!effectiveAllowExternalInput && isPlainObject(existingRm) && existingRm.source_paper_external === true) {
+      effectiveAllowExternalInput = true;
+    }
+  }
+  if (!effectiveSourcePaperDir) throw usageError('revision-init: --source-paper-dir is required');
 
   const rawModeVal = mode !== undefined && mode !== null && mode !== '' ? mode : revisionMode;
   if (rawModeVal !== undefined && rawModeVal !== null && rawModeVal !== '') {
@@ -13634,8 +15052,8 @@ export function revisionInit({
   }
   const effectiveModeArg = rawModeVal;
 
-  const srcInfo = resolveReadOnlySourceEntry(sourcePaperDir, root, '--source-paper-dir', {
-    allowExternalInput,
+  const srcInfo = resolveReadOnlySourceEntry(effectiveSourcePaperDir, root, '--source-paper-dir', {
+    allowExternalInput: effectiveAllowExternalInput,
     expectDir: true,
   });
   const wcSpec = workingCopyDir || 'work/09-revisions/working-copy';
@@ -13650,16 +15068,32 @@ export function revisionInit({
   if (outPath) {
     const outTargetAbs = resolveInsideWorkspace(outPath, root, '--out');
     const canonicalContractAbs = path.join(root, 'work', '09-revisions', 'revision-contract.json');
-    const sameAsContract =
+    const canonicalLockAbs = path.join(root, 'work', '09-revisions', 'consistency-lock.json');
+    const canonicalBbDecisionsAbs = path.join(root, 'work', 'blackboard', 'author-decisions.json');
+    const canonicalIntakeDecisionsAbs = path.join(root, 'work', '00-intake', 'author-decisions.json');
+    const samePath = (a, b) =>
       process.platform === 'win32'
-        ? path.resolve(outTargetAbs).toLowerCase() === path.resolve(canonicalContractAbs).toLowerCase()
-        : path.resolve(outTargetAbs) === path.resolve(canonicalContractAbs);
-    if (sameAsContract || isInside(baselineAbs, outTargetAbs)) {
+        ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+        : path.resolve(a) === path.resolve(b);
+    if (
+      samePath(outTargetAbs, canonicalContractAbs) ||
+      samePath(outTargetAbs, canonicalLockAbs) ||
+      samePath(outTargetAbs, canonicalBbDecisionsAbs) ||
+      samePath(outTargetAbs, canonicalIntakeDecisionsAbs) ||
+      isInside(baselineAbs, outTargetAbs)
+    ) {
       throw usageError(
-        'revision-init: --out cannot target TCB path work/09-revisions/revision-contract.json or work/09-revisions/baseline/** (revision-init persists the validated contract automatically)'
+        'revision-init: --out cannot target TCB path work/09-revisions/revision-contract.json, work/09-revisions/consistency-lock.json, work/blackboard/author-decisions.json, or work/09-revisions/baseline/**'
       );
     }
   }
+
+  const resolvedDecisions = loadWorkspaceAuthorDecisionsSafe(
+    authorDecisionsPath,
+    authorDecisions,
+    root,
+    Boolean(requirePlanApproval || isAmendMode)
+  );
 
   if (
     isInside(srcInfo.realPath, workingCopyAbs) ||
@@ -13675,7 +15109,7 @@ export function revisionInit({
   let glossaryInfo = null;
   if (glossaryPath) {
     glossaryInfo = resolveReadOnlySourceEntry(glossaryPath, root, '--glossary', {
-      allowExternalInput,
+      allowExternalInput: effectiveAllowExternalInput,
       expectFile: true,
     });
   }
@@ -13683,9 +15117,18 @@ export function revisionInit({
   let explicitRespTplInfo = null;
   if (responseTemplatePath) {
     explicitRespTplInfo = resolveReadOnlySourceEntry(responseTemplatePath, root, '--response-template', {
-      allowExternalInput,
+      allowExternalInput: effectiveAllowExternalInput,
     });
   }
+
+  const writingStandards = callSubmoduleSafe(() =>
+    discoverWritingStandardsPackage({
+      cwd: root,
+      sourcePaperDir: srcInfo.realPath,
+      explicitDir: writingStandardsDir,
+      allowExternalInput: effectiveAllowExternalInput,
+    })
+  );
 
   const slug = pluginSlug();
   if (
@@ -13702,9 +15145,18 @@ export function revisionInit({
 
   const errors = [];
   const warnings = [];
+  if (resolvedDecisions.parseError && (requirePlanApproval || isAmendMode)) {
+    errors.push(resolvedDecisions.parseError);
+  }
 
   // Scan sourcePaperDir (read-only)
-  const sourceWalk = walkSafeReadOnlyTree(srcInfo.abs, srcInfo.realPath, root, allowExternalInput, '--source-paper-dir');
+  const sourceWalk = walkSafeReadOnlyTree(
+    srcInfo.abs,
+    srcInfo.realPath,
+    root,
+    effectiveAllowExternalInput,
+    '--source-paper-dir'
+  );
   const sourceRecords = sourceWalk.map((entry) => {
     const buf = fs.readFileSync(entry.realPath);
     const enc = inspectBufferEncodingAndEol(buf);
@@ -13745,7 +15197,14 @@ export function revisionInit({
     }
   }
 
-  const wcNeedsClone = !sameInitializedSource || !fs.existsSync(wcTreeJsonAbs) || walkFiles(workingCopyAbs).length === 0;
+  // STRICT ZERO-OVERWRITE INVARIANT (AC-160-20): never re-clone or touch working-copy/ during --amend-contract!
+  const wcNeedsClone =
+    !isAmendMode && (!sameInitializedSource || !fs.existsSync(wcTreeJsonAbs) || walkFiles(workingCopyAbs).length === 0);
+  if (isAmendMode && (!fs.existsSync(snapshotAbs) || !fs.existsSync(workingCopyAbs))) {
+    errors.push(
+      '[CONTRACT_INVALID_JSON] --amend-contract requires an already initialized revision workspace (work/09-revisions/baseline/snapshot and working-copy)'
+    );
+  }
   if (wcNeedsClone && errors.length === 0) {
     fs.mkdirSync(baselineAbs, { recursive: true });
     fs.mkdirSync(snapshotAbs, { recursive: true });
@@ -13821,15 +15280,104 @@ export function revisionInit({
   rmObj.source_paper_external = !srcInfo.insideRoot;
   rmObj.locked_revision_folder_name = lockedRevisionFolderName;
 
-  // Detect mainTex and inheritedVenue from workingCopyAbs
-  const { mainTex, inheritedVenue } = detectInheritedVenueFromDir(workingCopyAbs);
+  // Detect mainTex and inheritedVenue from workingCopyAbs (falling back to srcInfo.realPath if workingCopy was missing on error path)
+  const venueProbeDir = fs.existsSync(workingCopyAbs) && walkFiles(workingCopyAbs, { exts: /\.tex$/i }).length > 0 ? workingCopyAbs : srcInfo.realPath;
+  const { mainTex, inheritedVenue } = detectInheritedVenueFromDir(venueProbeDir);
 
-  // Load contract if provided
+  // Discover companionTargets & extract baseline-profile.json / baseline-style-profile.json
+  let companionTargets = fs.existsSync(snapshotAbs)
+    ? callSubmoduleSafe(() =>
+        discoverCompanionTexTargets({
+          snapshotDir: snapshotAbs,
+          mainTexRel: mainTex,
+          explicitCompanions: companionTex,
+        })
+      )
+    : [];
+
+  // Load, seal, or atomically amend contract (`--contract`, `--seal-contract-from`, or `--amend-contract`)
+  const effectiveContractSpec = sealContractFrom || contractPath;
+  const contractFlagLabel = sealContractFrom ? '--seal-contract-from' : '--contract';
+  const canonicalContractAbs = path.join(root, 'work', '09-revisions', 'revision-contract.json');
   let loadedContract = null;
   let contractSha256 = null;
   let contractValidated = false;
-  if (contractPath) {
-    const parsedC = loadAndParseRevisionContract(contractPath, root, '--contract');
+  let sealedContractPath = null;
+  let sealedFrom = null;
+  let amended = false;
+  let amendmentRecord = null;
+
+  if (isAmendMode) {
+    const parsedAmend = loadAndParseAmendmentPayload(amendContractPath, root, '--amend-contract');
+    if (isInside(baselineAbs, parsedAmend.amendAbs)) {
+      throw usageError('revision-init: --amend-contract cannot target baseline TCB directory work/09-revisions/baseline/**');
+    }
+    if (parsedAmend.parseError) {
+      errors.push(parsedAmend.parseError);
+    } else if (!fs.existsSync(canonicalContractAbs)) {
+      errors.push(
+        '[CONTRACT_INVALID_JSON] --amend-contract requires an existing sealed contract at work/09-revisions/revision-contract.json'
+      );
+    } else {
+      const existingParsed = loadAndParseRevisionContract('work/09-revisions/revision-contract.json', root, 'revision-contract.json');
+      if (existingParsed.parseError) {
+        errors.push(existingParsed.parseError);
+      } else {
+        const amendRes = callSubmoduleSafe(() =>
+          applyAtomicContractAmendment({
+            existingContract: existingParsed.contract,
+            existingRawJsonText: existingParsed.rawJsonText,
+            amendmentPayload: parsedAmend.payload,
+            authorDecisions: resolvedDecisions.obj,
+            overrideDecisionId: decisionId,
+          })
+        );
+        if (!amendRes.ok) {
+          errors.push(...(amendRes.errors || ['[AMENDMENT_MISSING_AUTHOR_APPROVAL] Contract amendment rejected']));
+        } else {
+          loadedContract = amendRes.nextContract;
+          const vRes = validateRevisionContractV11(loadedContract, snapshotAbs);
+          errors.push(...vRes.errors);
+          warnings.push(...vRes.warnings);
+          let planOk = true;
+          if (requirePlanApproval) {
+            const pRes = callSubmoduleSafe(() =>
+              validateContractPlanApprovals({
+                contract: loadedContract,
+                authorDecisions: resolvedDecisions.obj,
+                requirePlanApproval: true,
+              })
+            );
+            if (!pRes.valid) {
+              errors.push(...pRes.errors);
+              planOk = false;
+            }
+          }
+          contractValidated = vRes.valid && planOk && errors.length === 0;
+          if (contractValidated) {
+            if (Array.isArray(loadedContract.companionTargets)) {
+              for (const ct of loadedContract.companionTargets) {
+                const normCt = normalizeContractRelPath(ct);
+                if (normCt && /\.tex$/i.test(normCt) && !companionTargets.some((x) => x.toLowerCase() === normCt.toLowerCase())) {
+                  companionTargets.push(normCt);
+                }
+              }
+            }
+            assertSafeOutputTarget(canonicalContractAbs, path.join(root, 'work', '09-revisions'), root, 'revision-contract.json');
+            atomicWriteFile(canonicalContractAbs, `${amendRes.serializedJsonText}\n`);
+            contractSha256 = amendRes.nextContractSha256;
+            sealedContractPath = relPosix(root, canonicalContractAbs);
+            amended = true;
+            amendmentRecord = amendRes.amendmentRecord;
+          }
+        }
+      }
+    }
+  } else if (effectiveContractSpec) {
+    const parsedC = loadAndParseRevisionContract(effectiveContractSpec, root, contractFlagLabel);
+    if (sealContractFrom && isInside(baselineAbs, parsedC.contractAbs)) {
+      throw usageError('revision-init: --seal-contract-from cannot target baseline TCB directory work/09-revisions/baseline/**');
+    }
     contractSha256 = parsedC.contractSha256;
     if (parsedC.parseError) {
       errors.push(parsedC.parseError);
@@ -13838,16 +15386,121 @@ export function revisionInit({
       const vRes = validateRevisionContractV11(loadedContract, snapshotAbs);
       errors.push(...vRes.errors);
       warnings.push(...vRes.warnings);
-      contractValidated = vRes.valid;
-      if (contractValidated) {
-        const canonicalContractAbs = path.join(root, 'work', '09-revisions', 'revision-contract.json');
+      const planRes = callSubmoduleSafe(() =>
+        validateContractPlanApprovals({
+          contract: loadedContract,
+          authorDecisions: resolvedDecisions.obj,
+          requirePlanApproval: Boolean(requirePlanApproval),
+        })
+      );
+      if (!planRes.valid) {
+        errors.push(...planRes.errors);
+      }
+      contractValidated = vRes.valid && planRes.valid;
+      if (contractValidated && Array.isArray(loadedContract.companionTargets)) {
+        for (const ct of loadedContract.companionTargets) {
+          const normCt = normalizeContractRelPath(ct);
+          if (normCt && /\.tex$/i.test(normCt) && !companionTargets.some((x) => x.toLowerCase() === normCt.toLowerCase())) {
+            companionTargets.push(normCt);
+          }
+        }
+      }
+      if (contractValidated && errors.length === 0) {
         assertSafeOutputTarget(canonicalContractAbs, path.join(root, 'work', '09-revisions'), root, 'revision-contract.json');
-        if (path.resolve(parsedC.contractAbs) !== path.resolve(canonicalContractAbs)) {
+        const sameAsCanonical =
+          process.platform === 'win32'
+            ? path.resolve(parsedC.contractAbs).toLowerCase() === path.resolve(canonicalContractAbs).toLowerCase()
+            : path.resolve(parsedC.contractAbs) === path.resolve(canonicalContractAbs);
+        if (!sameAsCanonical) {
           atomicWriteFile(canonicalContractAbs, `${parsedC.rawJsonText}\n`);
+        }
+        sealedContractPath = relPosix(root, canonicalContractAbs);
+        if (sealContractFrom) {
+          sealedFrom = relPosix(root, parsedC.contractAbs);
         }
       }
     }
+  } else if (requirePlanApproval && fs.existsSync(canonicalContractAbs)) {
+    const existingParsed = loadAndParseRevisionContract('work/09-revisions/revision-contract.json', root, 'revision-contract.json');
+    if (existingParsed.parseError) {
+      errors.push(existingParsed.parseError);
+    } else {
+      const planRes = callSubmoduleSafe(() =>
+        validateContractPlanApprovals({
+          contract: existingParsed.contract,
+          authorDecisions: resolvedDecisions.obj,
+          requirePlanApproval: true,
+        })
+      );
+      if (!planRes.valid) {
+        errors.push(...planRes.errors);
+      }
+    }
   }
+
+  // Validate & seal --consistency-lock into work/09-revisions/consistency-lock.json (TCB)
+  let consistencyLockValidated = false;
+  let consistencyLockSha256 = null;
+  let sealedConsistencyLockPath = null;
+  if (consistencyLockPath) {
+    const parsedLock = loadAndParseConsistencyLock(consistencyLockPath, root, '--consistency-lock');
+    if (isInside(baselineAbs, parsedLock.lockAbs)) {
+      throw usageError('revision-init: --consistency-lock cannot target baseline TCB directory work/09-revisions/baseline/**');
+    }
+    consistencyLockSha256 = parsedLock.lockSha256;
+    if (parsedLock.parseError) {
+      errors.push(parsedLock.parseError);
+    } else {
+      const lockVal = callSubmoduleSafe(() => validateConsistencyLockSchema(parsedLock.lockObj));
+      errors.push(...lockVal.errors);
+      warnings.push(...lockVal.warnings);
+      consistencyLockValidated = lockVal.valid;
+      if (consistencyLockValidated && errors.length === 0) {
+        const canonicalLockAbs = path.join(root, 'work', '09-revisions', 'consistency-lock.json');
+        assertSafeOutputTarget(canonicalLockAbs, path.join(root, 'work', '09-revisions'), root, 'consistency-lock.json');
+        atomicWriteJson(canonicalLockAbs, lockVal.normalized || parsedLock.lockObj);
+        sealedConsistencyLockPath = relPosix(root, canonicalLockAbs);
+      }
+    }
+  }
+
+  // Persist dual baseline profile files (`baseline-profile.json` & `baseline-style-profile.json`)
+  let baselineProfile = null;
+  let baselineProfilePath = null;
+  if (fs.existsSync(snapshotAbs)) {
+    baselineProfile = callSubmoduleSafe(() =>
+      extractBaselineStyleProfile({
+        snapshotDir: snapshotAbs,
+        mainTexRel: mainTex,
+        companionTargets,
+        writingStandards,
+      })
+    );
+    if (errors.length === 0) {
+      const bpPrimaryAbs = path.join(baselineAbs, 'baseline-profile.json');
+      const bpAliasAbs = path.join(baselineAbs, 'baseline-style-profile.json');
+      assertSafeOutputTarget(bpPrimaryAbs, baselineAbs, root, 'baseline-profile.json');
+      assertSafeOutputTarget(bpAliasAbs, baselineAbs, root, 'baseline-style-profile.json');
+      atomicWriteJson(bpPrimaryAbs, baselineProfile);
+      atomicWriteJson(bpAliasAbs, baselineProfile);
+      baselineProfilePath = relPosix(root, bpPrimaryAbs);
+    }
+  }
+
+  const wsManifestEntry = baselineProfile
+    ? baselineProfile.writingStandards
+    : {
+        detected: Boolean(writingStandards.detected),
+        sourceDirRelOrAbs: writingStandards.sourceDirRelOrAbs ?? null,
+        autoDiscovered: Boolean(writingStandards.autoDiscovered),
+      };
+  rmObj.writing_standards = wsManifestEntry;
+  rmObj.writingStandards = wsManifestEntry;
+  if (wsManifestEntry.detected && wsManifestEntry.sourceDirRelOrAbs) {
+    rmObj.writing_standards_dir = wsManifestEntry.sourceDirRelOrAbs;
+  }
+  rmObj.companion_targets = companionTargets;
+  rmObj.companionTargets = companionTargets;
 
   const effectiveMode =
     (isPlainObject(loadedContract) && (loadedContract.reviewMode === 'normal' || loadedContract.reviewMode === 'review')
@@ -13983,9 +15636,77 @@ export function revisionInit({
     };
   }
 
+  // Pre-generate work/09-revisions/response-letter/manuscript-aux-labels.tex if .aux already exists in workingCopy or sourcePaperDir
+  let auxBridgeGenerated = false;
+  let auxBridgePath = null;
+  if (errors.length === 0) {
+    let auxRes = callSubmoduleSafe(() =>
+      buildManuscriptAuxBridge({
+        manuscriptDir: workingCopyAbs,
+        mainTexRel: mainTex,
+        companionTargets,
+      })
+    );
+    if (!auxRes.auxFound) {
+      auxRes = callSubmoduleSafe(() =>
+        buildManuscriptAuxBridge({
+          manuscriptDir: srcInfo.realPath,
+          mainTexRel: mainTex,
+          companionTargets,
+        })
+      );
+    }
+    const respLetterDirAbs = resolveInsideWorkspace('work/09-revisions/response-letter', root, 'response-letter');
+    if (auxRes.auxFound && (effectiveMode === 'review' || explicitRespTplInfo || auxRes.labels.length > 0 || auxRes.citations.length > 0 || fs.existsSync(respLetterDirAbs))) {
+      assertSafeOutputTarget(respLetterDirAbs, respLetterDirAbs, root, 'response-letter');
+      fs.mkdirSync(respLetterDirAbs, { recursive: true });
+      const auxDestAbs = path.join(respLetterDirAbs, 'manuscript-aux-labels.tex');
+      assertSafeOutputTarget(auxDestAbs, respLetterDirAbs, root, 'manuscript-aux-labels.tex');
+      atomicWriteFile(auxDestAbs, auxRes.texContent);
+      auxBridgeGenerated = true;
+      auxBridgePath = relPosix(root, auxDestAbs);
+    }
+  }
+
   rmObj.updated_at = nowIso();
   assertSafeOutputTarget(rmPath, bbDir, root, 'resources-manifest');
   atomicWriteJson(rmPath, rmObj);
+
+  if (errors.length === 0 && fs.existsSync(baselineAbs)) {
+    const baselineRmAbs = path.join(baselineAbs, 'resources-manifest.json');
+    assertSafeOutputTarget(baselineRmAbs, baselineAbs, root, 'baseline/resources-manifest.json');
+    atomicWriteJson(baselineRmAbs, {
+      schemaVersion: '1.0.0',
+      sourcePaperDir: srcRelOrAbs,
+      mainTex,
+      companionTargets,
+      writingStandards: wsManifestEntry,
+      lockedRevisionFolderName,
+      updatedAt: rmObj.updated_at,
+    });
+
+    for (const extraManifestRel of ['work/00-intake/resources-manifest.json', 'resources-manifest.json']) {
+      const extraAbs = path.join(root, ...extraManifestRel.split('/'));
+      if (fs.existsSync(extraAbs)) {
+        try {
+          const lst = fs.lstatSync(extraAbs);
+          if (lst.isFile() && !lst.isSymbolicLink()) {
+            const existingExtra = readJsonSafe(extraAbs);
+            if (isPlainObject(existingExtra)) {
+              existingExtra.writing_standards = wsManifestEntry;
+              existingExtra.writingStandards = wsManifestEntry;
+              existingExtra.companion_targets = companionTargets;
+              existingExtra.companionTargets = companionTargets;
+              assertSafeOutputTarget(extraAbs, path.dirname(extraAbs), root, extraManifestRel);
+              atomicWriteJson(extraAbs, existingExtra);
+            }
+          }
+        } catch {
+          /* ignore non-critical optional root manifest update */
+        }
+      }
+    }
+  }
 
   // Plan shards & update .accept-paper-swarm/ownership.json
   let allReportOnly = false;
@@ -14008,7 +15729,7 @@ export function revisionInit({
     }
   };
 
-  if (contractPath) {
+  if (effectiveContractSpec || isAmendMode) {
     if (contractValidated && loadedContract && errors.length === 0) {
       const planned = planDisjointRevisionShards(loadedContract);
       allReportOnly = planned.allReportOnly;
@@ -14099,10 +15820,22 @@ export function revisionInit({
     baselineDir: relPosix(root, baselineAbs),
     lockedRevisionFolderName,
     mainTex,
+    companionTargets,
+    writingStandards: wsManifestEntry,
+    baselineProfilePath,
     inheritedVenue,
     responseTemplate,
+    auxBridgeGenerated,
+    auxBridgePath,
     contractValidated,
     contractSha256,
+    sealedContractPath,
+    sealedFrom,
+    amended,
+    amendmentRecord,
+    consistencyLockValidated,
+    consistencyLockSha256,
+    sealedConsistencyLockPath,
     reviewMode: effectiveMode,
     scopeMode: effectiveScopeMode,
     allReportOnly,
@@ -14260,6 +15993,196 @@ function verifyInFileAnchorCorridors(baseTexNorm, revTexNorm, locsForFile, relFi
   return violations;
 }
 
+function verifyDualLayerConsistencyCorridors(baseTexNorm, revTexNorm, locsForFile, relFile, compiledRules) {
+  const baseLines = baseTexNorm.split('\n');
+  const revLines = revTexNorm.split('\n');
+  const hunks = computeDiffHunksLinear(baseLines, revLines);
+  const outOfAnchorHits = [];
+  const whitelistedHits = [];
+
+  if (hunks.length === 0) {
+    return { outOfAnchorHits, whitelistedHits };
+  }
+
+  if (!Array.isArray(locsForFile) || locsForFile.length === 0) {
+    for (const h of hunks) {
+      const baseSlice = baseLines.slice(h.baseStart, h.baseEnd).join('\n');
+      const workSlice = revLines.slice(h.cleanStart, h.cleanEnd).join('\n');
+      const lineNum = Math.min(revLines.length, h.cleanStart + 1);
+      const res = inspectOutOfAnchorConsistencyDiff({
+        relFile,
+        baseSlice,
+        workSlice,
+        compiledRules,
+      });
+      if (res.whitelisted) {
+        whitelistedHits.push({ file: relFile, line: lineNum, matchedRules: res.matchedRules });
+      } else {
+        outOfAnchorHits.push({
+          file: relFile,
+          line: lineNum,
+          excerpt: (revLines[h.cleanStart] || workSlice || baseSlice).replace(/\s+/g, ' ').trim().slice(0, 120),
+        });
+      }
+    }
+    if (outOfAnchorHits.length > 0) {
+      const wholeFileRes = inspectOutOfAnchorConsistencyDiff({
+        relFile,
+        baseSlice: baseTexNorm,
+        workSlice: revTexNorm,
+        compiledRules,
+      });
+      if (wholeFileRes.whitelisted) {
+        return {
+          outOfAnchorHits: [],
+          whitelistedHits: [{ file: relFile, line: outOfAnchorHits[0].line, matchedRules: wholeFileRes.matchedRules }],
+        };
+      }
+      return { outOfAnchorHits: [outOfAnchorHits[0]], whitelistedHits: [] };
+    }
+    return { outOfAnchorHits: [], whitelistedHits };
+  }
+
+  const rawIntervals = [];
+  for (const loc of locsForFile) {
+    const spans = findAnchorSpansLinear(baseTexNorm, loc);
+    if (spans.length === 1) {
+      const aBefore = typeof loc?.anchorBefore === 'string' ? loc.anchorBefore.replace(/\r\n?/g, '\n') : '';
+      const aAfter = typeof loc?.anchorAfter === 'string' ? loc.anchorAfter.replace(/\r\n?/g, '\n') : '';
+      rawIntervals.push({ start: spans[0][0], end: spans[0][1], aBefore, aAfter });
+    }
+  }
+  rawIntervals.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [];
+  for (const iv of rawIntervals) {
+    if (merged.length === 0 || iv.start > merged[merged.length - 1].end) {
+      merged.push({ ...iv });
+    } else if (iv.end > merged[merged.length - 1].end) {
+      merged[merged.length - 1].end = iv.end;
+      merged[merged.length - 1].aAfter = iv.aAfter;
+    }
+  }
+
+  const bLineStart = new Int32Array(baseLines.length);
+  const bLineEnd = new Int32Array(baseLines.length);
+  let charOff = 0;
+  for (let i = 0; i < baseLines.length; i++) {
+    bLineStart[i] = charOff;
+    bLineEnd[i] = charOff + baseLines[i].length;
+    charOff = bLineEnd[i] + 1;
+  }
+
+  for (const h of hunks) {
+    const hStart =
+      h.baseStart < h.baseEnd
+        ? bLineStart[h.baseStart]
+        : h.baseStart < baseLines.length
+          ? bLineStart[h.baseStart]
+          : baseTexNorm.length;
+    const hEnd = h.baseStart < h.baseEnd ? bLineEnd[h.baseEnd - 1] : hStart;
+    const baseSlice = baseLines.slice(h.baseStart, h.baseEnd).join('\n');
+    const workSlice = revLines.slice(h.cleanStart, h.cleanEnd).join('\n');
+    const lineNum = Math.min(revLines.length, h.cleanStart + 1);
+
+    const overlapping = merged.filter((iv) =>
+      hStart === hEnd ? iv.start <= hStart && hStart <= iv.end : iv.end > hStart && iv.start < hEnd
+    );
+
+    if (overlapping.length === 0) {
+      const res = inspectOutOfAnchorConsistencyDiff({
+        relFile,
+        baseSlice,
+        workSlice,
+        compiledRules,
+      });
+      if (res.whitelisted) {
+        whitelistedHits.push({ file: relFile, line: lineNum, matchedRules: res.matchedRules });
+      } else {
+        outOfAnchorHits.push({
+          file: relFile,
+          line: lineNum,
+          excerpt: (revLines[h.cleanStart] || workSlice || baseSlice).replace(/\s+/g, ' ').trim().slice(0, 120),
+        });
+        return { outOfAnchorHits, whitelistedHits: [] };
+      }
+      continue;
+    }
+
+    const firstIv = overlapping[0];
+    const lastIv = overlapping[overlapping.length - 1];
+    let workRem = workSlice;
+
+    if (hStart < firstIv.start) {
+      const reqPrefix = baseTexNorm.slice(hStart, firstIv.start);
+      if (workRem.startsWith(reqPrefix)) {
+        workRem = workRem.slice(reqPrefix.length);
+      } else if (firstIv.aBefore && workRem.indexOf(firstIv.aBefore) >= 0) {
+        const wIdx = workRem.indexOf(firstIv.aBefore);
+        const pRes = inspectOutOfAnchorConsistencyDiff({
+          relFile,
+          baseSlice: reqPrefix,
+          workSlice: workRem.slice(0, wIdx),
+          compiledRules,
+        });
+        if (!pRes.whitelisted) {
+          outOfAnchorHits.push({
+            file: relFile,
+            line: lineNum,
+            excerpt: workRem.slice(0, 120).replace(/\s+/g, ' ').trim(),
+          });
+          return { outOfAnchorHits, whitelistedHits: [] };
+        }
+        whitelistedHits.push({ file: relFile, line: lineNum, matchedRules: pRes.matchedRules });
+        workRem = workRem.slice(wIdx);
+      } else {
+        outOfAnchorHits.push({
+          file: relFile,
+          line: lineNum,
+          excerpt: workRem.slice(0, 120).replace(/\s+/g, ' ').trim(),
+        });
+        return { outOfAnchorHits, whitelistedHits: [] };
+      }
+    }
+
+    if (hEnd > lastIv.end) {
+      const reqSuffix = baseTexNorm.slice(lastIv.end, hEnd);
+      if (!workRem.endsWith(reqSuffix)) {
+        if (lastIv.aAfter && workRem.lastIndexOf(lastIv.aAfter) >= 0) {
+          const wEnd = workRem.lastIndexOf(lastIv.aAfter) + lastIv.aAfter.length;
+          const sRes = inspectOutOfAnchorConsistencyDiff({
+            relFile,
+            baseSlice: reqSuffix,
+            workSlice: workRem.slice(wEnd),
+            compiledRules,
+          });
+          if (!sRes.whitelisted) {
+            outOfAnchorHits.push({
+              file: relFile,
+              line: Math.min(revLines.length, Math.max(1, h.cleanEnd)),
+              excerpt: workRem.slice(wEnd, wEnd + 120).replace(/\s+/g, ' ').trim(),
+            });
+            return { outOfAnchorHits, whitelistedHits: [] };
+          }
+          whitelistedHits.push({
+            file: relFile,
+            line: Math.min(revLines.length, Math.max(1, h.cleanEnd)),
+            matchedRules: sRes.matchedRules,
+          });
+        } else {
+          outOfAnchorHits.push({
+            file: relFile,
+            line: Math.min(revLines.length, Math.max(1, h.cleanEnd)),
+            excerpt: reqSuffix.replace(/\s+/g, ' ').trim().slice(0, 120),
+          });
+          return { outOfAnchorHits, whitelistedHits: [] };
+        }
+      }
+    }
+  }
+
+  return { outOfAnchorHits, whitelistedHits };
+}
+
 export function revisionScopeAudit({
   cwd = process.cwd(),
   sourcePaperDir,
@@ -14271,6 +16194,8 @@ export function revisionScopeAudit({
   revisedDir,
   contractPath,
   contract,
+  consistencyLockPath,
+  consistencyLock = null,
   tracesDir,
   outPath,
 } = {}) {
@@ -14316,6 +16241,7 @@ export function revisionScopeAudit({
   const unauthorizedAddedFiles = [];
   const unauthorizedDeletedFiles = [];
   const outOfAnchorChanges = [];
+  const consistencyWhitelistedChanges = [];
   const eolOrBomDrift = [];
   const deletedLabels = [];
   const brokenBibKeys = [];
@@ -14335,6 +16261,68 @@ export function revisionScopeAudit({
   const rawScopeMode = contractObj.scopeMode ?? contractObj.revisionScopeMode ?? 'strict_explicit_only';
   const scopeMode = rawScopeMode === 'full_user_requested' ? 'full_user_requested' : 'strict_explicit_only';
   const allReportOnly = reqs.length > 0 && reqs.every((r) => isPlainObject(r) && r.action === 'report_only');
+
+  // Resolve optional dual-layer consistency-lock.json
+  let validatedConsistencyLock = null;
+  if (isPlainObject(consistencyLock)) {
+    const lv = callSubmoduleSafe(() => validateConsistencyLockSchema(consistencyLock));
+    errors.push(...lv.errors);
+    warnings.push(...lv.warnings);
+    if (lv.valid) validatedConsistencyLock = lv.normalized;
+  } else if (consistencyLockPath) {
+    const parsedLock = loadAndParseConsistencyLock(consistencyLockPath, root, '--consistency-lock');
+    if (parsedLock.parseError) {
+      errors.push(parsedLock.parseError);
+    } else {
+      const lv = callSubmoduleSafe(() => validateConsistencyLockSchema(parsedLock.lockObj));
+      errors.push(...lv.errors);
+      warnings.push(...lv.warnings);
+      if (lv.valid) validatedConsistencyLock = lv.normalized;
+    }
+  } else if (!allReportOnly) {
+    const contractLockRel =
+      typeof contractObj.consistencyLockPath === 'string' && contractObj.consistencyLockPath.trim()
+        ? normalizeContractRelPath(contractObj.consistencyLockPath)
+        : null;
+    if (contractLockRel) {
+      if (contractLockRel !== 'work/09-revisions/consistency-lock.json') {
+        errors.push(
+          `[CONSISTENCY_LOCK_UNSEALED_PATH] Contract consistencyLockPath "${contractObj.consistencyLockPath}" must target sealed TCB path "work/09-revisions/consistency-lock.json"`
+        );
+      } else if (fs.existsSync(path.join(root, 'work', '09-revisions', 'consistency-lock.json'))) {
+        const parsedLock = loadAndParseConsistencyLock('work/09-revisions/consistency-lock.json', root, 'consistencyLockPath');
+        if (parsedLock.parseError) errors.push(parsedLock.parseError);
+        else {
+          const lv = callSubmoduleSafe(() => validateConsistencyLockSchema(parsedLock.lockObj));
+          errors.push(...lv.errors);
+          warnings.push(...lv.warnings);
+          if (lv.valid) validatedConsistencyLock = lv.normalized;
+        }
+      } else {
+        errors.push('[CONSISTENCY_LOCK_NOT_FOUND] Contract references "work/09-revisions/consistency-lock.json" which does not exist');
+      }
+    } else if (
+      Array.isArray(contractObj.globalConsistencyRules) &&
+      contractObj.globalConsistencyRules.length > 0 &&
+      fs.existsSync(path.join(root, 'work', '09-revisions', 'consistency-lock.json'))
+    ) {
+      const parsedLock = loadAndParseConsistencyLock('work/09-revisions/consistency-lock.json', root, 'consistencyLockPath');
+      if (!parsedLock.parseError) {
+        const lv = callSubmoduleSafe(() => validateConsistencyLockSchema(parsedLock.lockObj));
+        if (lv.valid) validatedConsistencyLock = lv.normalized;
+      }
+    }
+  }
+
+  const compiledConsistencyRules =
+    !allReportOnly && (validatedConsistencyLock || Array.isArray(contractObj.globalConsistencyRules))
+      ? callSubmoduleSafe(() =>
+          compileConsistencyTransformRules({
+            consistencyLock: validatedConsistencyLock,
+            contractRules: contractObj.globalConsistencyRules,
+          })
+        )
+      : [];
 
   // Engine 1: Source paper 100% untouched bijection
   const srcTreeBase = readJsonSafe(srcShaJsonAbs) || { files: [] };
@@ -14391,6 +16379,14 @@ export function revisionScopeAudit({
         creatableSet.add(norm);
       }
     }
+    for (const extraList of [contractObj.companionTargets, contractObj.syncAllowedFiles]) {
+      for (const rawExtra of Array.isArray(extraList) ? extraList : []) {
+        const normExtra = normalizeContractRelPath(rawExtra);
+        if (normExtra && /\.tex$/i.test(normExtra) && !TEMPLATE_MACRO_EXT_RE.test(normExtra)) {
+          authorizedSet.add(normExtra);
+        }
+      }
+    }
     for (const r of reqs) {
       if (!isPlainObject(r) || r.action !== 'revise') continue;
       if (r.allowBibChange === true) anyAllowBib = true;
@@ -14429,6 +16425,7 @@ export function revisionScopeAudit({
 
   // Engine 2 & Engine 3: Pure report_only (0,0,0) conservation + Unauthorized / Template file SHA-256 lock
   const changedWcFiles = new Set();
+  const consistencyOnlyAuthorizedFiles = new Set();
 
   for (const [rel, curRec] of curWcMap.entries()) {
     const baseRec = wcBaseMap.get(rel);
@@ -14447,9 +16444,29 @@ export function revisionScopeAudit({
       if (TEMPLATE_MACRO_EXT_RE.test(rel)) {
         unauthorizedModifiedFiles.push(rel);
         errors.push(`[TEMPLATE_FILE_MODIFIED] Official template file "${rel}" was modified`);
-      } else if (allReportOnly || !authorizedSet.has(rel)) {
+      } else if (allReportOnly) {
         unauthorizedModifiedFiles.push(rel);
-        if (!allReportOnly) {
+      } else if (!authorizedSet.has(rel)) {
+        // Under Layer-2 sealed consistency lock, check if an unanchored .tex file contains ONLY zero-residual consistency fixes
+        const snapFileAbs = path.join(snapshotDirAbs, ...rel.split('/'));
+        let whitelistedUnlisted = false;
+        if (compiledConsistencyRules.length > 0 && /\.tex$/i.test(rel) && fs.existsSync(snapFileAbs)) {
+          const baseTexNorm = readText(snapFileAbs).replace(/\r\n?/g, '\n');
+          const revTexNorm = readText(curRec.realPath).replace(/\r\n?/g, '\n');
+          const cRes = verifyDualLayerConsistencyCorridors(baseTexNorm, revTexNorm, [], rel, compiledConsistencyRules);
+          if (cRes.outOfAnchorHits.length === 0 && cRes.whitelistedHits.length > 0) {
+            whitelistedUnlisted = true;
+            consistencyOnlyAuthorizedFiles.add(rel);
+            consistencyWhitelistedChanges.push(...cRes.whitelistedHits);
+          } else if (cRes.outOfAnchorHits.length > 0) {
+            for (const ch of cRes.outOfAnchorHits) {
+              outOfAnchorChanges.push(ch);
+              errors.push(`[OUT_OF_ANCHOR_CHANGE] ${ch.file}:${ch.line}: unapproved edit outside consistency-lock rules ("${ch.excerpt}")`);
+            }
+          }
+        }
+        if (!whitelistedUnlisted) {
+          unauthorizedModifiedFiles.push(rel);
           errors.push(`[UNAUTHORIZED_FILE_MODIFIED] File "${rel}" was modified outside contract allowedFiles`);
         }
       }
@@ -14490,7 +16507,7 @@ export function revisionScopeAudit({
     );
   }
 
-  // Engine 4: EOL/BOM conservation, In-file anchor corridor, \label conservation, .bib key conservation
+  // Engine 4: EOL/BOM conservation, Dual-layer In-file anchor + consistency corridor, \label conservation, .bib key conservation
   for (const rel of changedWcFiles) {
     const baseRec = wcBaseMap.get(rel);
     const curRec = curWcMap.get(rel);
@@ -14518,8 +16535,8 @@ export function revisionScopeAudit({
       const baseTexNorm = readText(snapFileAbs).replace(/\r\n?/g, '\n');
       const revTexNorm = readText(curRec.realPath).replace(/\r\n?/g, '\n');
 
-      // Anchor corridor check on authorized .tex files
-      if (scopeMode === 'strict_explicit_only' && authorizedSet.has(rel)) {
+      // Dual-layer Anchor + Consistency corridor check on authorized .tex files
+      if (scopeMode === 'strict_explicit_only' && authorizedSet.has(rel) && !consistencyOnlyAuthorizedFiles.has(rel)) {
         const locs = locationsByFile.get(rel) || [];
         if (locs.length > 0) {
           const anchorErrs = [];
@@ -14529,19 +16546,66 @@ export function revisionScopeAudit({
               errors.push(ae);
             }
           }
-          for (const ch of corridorHits) {
-            outOfAnchorChanges.push(ch);
-            errors.push(`[OUT_OF_ANCHOR_CHANGE] ${ch.file}:${ch.line}: edit occurred outside authorized anchorBefore..anchorAfter corridor ("${ch.excerpt}")`);
+          if (corridorHits.length > 0) {
+            if (compiledConsistencyRules.length > 0 && anchorErrs.length === 0) {
+              const dualRes = verifyDualLayerConsistencyCorridors(
+                baseTexNorm,
+                revTexNorm,
+                locs,
+                rel,
+                compiledConsistencyRules
+              );
+              if (dualRes.outOfAnchorHits.length === 0) {
+                consistencyWhitelistedChanges.push(...dualRes.whitelistedHits);
+              } else {
+                for (const ch of dualRes.outOfAnchorHits) {
+                  outOfAnchorChanges.push(ch);
+                  errors.push(
+                    `[OUT_OF_ANCHOR_CHANGE] ${ch.file}:${ch.line}: edit occurred outside authorized anchorBefore..anchorAfter corridor and failed consistency-lock zero-residual reduction ("${ch.excerpt}")`
+                  );
+                }
+              }
+            } else {
+              for (const ch of corridorHits) {
+                outOfAnchorChanges.push(ch);
+                errors.push(
+                  `[OUT_OF_ANCHOR_CHANGE] ${ch.file}:${ch.line}: edit occurred outside authorized anchorBefore..anchorAfter corridor ("${ch.excerpt}")`
+                );
+              }
+            }
           }
         } else if (!(anyAllowLinkedSpine && isSpineTexFile(rel))) {
-          const changedLns = [...computeChangedLineNumbers(baseTexNorm, revTexNorm)];
-          const firstLn = changedLns[0] || 1;
-          outOfAnchorChanges.push({
-            file: rel,
-            line: firstLn,
-            excerpt: (revTexNorm.split('\n')[firstLn - 1] || '').trim().slice(0, 120),
-          });
-          errors.push(`[OUT_OF_ANCHOR_CHANGE] ${rel}:${firstLn}: file modified under strict_explicit_only without any allowedLocations anchor`);
+          if (compiledConsistencyRules.length > 0) {
+            const dualRes = verifyDualLayerConsistencyCorridors(
+              baseTexNorm,
+              revTexNorm,
+              [],
+              rel,
+              compiledConsistencyRules
+            );
+            if (dualRes.outOfAnchorHits.length === 0 && dualRes.whitelistedHits.length > 0) {
+              consistencyWhitelistedChanges.push(...dualRes.whitelistedHits);
+            } else {
+              const hit = dualRes.outOfAnchorHits[0] || {
+                file: rel,
+                line: [...computeChangedLineNumbers(baseTexNorm, revTexNorm)][0] || 1,
+                excerpt: '',
+              };
+              outOfAnchorChanges.push(hit);
+              errors.push(
+                `[OUT_OF_ANCHOR_CHANGE] ${rel}:${hit.line}: file modified under strict_explicit_only without allowedLocations anchor and failed consistency-lock zero-residual reduction`
+              );
+            }
+          } else {
+            const changedLns = [...computeChangedLineNumbers(baseTexNorm, revTexNorm)];
+            const firstLn = changedLns[0] || 1;
+            outOfAnchorChanges.push({
+              file: rel,
+              line: firstLn,
+              excerpt: (revTexNorm.split('\n')[firstLn - 1] || '').trim().slice(0, 120),
+            });
+            errors.push(`[OUT_OF_ANCHOR_CHANGE] ${rel}:${firstLn}: file modified under strict_explicit_only without any allowedLocations anchor`);
+          }
         }
       }
 
@@ -14622,6 +16686,7 @@ export function revisionScopeAudit({
     unauthorizedAddedFiles,
     unauthorizedDeletedFiles,
     outOfAnchorChanges,
+    consistencyWhitelistedChanges,
     eolOrBomDrift,
     deletedLabels,
     brokenBibKeys,
@@ -15516,6 +17581,7 @@ export function markedManuscript({
   baselineDir,
   cleanLogPath,
   markedLogPath,
+  auxOutPath,
   outPath,
 } = {}) {
   if (!cwd || typeof cwd !== 'string') throw usageError('marked-manuscript: --cwd is required');
@@ -15607,6 +17673,34 @@ export function markedManuscript({
       atomicWriteFile(destAbs, markedTex);
     }
 
+    // Refresh manuscript-aux-labels.tex if cleanDir (or pass-b/working-copy) has compiled .aux
+    let auxBridgeRefreshed = false;
+    let auxBridgeOutRel = null;
+    {
+      const auxBridge = callSubmoduleSafe(() =>
+        buildManuscriptAuxBridge({
+          manuscriptDir: cleanAbs,
+          mainTexRel: mainTexRel || 'main.tex',
+        })
+      );
+      if (auxOutPath) {
+        const auxDestAbs = resolveInsideWorkspace(auxOutPath, root, '--aux-out');
+        assertSafeOutputTarget(auxDestAbs, path.dirname(auxDestAbs), root, '--aux-out');
+        atomicWriteFile(auxDestAbs, auxBridge.texContent);
+        auxBridgeRefreshed = true;
+        auxBridgeOutRel = relPosix(root, auxDestAbs);
+      } else if (auxBridge.auxFound) {
+        const rlDirAbs = path.join(root, 'work', '09-revisions', 'response-letter');
+        if (fs.existsSync(rlDirAbs)) {
+          const auxDestAbs = path.join(rlDirAbs, 'manuscript-aux-labels.tex');
+          assertSafeOutputTarget(auxDestAbs, rlDirAbs, root, 'manuscript-aux-labels.tex');
+          atomicWriteFile(auxDestAbs, auxBridge.texContent);
+          auxBridgeRefreshed = true;
+          auxBridgeOutRel = relPosix(root, auxDestAbs);
+        }
+      }
+    }
+
     if (markedSpanCount === 0) {
       warnings.push('No textual diff detected against baseline; marked manuscript retains original text color');
     }
@@ -15620,6 +17714,8 @@ export function markedManuscript({
       markedFiles,
       markedSpanCount,
       deletedSpans,
+      auxBridgeRefreshed,
+      auxBridgePath: auxBridgeOutRel,
       errors,
       warnings,
     };
@@ -15990,7 +18086,7 @@ function discoverResponseFiles(respAbs, respInfo, root) {
       if (!fs.existsSync(fAbs)) return;
       const info = inspectSafeSourcePath(fAbs, root, '--response');
       if (!info.isFile) return;
-      if (/^reviewer-n\.tex$/i.test(path.basename(fAbs)) || /\.sty$/i.test(fAbs)) return;
+      if (/^(?:reviewer-n|manuscript-aux-labels)\.tex$/i.test(path.basename(fAbs)) || /\.sty$/i.test(fAbs)) return;
       const k = normP(info.realPath);
       if (!includedSet.has(k)) {
         includedSet.add(k);
@@ -16021,7 +18117,7 @@ function discoverResponseFiles(respAbs, respInfo, root) {
 
     if (fs.existsSync(responsesSubDir)) {
       const subEntries = walkSafeSourceFiles(responsesSubDir, root, '--response', 3).filter(
-        (e) => /\.tex$/i.test(e.name) && !/^reviewer-n\.tex$/i.test(e.name)
+        (e) => /\.tex$/i.test(e.name) && !/^(?:reviewer-n|manuscript-aux-labels)\.tex$/i.test(e.name)
       );
       for (const se of subEntries) {
         const k = normP(se.realPath);
@@ -16059,7 +18155,7 @@ function discoverResponseFiles(respAbs, respInfo, root) {
   }
 
   const texWalk = walkSafeSourceFiles(respAbs, root, '--response', 6).filter(
-    (e) => /\.tex$/i.test(e.name) && !/^reviewer-n\.tex$/i.test(e.name)
+    (e) => /\.tex$/i.test(e.name) && !/^(?:reviewer-n|manuscript-aux-labels)\.tex$/i.test(e.name)
   );
   if (texWalk.length > 0) {
     return {
@@ -16089,6 +18185,8 @@ export function responseLetterLint({
   revisedTexDir,
   revisedLogPath,
   contractPath,
+  syncAuxPath,
+  auxOutPath,
   allowPlaceholders = false,
   allowFutureCommitments = false,
   strictSubmission = false,
@@ -16103,12 +18201,74 @@ export function responseLetterLint({
   const respAbs = resolveInsideWorkspace(responsePath, root, '--response', { mustExist: true });
   const respInfo = inspectSafeSourcePath(respAbs, root, '--response');
 
+  let syncedAuxBridgePath = null;
+  if (syncAuxPath) {
+    const syncCandAbs = resolveInsideWorkspace(syncAuxPath, root, '--sync-aux', { mustExist: true });
+    const syncInfo = inspectSafeSourcePath(syncCandAbs, root, '--sync-aux');
+    let auxTexContent = '';
+    if (syncInfo.isDir) {
+      const bridgeRes = callSubmoduleSafe(() => buildManuscriptAuxBridge({ manuscriptDir: syncInfo.realPath }));
+      auxTexContent = bridgeRes.texContent;
+    } else {
+      const bblCand = syncInfo.realPath.replace(/\.aux$/i, '.bbl');
+      const parsedAux = callSubmoduleSafe(() =>
+        parseManuscriptAuxAndBbl({
+          auxFilePath: syncInfo.realPath,
+          bblFilePath: fs.existsSync(bblCand) ? bblCand : null,
+          boundaryDir: path.dirname(syncInfo.realPath),
+        })
+      );
+      auxTexContent = callSubmoduleSafe(() =>
+        renderHyperrefSafeAuxBridgeTex({
+          labels: parsedAux.labels,
+          citations: parsedAux.citations,
+          sourceLabel: path.basename(syncInfo.realPath),
+        })
+      );
+    }
+    const targetAuxAbs = auxOutPath
+      ? resolveInsideWorkspace(auxOutPath, root, '--aux-out')
+      : path.join(respInfo.isDir ? respAbs : path.dirname(respAbs), 'manuscript-aux-labels.tex');
+    assertSafeOutputTarget(targetAuxAbs, path.dirname(targetAuxAbs), root, '--aux-out');
+    atomicWriteFile(targetAuxAbs, auxTexContent);
+    syncedAuxBridgePath = relPosix(root, targetAuxAbs);
+  }
+
   let manuscriptCorpus = null;
+  const knownBibKeys = new Set();
+  const harvestBibKeysFromFile = (bibAbs) => {
+    try {
+      const lst = fs.lstatSync(bibAbs);
+      if (!lst.isFile() || lst.isSymbolicLink() || lst.size > 2 * 1024 * 1024) return;
+      const parsedBib = parseBibtex(readText(bibAbs));
+      for (const entry of parsedBib.entries) {
+        if (entry.key && entry.key.length >= 4 && /(?:\d|_|:|-|[a-z][A-Z])/.test(entry.key)) {
+          knownBibKeys.add(entry.key);
+        }
+      }
+    } catch {
+      /* ignore optional bib harvest errors */
+    }
+  };
+
   if (revisedTexDir) {
     const revTexAbs = resolveInsideWorkspace(revisedTexDir, root, '--revised-tex-dir', { mustExist: true });
-    inspectSafeSourcePath(revTexAbs, root, '--revised-tex-dir');
+    const revInfo = inspectSafeSourcePath(revTexAbs, root, '--revised-tex-dir');
     const revTexFiles = collectLintFilesInReadingOrder([revTexAbs], root, []).filter((f) => /\.tex$/i.test(f));
     manuscriptCorpus = revTexFiles.map((f) => normalizeTexForExcerptSync(readText(f))).join(' \n ');
+    if (revInfo.isDir) {
+      for (const bf of walkSafeSourceFiles(revTexAbs, root, '--revised-tex-dir', 3).filter((e) => /\.bib$/i.test(e.name))) {
+        harvestBibKeysFromFile(bf.realPath);
+      }
+    }
+  }
+  for (const stdBibRel of [
+    'work/04-literature/references.bib',
+    'work/09-revisions/working-copy/references.bib',
+    'work/09-revisions/working-copy/refs.bib',
+  ]) {
+    const candBib = path.join(root, ...stdBibRel.split('/'));
+    if (fs.existsSync(candBib)) harvestBibKeysFromFile(candBib);
   }
 
   let revisedMaxPages = null;
@@ -16143,8 +18303,8 @@ export function responseLetterLint({
       if (!isPlainObject(c)) {
         contractSchemaErrs.push('Contract must be a plain JSON object');
       } else {
-        if (c.contractVersion !== '1.1') {
-          contractSchemaErrs.push(`Expected contractVersion === "1.1" (got "${c.contractVersion ?? ''}")`);
+        if (c.contractVersion !== '1.1' && c.contractVersion !== '1.2') {
+          contractSchemaErrs.push(`Expected contractVersion === "1.1" or "1.2" (got "${c.contractVersion ?? ''}")`);
         }
         if (c.reviewMode !== 'normal' && c.reviewMode !== 'review') {
           contractSchemaErrs.push(`reviewMode must be "normal" or "review" (got "${c.reviewMode ?? ''}")`);
@@ -16400,6 +18560,16 @@ export function responseLetterLint({
       addFinding('RL-6', 'dismissive', 'warning', fRel, lineOf(m.index), `Avoid dismissive phrasing "${m[0].replace(/\s+/g, ' ')}" in peer correspondence`);
     }
 
+    // RL-3b & RL-6e: Internal asset/bibkey/label leaks & exclamation/colloquial/RGB/blunt-rejection checks
+    const v160RlFindings = scanResponseProseLeaksAndTone(rawText, {
+      relFile: fRel,
+      isTex: !isMd,
+      knownBibKeys,
+    });
+    for (const vf of v160RlFindings) {
+      addFinding(vf.engine, vf.code, vf.severity, fRel, vf.line, vf.message);
+    }
+
     // RL-10b: Dangling ?? or [?] manuscript references in author text
     for (const m of authorOnlyMasked.matchAll(/\?\?|\[\?\]/g)) {
       addFinding('RL-10', 'dangling-manuscript-ref', 'error', fRel, lineOf(m.index), `Unresolved dangling reference "${m[0]}" in response letter`);
@@ -16527,40 +18697,67 @@ export function responseLetterLint({
         }
       }
 
-      // RL-9: revisedexcerpt emptiness & exact normalized sync against revised manuscript .tex
+      // RL-9: revisedexcerpt emptiness, strict standalone-only paragraph blocks (no inline ... smearing), & exact normalized sync
       const excerptSpans = extractEnvSpansLinear(withoutDefs, 'revisedexcerpt');
       for (const exSp of excerptSpans) {
         const rawExcerpt = withoutDefs.slice(exSp.bodyStart, exSp.bodyEnd);
         const hasAuthorCheck = /\\authorcheck[ \t]*\{/.test(rawExcerpt);
-        const normFull = normalizeTexForExcerptSync(rl1Masked.slice(exSp.bodyStart, exSp.bodyEnd));
+        const maskedExcerpt = rl1Masked.slice(exSp.bodyStart, exSp.bodyEnd);
+        const normFull = normalizeTexForExcerptSync(maskedExcerpt);
         const exLine = lineOf(exSp.openStart);
 
         if (!normFull && !hasAuthorCheck) {
           addFinding('RL-9', 'empty-excerpt', 'error', fRel, exLine, 'revisedexcerpt environment is empty');
           continue;
         }
+
+        const strictSplit = splitExcerptParagraphBlocksStrict(maskedExcerpt);
         if (manuscriptCorpus !== null && normFull) {
-          const rawPieces = rawExcerpt.split(/\\ldots(?![A-Za-z@])|\\dots(?![A-Za-z@])|\[\s*\.\.\.\s*\]|\.\.\./);
-          const normSegments = rawPieces.map((p) => normalizeTexForExcerptSync(p)).filter((p) => p.length >= 20);
-          const toCheck = normSegments.length > 0 ? normSegments : !hasAuthorCheck && rawPieces.length === 1 ? [normFull] : [];
           let allMatched = true;
-          for (const seg of toCheck) {
-            if (!manuscriptCorpus.includes(seg)) {
-              allMatched = false;
+          let checkedCount = 0;
+          for (const blk of strictSplit.blockDetails) {
+            const normBlk = normalizeTexForExcerptSync(blk.raw);
+            if (!normBlk) continue;
+            if (hasAuthorCheck && normBlk.length < 20 && !blk.hasInlineEllipsis) continue;
+            checkedCount++;
+            if (manuscriptCorpus.includes(normBlk)) {
+              continue;
+            }
+            allMatched = false;
+            if (blk.hasInlineEllipsis) {
+              addFinding(
+                'RL-9',
+                'inline-ellipsis-smearing-forbidden',
+                'error',
+                fRel,
+                exLine + blk.lineOffset,
+                `Inline ellipsis "${blk.inlineMatch}" inside revisedexcerpt is forbidden (quote sentences verbatim or place cross-paragraph ellipsis on its own standalone line)`
+              );
+            } else {
               addFinding(
                 'RL-9',
                 'excerpt-mismatch',
                 'error',
                 fRel,
-                exLine,
-                `revisedexcerpt does not match revised manuscript .tex verbatim: "${seg.slice(0, 80)}"`
+                exLine + blk.lineOffset,
+                `revisedexcerpt does not match revised manuscript .tex verbatim: "${normBlk.slice(0, 80)}"`
               );
-              break;
             }
+            break;
           }
-          if (allMatched && toCheck.length > 0) {
+          if (allMatched && checkedCount > 0) {
             totals.excerptsVerified++;
           }
+        } else if (manuscriptCorpus === null && strictSplit.hasInlineEllipsisOutsideMath) {
+          const badBlk = strictSplit.blockDetails.find((b) => b.hasInlineEllipsisOutsideMath) || strictSplit.blockDetails[0];
+          addFinding(
+            'RL-9',
+            'inline-ellipsis-smearing-forbidden',
+            'error',
+            fRel,
+            exLine + (badBlk ? badBlk.lineOffset : 0),
+            `Inline ellipsis "${badBlk?.inlineMatch || '...'}" inside revisedexcerpt is forbidden outside math mode (place cross-paragraph ellipsis on its own standalone line)`
+          );
         }
       }
 
@@ -16726,45 +18923,50 @@ export function responseLetterLint({
   }
 
   // RL-12: Contract REQ-01..NN full coverage check (scans RAW unstripped text including % REQ-ID: REQ-01 comments!)
+  // Automatically exempts origin === "author_approved_unplanned" / requiresReviewerResponse === false items (AC-160-20(3))
   if (isPlainObject(contractObj) && Array.isArray(contractObj.requestedChanges) && contractObj.requestedChanges.length > 0) {
-    const reqList = contractObj.requestedChanges;
-    const rawJoined = rawCombinedTexts.join('\n');
-    const mentionedReqNums = new Set();
-    const mentionedExactIds = new Set();
-    for (const rm of rawJoined.matchAll(/\b(REQ-0*([1-9]\d*))\b/g)) {
-      mentionedExactIds.add(rm[1]);
-      mentionedReqNums.add(Number(rm[2]));
-    }
-    const anchorFile = filesRelList[0] || relPosix(root, respAbs);
-    if (mentionedExactIds.size > 0) {
-      const missingIds = [];
-      for (let i = 0; i < reqList.length; i++) {
-        const cid = String(reqList[i]?.changeId || '');
-        const idNumM = /^REQ-0*([1-9]\d*)$/.exec(cid);
-        const idNum = idNumM ? Number(idNumM[1]) : -1;
-        if (!mentionedExactIds.has(cid) && !mentionedReqNums.has(idNum)) {
-          missingIds.push(cid || `REQ-${String(i + 1).padStart(2, '0')}`);
-        }
+    const reviewerResponseReqs = contractObj.requestedChanges.filter(
+      (r) => isPlainObject(r) && r.origin !== 'author_approved_unplanned' && r.requiresReviewerResponse !== false
+    );
+    if (reviewerResponseReqs.length > 0) {
+      const rawJoined = rawCombinedTexts.join('\n');
+      const mentionedReqNums = new Set();
+      const mentionedExactIds = new Set();
+      for (const rm of rawJoined.matchAll(/\b(REQ-0*([1-9]\d*))\b/g)) {
+        mentionedExactIds.add(rm[1]);
+        mentionedReqNums.add(Number(rm[2]));
       }
-      if (missingIds.length > 0) {
+      const anchorFile = filesRelList[0] || relPosix(root, respAbs);
+      if (mentionedExactIds.size > 0) {
+        const missingIds = [];
+        for (let i = 0; i < reviewerResponseReqs.length; i++) {
+          const cid = String(reviewerResponseReqs[i]?.changeId || '');
+          const idNumM = /^REQ-0*([1-9]\d*)$/.exec(cid);
+          const idNum = idNumM ? Number(idNumM[1]) : -1;
+          if (!mentionedExactIds.has(cid) && !mentionedReqNums.has(idNum)) {
+            missingIds.push(cid || `REQ-${String(i + 1).padStart(2, '0')}`);
+          }
+        }
+        if (missingIds.length > 0) {
+          addFinding(
+            'RL-12',
+            'contract-coverage-gap',
+            'error',
+            anchorFile,
+            1,
+            `Response letter is missing coverage for contract item(s): ${missingIds.join(', ')}`
+          );
+        }
+      } else if (totals.responses < reviewerResponseReqs.length) {
         addFinding(
           'RL-12',
           'contract-coverage-gap',
           'error',
           anchorFile,
           1,
-          `Response letter is missing coverage for contract item(s): ${missingIds.join(', ')}`
+          `Response letter has only ${totals.responses} response block(s) for ${reviewerResponseReqs.length} contract REQ item(s) (and no % REQ-ID annotations)`
         );
       }
-    } else if (totals.responses < reqList.length) {
-      addFinding(
-        'RL-12',
-        'contract-coverage-gap',
-        'error',
-        anchorFile,
-        1,
-        `Response letter has only ${totals.responses} response block(s) for ${reqList.length} contract REQ item(s) (and no % REQ-ID annotations)`
-      );
     }
   }
 
@@ -16774,6 +18976,7 @@ export function responseLetterLint({
     ok: errors.length === 0,
     strictSubmission: Boolean(strictSubmission),
     files: filesRelList,
+    syncedAuxBridgePath,
     totals,
     pendingAuthorChecks,
     findings,
@@ -16824,14 +19027,20 @@ const USAGE = `Usage: node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand
   template-probe       [--template-dir <dir>] [--out <work/07-latex/venue-profile.json>]
                        [--venue "<venue>"] [--field-reference "<ref-venue>"] [--author-info <path>]
   log-audit            --log <paper.log> [--blg <paper.blg>] [--max-overfull-pt 3.0] [--max-pages <n>]
+                       [--pdf <compiled.pdf>] [--min-table-font-pt 6.2] [--caption-align <auto|left|center>] [--strict-geometry]
   manuscript-lint      --tex <file|dir[,..]> [--metrics <frozen-metrics.json>] [--quarantine <quarantine-blacklist.json>]
                        [--exemplars-dir <dir>] [--glossary <terminology-glossary.json>] [--task-card <section-task-cards.json>]
                        [--venue-profile <venue-profile.json>] [--author-info <path>] [--diff-only-against <baseline-dir>]
                        [--double-blind] [--author-terms "Alice Smith,MIT"] [--strict-submission] [--allow-prose-bold]
+                       [--allow-caption-parens] [--consistency-lock <path>] [--baseline-profile <path>]
+                       [--contract <path>] [--companion-tex <csv>] [--strict-concise]
+                       [--chapter-budgets <auto|journal|conference|path|json>] [--check-chapter-budgets]
+                       [--author-decisions <path>] [--writing-standards <dir>]
   stage-deliverable    [--mode <paper|pdf-markdown|writing-standards|paper-revision>] [--revision-mode <normal|review>]
                        [--report-only] [--marked-pdf <path>] [--response-dir <dir>] [--response-pdf <path>] [--changelog <path>]
                        [--no-exemplars-md] [--template-dir <dir>] [--tex-dir <dir>] [--bib <path>] [--pdf <path>]
                        [--glossary <path>] [--delivery-note <path>] [--paper-output-root <dir>] [--title "<str>"] [--keep-bbl]
+                       [--companion-pdfs <csv>] [--simulate-locked-pdf <csv>]
   pdf-probe            --input <pdfDirOrFiles> [--allow-external-input] [--mode <full-paper|pdf-markdown>]
                        [--out-plan <work/01-exemplars/pdf-plan.json>] [--cache-dir <work/01-exemplars/cache>]
                        [--max-extract-pages 25] [--max-verify-pages 10] [--preextract]
@@ -16846,13 +19055,17 @@ const USAGE = `Usage: node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand
   style-lint           [--style-dir <work/02-style/output>] [--process-dir <work/02-style/process>]
                        [--exemplars-dir <work/01-exemplars/parsed>] [--user-dirs "src,results,inputs/notes"]
                        [--mode <full|standalone>]
-  revision-init        --source-paper-dir <path> [--allow-external-input] [--contract <path>] [--glossary <path>]
-                       [--mode <normal|review>] [--response-template <path>] [--working-copy <rel>] [--out <rel>]
+  revision-init        [--source-paper-dir <path>] [--allow-external-input]
+                       [--contract <path> | --seal-contract-from <draft> | --amend-contract <amendment-or-ticket.json>]
+                       [--require-plan-approval] [--author-decisions <path>] [--decision-id <id>]
+                       [--writing-standards <dir>] [--companion-tex <csv>] [--consistency-lock <path>]
+                       [--glossary <path>] [--mode <normal|review>] [--response-template <path>] [--working-copy <rel>] [--out <rel>]
   revision-scope-audit --source-paper-dir <path> [--allow-external-input] --baseline-dir <dir> --working-copy <dir>
-                       --contract <path> [--traces-dir <dir>] [--out <rel>]
+                       --contract <path> [--consistency-lock <path>] [--traces-dir <dir>] [--out <rel>]
   marked-manuscript    --action <prepare|verify> --clean-dir <dir> --marked-dir <dir> [--baseline-dir <dir>]
-                       [--clean-log <file>] [--marked-log <file>] [--out <rel>]
+                       [--clean-log <file>] [--marked-log <file>] [--aux-out <rel>] [--out <rel>]
   response-letter-lint --response <dir-or-file> [--revised-tex-dir <dir>] [--revised-log <file>] [--contract <file>]
+                       [--sync-aux <path>] [--aux-out <rel>]
                        [--allow-placeholders] [--allow-future-commitments] [--strict-submission] [--out <rel>]
 Exit codes: 0 ok | 1 blocking violations | 2 usage / path error`;
 
@@ -16962,7 +19175,19 @@ export function runCli(argv) {
       });
       break;
     case 'log-audit':
-      result = logAudit({ logPath: flagStr(flags.log), blgPath: flagStr(flags.blg), maxOverfullPt: flagStr(flags['max-overfull-pt']) ?? 3.0, maxPages: flagStr(flags['max-pages']), cwd: cwdAbs });
+      result = logAudit({
+        logPath: flagStr(flags.log),
+        blgPath: flagStr(flags.blg),
+        maxOverfullPt: flagStr(flags['max-overfull-pt']) ?? 3.0,
+        maxPages: flagStr(flags['max-pages']),
+        pdfPath: flagStr(flags.pdf),
+        minTableFontPt: flagNum(flags['min-table-font-pt'], 6.2),
+        maxLeftAlignDxPt: flagNum(flags['max-left-align-dx-pt'], 1.0),
+        maxSideBySideDyPt: flagNum(flags['max-side-by-side-dy-pt'], 0.5),
+        captionAlignmentMode: flagStr(flags['caption-align']) || 'auto',
+        strictGeometry: flagBool(flags, 'strict-geometry', false),
+        cwd: cwdAbs,
+      });
       break;
     case 'manuscript-lint':
       result = manuscriptLint({
@@ -16978,6 +19203,21 @@ export function runCli(argv) {
         authorTerms: flagStr(flags['author-terms']) || '',
         strictSubmission: flagBool(flags, 'strict-submission', false),
         allowProseBold: flagBool(flags, 'allow-prose-bold', false),
+        allowCaptionParens: flagBool(flags, 'allow-caption-parens', false),
+        consistencyLockPath: flagStr(flags['consistency-lock']),
+        baselineProfilePath: flagStr(flags['baseline-profile']),
+        contractPath: flagStr(flags.contract),
+        companionTexPaths: flagStr(flags['companion-tex'])
+          ? flagStr(flags['companion-tex'])
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+        strictConcise: flagBool(flags, 'strict-concise', false),
+        chapterBudgets: flags['chapter-budgets'] === true ? 'auto' : flagStr(flags['chapter-budgets']),
+        checkChapterBudgets: flagBool(flags, 'check-chapter-budgets', false),
+        authorDecisionsPath: flagStr(flags['author-decisions']),
+        writingStandardsDir: flagStr(flags['writing-standards']),
         diffOnlyAgainstDir: flagStr(flags['diff-only-against']),
         cwd: cwdAbs,
       });
@@ -17005,6 +19245,15 @@ export function runCli(argv) {
         paperOutputRoot: flagStr(flags['paper-output-root']),
         title: flagStr(flags.title),
         keepBbl: flagBool(flags, 'keep-bbl', false),
+        companionPdfs: flagStr(flags['companion-pdfs']),
+        simulateLockedPdfRelPaths: flagStr(flags['simulate-locked-pdf'])
+          ? flagStr(flags['simulate-locked-pdf'])
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : flags['simulate-locked-pdf'] === true
+            ? ['*']
+            : undefined,
       });
       break;
     case 'pdf-probe':
@@ -17077,6 +19326,19 @@ export function runCli(argv) {
         sourcePaperDir: flagStr(flags['source-paper-dir']),
         allowExternalInput: flagBool(flags, 'allow-external-input', false),
         contractPath: flagStr(flags.contract),
+        sealContractFrom: flagStr(flags['seal-contract-from']),
+        requirePlanApproval: flagBool(flags, 'require-plan-approval', false),
+        authorDecisionsPath: flagStr(flags['author-decisions']),
+        amendContractPath: flagStr(flags['amend-contract']),
+        decisionId: flagStr(flags['decision-id']),
+        writingStandardsDir: flagStr(flags['writing-standards']),
+        companionTex: flagStr(flags['companion-tex'])
+          ? flagStr(flags['companion-tex'])
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : undefined,
+        consistencyLockPath: flagStr(flags['consistency-lock']),
         glossaryPath: flagStr(flags.glossary),
         mode: flagStr(flags.mode) || flagStr(flags['revision-mode']),
         responseTemplatePath: flagStr(flags['response-template']),
@@ -17092,6 +19354,7 @@ export function runCli(argv) {
         baselineDir: flagStr(flags['baseline-dir']) || flagStr(flags.baseline),
         workingCopyDir: flagStr(flags['working-copy']) || flagStr(flags['revised-dir']),
         contractPath: flagStr(flags.contract),
+        consistencyLockPath: flagStr(flags['consistency-lock']),
         tracesDir: flagStr(flags['traces-dir']),
         outPath: flagStr(flags.out),
       });
@@ -17105,6 +19368,7 @@ export function runCli(argv) {
         baselineDir: flagStr(flags['baseline-dir']) || flagStr(flags.baseline),
         cleanLogPath: flagStr(flags['clean-log']),
         markedLogPath: flagStr(flags['marked-log']),
+        auxOutPath: flagStr(flags['aux-out']),
         outPath: flagStr(flags.out),
       });
       break;
@@ -17115,6 +19379,8 @@ export function runCli(argv) {
         revisedTexDir: flagStr(flags['revised-tex-dir']),
         revisedLogPath: flagStr(flags['revised-log']),
         contractPath: flagStr(flags.contract),
+        syncAuxPath: flagStr(flags['sync-aux']),
+        auxOutPath: flagStr(flags['aux-out']),
         allowPlaceholders: flagBool(flags, 'allow-placeholders', false),
         allowFutureCommitments: flagBool(flags, 'allow-future-commitments', false),
         strictSubmission: flagBool(flags, 'strict-submission', false),

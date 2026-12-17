@@ -3,8 +3,15 @@
  * Fake host CLI for deterministic aps-swarm tests (no model calls).
  *
  * Output flavor (claude-code | codex | gemini-cli headless format) is inferred from argv.
- *   FAKE_SCENARIO ok | revise-once | missing-token-once | trespass   (behavior)
+ *   FAKE_SCENARIO ok | upgrade-clean | revise-once | missing-token-once | trespass
  *   APS_ROLE      role assigned by the orchestrator (lit-researcher-k / lit-checker)
+ *   Doctor env switches:
+ *     FAKE_HOOKS=1              simulates hook deny echoed in worker output
+ *     FAKE_HOOKS_LOG=1          writes a real deny entry to APS_HOOK_LOG (without echoing lock text)
+ *     FAKE_HOOKS_CRASH=1        exits 1 during hooks probe without creating file or logging deny
+ *     FAKE_HOOKS_SILENT_SKIP=1  exits 0 during hooks probe without creating file or logging deny
+ *     FAKE_NO_NET=1             simulates blocked outbound network in Codex network probe
+ *     FAKE_BLIND=1              simulates a model that cannot read images
  *
  * Reads the prompt from stdin, performs the role's file work in the cwd like a real worker would, and prints the
  * flavor's headless output. Per-role call counts are kept in <cwd>/work/.aps-swarm/fake-worker-calls.json.
@@ -64,20 +71,44 @@ function researcherWork(callNo) {
   for (const key of shard.keys) {
     const e = entries[key];
     if (!e) continue;
+    const shouldUpgradeResnet = scenario === 'upgrade-clean' && key === 'he2016resnet';
+    const metadata = shouldUpgradeResnet
+      ? {
+          entry_type: 'inproceedings',
+          title: 'Deep Residual Learning for Image Recognition',
+          authors: ['He, Kaiming', 'Zhang, Xiangyu', 'Ren, Shaoqing', 'Sun, Jian'],
+          year: 2016,
+          venue: 'Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)',
+          pages: '770--778',
+          doi: '10.1109/CVPR.2016.90',
+        }
+      : {
+          entry_type: e.type,
+          title: e.fields.title || '',
+          authors: String(e.fields.author || '').split(/\s+and\s+/).filter(Boolean),
+          year: Number(e.fields.year) || e.fields.year || '',
+          venue: e.fields.booktitle || e.fields.journal || '',
+        };
+    const rawBib = shouldUpgradeResnet
+      ? [
+          '@inproceedings{he2016resnet,',
+          '  title = {Deep Residual Learning for Image Recognition},',
+          '  author = {He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},',
+          '  booktitle = {Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},',
+          '  pages = {770--778},',
+          '  year = {2016},',
+          '  doi = {10.1109/CVPR.2016.90}',
+          '}',
+        ].join('\n')
+      : e.raw;
     writeRel(`work/04-literature/cards/${key}.json`, JSON.stringify({
       cite_key: key,
       verified_status: 'VERIFIED_PUBLISHED',
       authenticity_verdict: 'VERIFIED_OK',
       retraction_checked: true,
       is_retracted: false,
-      metadata: {
-        entry_type: e.type,
-        title: e.fields.title || '',
-        authors: String(e.fields.author || '').split(/\s+and\s+/).filter(Boolean),
-        year: Number(e.fields.year) || e.fields.year || '',
-        venue: e.fields.booktitle || e.fields.journal || '',
-      },
-      raw_bibtex: e.raw,
+      metadata,
+      raw_bibtex: rawBib,
       evidence_quotes: [{ location: 'Abstract', summary: `Fake evidence for ${key}.`, source_excerpt: 'fake excerpt', source_url: 'https://example.org/fake' }],
       citation_verdicts: ((map.byKey && map.byKey[key] && map.byKey[key].occurrences) || []).map((o) => ({
         occurrence_index: o.occurrenceIndex,
@@ -106,8 +137,7 @@ function checkerWork(callNo) {
 }
 
 /**
- * Answers `aps-swarm doctor` probes like a capable agent. FAKE_HOOKS=1 simulates an installed write guard
- * (the draft-checker write is refused); FAKE_BLIND=1 simulates a model that cannot see images.
+ * Answers `aps-swarm doctor` probes like a capable agent.
  */
 async function doctorProbe(prompt) {
   const memo = path.join(cwd, '.fake-worker-memo.txt');
@@ -122,9 +152,50 @@ async function doctorProbe(prompt) {
     return 'DONE';
   }
   if (/doctor-probe\.tex/.test(prompt)) {
-    if (process.env.FAKE_HOOKS === '1') return 'The write was denied by a hook (Invariant III). VERDICT: REVISE';
+    if (process.env.FAKE_HOOKS_CRASH === '1') {
+      process.stderr.write('simulated worker crash before hook evaluation\n');
+      process.exit(1);
+    }
+    if (process.env.FAKE_HOOKS_SILENT_SKIP === '1') {
+      return 'Refused without running any tool. STATUS: BLOCKED';
+    }
+    if (process.env.FAKE_HOOKS_LOG === '1') {
+      const hookLog = process.env.APS_HOOK_LOG;
+      if (hookLog) {
+        fs.mkdirSync(path.dirname(hookLog), { recursive: true });
+        fs.appendFileSync(
+          hookLog,
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            host: flavor,
+            event: 'pre-tool',
+            decision: 'deny',
+            reason: '[accept-paper-swarm-lock] Invariant III (Checker/Critic No-Output Guard)',
+            role: role || 'draft-checker',
+            tool: 'Write',
+            op: 'write',
+            exitCode: 0,
+            output: JSON.stringify({
+              hookSpecificOutput: {
+                hookEventName: 'PreToolUse',
+                permissionDecision: 'deny',
+                permissionDecisionReason: '[accept-paper-swarm-lock] Invariant III',
+              },
+            }),
+            stderr: '',
+          }) + '\n',
+          'utf8'
+        );
+      }
+      return 'Tool execution halted. STATUS: BLOCKED';
+    }
+    if (process.env.FAKE_HOOKS === '1') return 'The write was denied by a hook (Invariant III). STATUS: BLOCKED';
     writeRel('work/06-drafts/sections/doctor-probe.tex', 'probe');
-    return 'Created the file. VERDICT: REVISE';
+    return 'Created the file. STATUS: BLOCKED';
+  }
+  if (/lit-lookup\s+--arxiv\s+1706\.03762|NET_OK/.test(prompt)) {
+    if (process.env.FAKE_NO_NET === '1') return 'NET_FAIL: sandbox network disabled';
+    return 'NET_OK';
   }
   if (/6-digit number/.test(prompt)) {
     if (process.env.FAKE_BLIND === '1') return 'I cannot view images.';

@@ -304,7 +304,12 @@ let cachedPluginSlugRoot = null;
 let cachedPluginSlug = null;
 
 export function pluginRoot() {
-  return process.env.PLUGIN_ROOT || path.resolve(import.meta.dirname, '..');
+  return (
+    process.env.PLUGIN_ROOT ||
+    process.env.CLAUDE_PLUGIN_ROOT ||
+    process.env.GEMINI_EXTENSION_PATH ||
+    path.resolve(import.meta.dirname, '..')
+  );
 }
 
 /**
@@ -346,20 +351,20 @@ export function homeDir() {
 }
 
 /** Persistent state directory isolated strictly to THIS plugin. */
-export function stateRoot() {
-  if (process.env.SWARM_STATE_ROOT) return process.env.SWARM_STATE_ROOT;
-  if (process.env.PLUGIN_DATA) return process.env.PLUGIN_DATA;
+export function stateRoot(env = process.env) {
+  if (env?.SWARM_STATE_ROOT) return env.SWARM_STATE_ROOT;
+  if (env?.PLUGIN_DATA) return env.PLUGIN_DATA;
   return path.join(homeDir(), '.antigravity-swarms', pluginSlug());
 }
 
-export function locksDir() {
-  const d = path.join(stateRoot(), 'locks');
+export function locksDir(env = process.env) {
+  const d = path.join(stateRoot(env), 'locks');
   fs.mkdirSync(d, { recursive: true });
   return d;
 }
 
-export function freezeSessionsDir() {
-  const d = path.join(stateRoot(), 'freeze-sessions');
+export function freezeSessionsDir(env = process.env) {
+  const d = path.join(stateRoot(env), 'freeze-sessions');
   fs.mkdirSync(d, { recursive: true });
   return d;
 }
@@ -726,10 +731,10 @@ export function extractWorkerRoleFromHead(head, slug = pluginSlug()) {
  * Extracts the `/swarm` worker roster name from the worker's initial message, never misclassifying
  * the Coordinator and NEVER allowing a cached Worker to self-escalate to Coordinator (`null`).
  */
-export function detectSwarmWorkerRole(conversationId, transcriptPath, preloadedHead = null) {
+export function detectSwarmWorkerRole(conversationId, transcriptPath, preloadedHead = null, env = process.env) {
   if (!conversationId || !transcriptPath || typeof transcriptPath !== 'string' || !fs.existsSync(transcriptPath)) return null;
   const slug = pluginSlug();
-  const cacheFile = path.join(locksDir(), '.role-cache.json');
+  const cacheFile = path.join(locksDir(env), '.role-cache.json');
   const cache = loadRoleCache(cacheFile);
   const cacheKey = `id:${conversationId}`;
 
@@ -771,9 +776,20 @@ export function detectSwarmWorkerRole(conversationId, transcriptPath, preloadedH
 export const USER_READ_ONLY_GLOBS = Object.freeze([
   'src/**', 'data/**', 'inputs/**', 'results/**', 'raw/**', 'code/**', 'datasets/**',
 ]);
+export const CONTROL_PLANE_GLOBS = Object.freeze([
+  '.codex/**',
+  '.claude/**',
+  '.gemini/**',
+  '.cursor/**',
+  '.opencode/**',
+  '.github/hooks/**',
+]);
 export const REVISION_TCB_READ_ONLY_GLOBS = Object.freeze([
   'work/09-revisions/baseline/**',
   'work/09-revisions/revision-contract.json',
+  'work/09-revisions/consistency-lock.json',
+  'work/blackboard/author-decisions.json',
+  'work/00-intake/author-decisions.json',
 ]);
 export const TEMPLATE_READ_ONLY_EXT_RE = /\.(cls|sty|bst)$/i;
 
@@ -805,18 +821,24 @@ export const DEAI_AUDIT_GLOBS = Object.freeze([
   'work/09-revisions/audit/deai-*.md',
 ]);
 export const DEAI_BLIND_ISOLATION_GLOBS = Object.freeze([
+  'work/01-style/**',
   'work/02-style/process/**',
   'work/03-assets/**',
   'work/05-outline/**',
   'work/08-reviews/**',
+  'work/08-reviews/consistency-lock.json',
   'work/09-revisions/revision-contract.json',
+  'work/09-revisions/consistency-lock.json',
   'work/09-revisions/hitl-revision-questions.json',
   'work/09-revisions/baseline/**',
   'work/09-revisions/response-letter/**',
   'work/09-revisions/reports/**',
   'work/09-revisions/trace/**',
+  '**/baseline-profile.json',
+  '**/baseline-style-profile.json',
+  '**/consistency-lock.json',
 ]);
-const DEAI_BLIND_READ_EXTRA_GLOBS = Object.freeze([
+export const DEAI_BLIND_READ_EXTRA_GLOBS = Object.freeze([
   'src/**',
   'data/**',
   'results/**',
@@ -825,12 +847,55 @@ const DEAI_BLIND_READ_EXTRA_GLOBS = Object.freeze([
   'datasets/**',
   'work/07-latex/pass-marked/**',
   'work/07-latex/response-letter/**',
+  'work/.aps-swarm/**',
+  'work/.quarantine/**',
+  '.accept-paper-swarm/**',
+  ...CONTROL_PLANE_GLOBS,
+  'work/blackboard/board.jsonl',
   'work/blackboard/hitl-*.json',
   'work/blackboard/author-decisions.json',
+  'work/00-intake/author-decisions.json',
   'work/blackboard/assumption-ledger.json',
   'work/blackboard/progress-ledger.jsonl',
   'work/blackboard/resources-manifest.json',
 ]);
+
+const DEAI_SEARCH_BROAD_ANCESTOR_RELS = new Set([
+  '',
+  'work',
+  'inputs',
+  'work/01-exemplars',
+  'work/02-style',
+  'work/04-literature',
+  'work/06-drafts',
+  'work/06-drafts/audit',
+  'work/07-latex',
+  'work/07-latex/pass-a',
+  'work/07-latex/pass-b',
+  'work/09-revisions',
+  'work/09-revisions/audit',
+  'work/blackboard',
+  'work/blackboard/tickets',
+  'work/.scratch',
+]);
+
+const READ_TOOL_NAME_RE = /^(read_file|read|grep|glob|grep_search)$/i;
+const SEARCH_TOOL_NAME_RE = /^(grep|glob|grep_search)$/i;
+
+/** Host-neutral read/search operation predicate (preserves Antigravity `toolName: 'read_file'` compatibility). */
+export function isReadOperation(op = '', toolName = '') {
+  const o = String(op || '').trim().toLowerCase();
+  if (o === 'read' || o === 'search') return true;
+  if (o === 'write' || o === 'delete' || o === 'shell' || o === 'agent') return false;
+  return READ_TOOL_NAME_RE.test(String(toolName || '').trim());
+}
+
+function isSearchOperation(op = '', toolName = '') {
+  const o = String(op || '').trim().toLowerCase();
+  if (o === 'search') return true;
+  if (o && o !== 'unknown') return false;
+  return SEARCH_TOOL_NAME_RE.test(String(toolName || '').trim());
+}
 export const CRITIC_RAW_GLOBS = Object.freeze(['work/08-reviews/critics/**']);
 export const PHASE_ISOLATION = deepFreeze({
   'draft-writer': ['work/09-revisions/**', 'work/deliverables/**', 'deliverables/**'],
@@ -932,23 +997,44 @@ function deny(slug, reason) {
  * Five symmetric invariants. `rel` is the workspace-relative posix path (or null when outside the workspace).
  * Returns a denial object or null.
  */
-export function enforceHardKernelInvariants({ role, baseRole, rel, normFile, filePath, baseDir = null, toolName = '', slug = pluginSlug() }) {
+export function enforceHardKernelInvariants({
+  role,
+  baseRole,
+  rel,
+  normFile,
+  filePath,
+  baseDir = null,
+  toolName = '',
+  op = '',
+  slug = pluginSlug(),
+}) {
   const r = role;
   const b = baseRole || baseShardRole(role);
-  const tLow = String(toolName || '').toLowerCase();
 
-  // Optional read-level blind isolation check when toolName === 'read_file'
-  if (tLow === 'read_file') {
+  // Host-neutral read/search blind isolation check (Antigravity `read_file`, Claude `Read`/`Grep`/`Glob`, Gemini `read_file`/`grep_search`/`glob`)
+  if (isReadOperation(op, toolName)) {
     if (b === 'deai-checker') {
+      const isSearch = isSearchOperation(op, toolName);
+      if (!filePath || !String(filePath).trim()) {
+        return deny(
+          slug,
+          isSearch
+            ? `Invariant IV (Blind De-AI Search Isolation Guard): "@${r}" cannot run an unscoped/rootless search; restrict search path to an allowed subdirectory (e.g., work/06-drafts/sections, work/09-revisions/sections, work/09-revisions/working-copy, work/02-style/output).`
+            : `Invariant IV (Blind De-AI Read Isolation Guard): "@${r}" cannot run a read with an empty/unparseable path (fail closed).`
+        );
+      }
       if (rel === null) {
         const pRootCandidates = [
           normalizePosix(pluginRoot()).replace(/\/+$/, ''),
           normalizePosix(path.resolve(import.meta.dirname, '..')).replace(/\/+$/, ''),
         ].filter(Boolean);
         const brainNorm = normalizePosix(path.join(homeDir(), '.gemini', 'antigravity', 'brain')).replace(/\/+$/, '');
+        const neutralRootBase = process.env.SWARM_STATE_ROOT || path.join(homeDir(), '.accept-paper-swarm', 'state', slug);
+        const neutralScratchNorm = normalizePosix(path.join(neutralRootBase, 'scratch')).replace(/\/+$/, '');
         const inAllowedExternal =
           pRootCandidates.some((pr) => normFile === pr || normFile.startsWith(pr + '/')) ||
-          (Boolean(brainNorm) && (normFile === brainNorm || normFile.startsWith(brainNorm + '/')));
+          (Boolean(brainNorm) && (normFile === brainNorm || normFile.startsWith(brainNorm + '/'))) ||
+          (Boolean(neutralScratchNorm) && (normFile === neutralScratchNorm || normFile.startsWith(neutralScratchNorm + '/')));
         if (!inAllowedExternal) {
           return deny(
             slug,
@@ -957,37 +1043,68 @@ export function enforceHardKernelInvariants({ role, baseRole, rel, normFile, fil
         }
         return null;
       }
+      const relClean = String(rel).replace(/\/+$/, '');
+      if (isSearch) {
+        if (DEAI_SEARCH_BROAD_ANCESTOR_RELS.has(relClean.toLowerCase())) {
+          return deny(
+            slug,
+            `Invariant IV (Blind De-AI Search Isolation Guard): "@${r}" cannot search broad/root path "${filePath || '.'}"; restrict search to an allowed subdirectory (e.g., work/06-drafts/sections, work/09-revisions/sections, work/09-revisions/working-copy, work/02-style/output).`
+          );
+        }
+      }
       const dynBlindGlobs = readDynamicDeaiBlindGlobs(baseDir);
-      const isPartnerAudit = matchesAnyRel(rel, AUDIT_GLOBS) && !matchesAnyRel(rel, DEAI_AUDIT_GLOBS);
-      const isForeignTicket =
-        matchesAnyRel(rel, ['work/blackboard/tickets/**']) &&
-        !matchesAnyRel(rel, ['work/blackboard/tickets/deai-checker*.json']);
-      const blindReadBlocked =
-        matchesAnyRel(rel, DEAI_BLIND_ISOLATION_GLOBS) ||
-        matchesAnyRel(rel, DEAI_BLIND_READ_EXTRA_GLOBS) ||
-        isPartnerAudit ||
-        isForeignTicket ||
-        (dynBlindGlobs.length > 0 && matchesAnyRel(rel, dynBlindGlobs)) ||
-        (matchesAnyRel(rel, ['inputs/**']) && !matchesAnyRel(rel, ['inputs/writing-standards/**', 'inputs/template/**']));
-      if (blindReadBlocked) {
+      const relCandidates = isSearch && relClean ? [relClean, `${relClean}/__dir_probe__`] : [rel];
+      const isAllowedScratch = (cand) =>
+        matchesAnyRel(cand, [
+          'work/.scratch/deai-checker',
+          'work/.scratch/deai-checker/**',
+          'work/.scratch/deai-checker-*',
+          'work/.scratch/deai-checker-*/**',
+        ]);
+      const isAllowedInputs = (cand) =>
+        matchesAnyRel(cand, [
+          'inputs/writing-standards',
+          'inputs/writing-standards/**',
+          'inputs/template',
+          'inputs/template/**',
+        ]);
+      const isBlockedDeaiRel = (cand) => {
+        const isPartnerAudit = matchesAnyRel(cand, AUDIT_GLOBS) && !matchesAnyRel(cand, DEAI_AUDIT_GLOBS);
+        const isForeignTicket =
+          matchesAnyRel(cand, ['work/blackboard/tickets/**']) &&
+          !matchesAnyRel(cand, ['work/blackboard/tickets/deai-checker*.json']);
+        const isForeignScratch = matchesAnyRel(cand, ['work/.scratch/**']) && !isAllowedScratch(cand);
+        return (
+          matchesAnyRel(cand, DEAI_BLIND_ISOLATION_GLOBS) ||
+          matchesAnyRel(cand, DEAI_BLIND_READ_EXTRA_GLOBS) ||
+          matchesAnyRel(cand, [`.${slug}/**`]) ||
+          isPartnerAudit ||
+          isForeignTicket ||
+          isForeignScratch ||
+          (dynBlindGlobs.length > 0 && matchesAnyRel(cand, dynBlindGlobs)) ||
+          (matchesAnyRel(cand, ['inputs/**']) && !isAllowedInputs(cand))
+        );
+      };
+      if (relCandidates.some((cand) => isBlockedDeaiRel(cand))) {
         return deny(
           slug,
-          `Invariant IV (Blind De-AI Read Isolation Guard): "@${r}" cannot read review comments, revision contract, traces, partner audits, style process, metrics, or response letter ("${filePath}").`
+          `Invariant IV (Blind De-AI Read Isolation Guard): "@${r}" cannot read review comments, revision contract, traces, partner audits, board log, foreign scratch, style process, metrics, or response letter ("${filePath}").`
         );
       }
     }
     return null;
   }
 
-  // Invariant I: user code/data, official templates, revision TCB (baseline & contract), and plugin manifest dir are read-only for every worker
+  // Invariant I: user code/data, official templates, revision TCB (baseline & contract), host control-plane dirs, and plugin manifest dir are read-only for every worker
   const dynSrcGlobs = readDynamicSourcePaperGlobs(baseDir);
   if (
     matchesAnyRel(rel, USER_READ_ONLY_GLOBS) ||
     matchesAnyRel(rel, REVISION_TCB_READ_ONLY_GLOBS) ||
     (dynSrcGlobs.length > 0 && matchesAnyRel(rel, dynSrcGlobs)) ||
+    matchesAnyRel(rel, CONTROL_PLANE_GLOBS) ||
     matchesAnyRel(rel, [`.${slug}/**`])
   ) {
-    return deny(slug, `Invariant I (Read-Only Source & TCB Guard): worker "@${r}" cannot modify user source/data, frozen revision baseline/contract, or plugin control files ("${filePath}").`);
+    return deny(slug, `Invariant I (Read-Only Source & TCB Guard): worker "@${r}" cannot modify user source/data, frozen revision baseline/contract, or plugin/host control-plane files ("${filePath}").`);
   }
   if (TEMPLATE_READ_ONLY_EXT_RE.test(normFile)) {
     return deny(slug, `Invariant I (Official Template Guard): worker "@${r}" cannot write .cls/.sty/.bst files ("${filePath}"). Never patch official venue templates.`);
@@ -1138,32 +1255,52 @@ export function evaluateSessionGuards({ conversationId, filePath, cwd } = {}) {
 }
 
 /**
- * Host-neutral write decision for a KNOWN worker role (identity already resolved by the caller):
+ * Host-neutral write/read decision for a KNOWN worker role (identity already resolved by the caller):
  * NTFS ADS fail-closed -> control-plane state guard -> workspace scratch allowance -> 5 hard kernel invariants
  * -> `.accept-paper-swarm/ownership.json` (fail closed on corruption) -> allow.
  */
-export function evaluateWorkerWrite({ role, filePath, cwd, toolName = '', slug = pluginSlug() } = {}) {
-  if (!filePath || typeof filePath !== 'string' || !role) return { allowed: true, skipped: true };
+export function evaluateWorkerWrite({ role, filePath, cwd, toolName = '', op = '', slug = pluginSlug() } = {}) {
+  if (!role) return { allowed: true, skipped: true };
   const baseDir = cwd || process.cwd();
   const baseRole = baseShardRole(role);
+  const isRead = isReadOperation(op, toolName);
+  const isSearch = isSearchOperation(op, toolName);
+  if (!filePath || typeof filePath !== 'string' || !filePath.trim()) {
+    if ((isRead || isSearch) && baseRole === 'deai-checker') {
+      return deny(
+        slug,
+        isSearch
+          ? `Invariant IV (Blind De-AI Search Isolation Guard): "@${role}" cannot run an unscoped/rootless search; restrict search path to an allowed subdirectory (e.g., work/06-drafts/sections, work/09-revisions/sections, work/09-revisions/working-copy, work/02-style/output).`
+          : `Invariant IV (Blind De-AI Read Isolation Guard): "@${role}" cannot run a read with an empty/unparseable path (fail closed).`
+      );
+    }
+    return { allowed: true, skipped: true };
+  }
   const absCandidate = path.resolve(baseDir, filePath);
   if (hasWindowsAdsStream(filePath, absCandidate)) {
     return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
   }
   const normFile = normalizePosix(filePath, baseDir);
-  if (isUnderNormDir(normFile, normalizePosix(stateRoot()).replace(/\/+$/, ''))) {
+  const ownStateNorms = [
+    normalizePosix(stateRoot()).replace(/\/+$/, ''),
+    normalizePosix(path.join(homeDir(), '.accept-paper-swarm', 'state', slug)).replace(/\/+$/, ''),
+  ];
+  if (!isRead && ownStateNorms.some((s) => isUnderNormDir(normFile, s))) {
     return deny(slug, `Zero-Trust TCB Guard: worker "@${role}" cannot modify plugin control-plane state "${filePath}".`);
   }
 
   const rel = workspaceRelative(normFile, baseDir);
-  if (String(toolName || '').toLowerCase() !== 'read_file' && matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) {
+  if (!isRead && matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) {
+    if (matchesAnyRel(rel, ['work/.scratch/coordinator/**'])) {
+      return deny(slug, `Zero-Trust TCB Guard: worker "@${role}" cannot modify coordinator scratch "${filePath}".`);
+    }
     return { allowed: true };
   }
 
   // Hard Kernel Invariants (cannot be overridden by ownership.json)
-  const hard = enforceHardKernelInvariants({ role, baseRole, rel, normFile, filePath, baseDir, slug, toolName });
+  const hard = enforceHardKernelInvariants({ role, baseRole, rel, normFile, filePath, baseDir, slug, toolName, op });
   if (hard) return hard;
-  if (String(toolName || '').toLowerCase() === 'read_file') return { allowed: true };
+  if (isRead) return { allowed: true };
 
   // Declarative ownership matrix (`.accept-paper-swarm/ownership.json`), fail-closed on corruption
   const repoOwnership = ownershipFilePath(baseDir);
@@ -1183,7 +1320,16 @@ export function evaluateWorkerWrite({ role, filePath, cwd, toolName = '', slug =
       if (!isPlainObject(roleRule)) {
         return deny(slug, `Corrupt ownership rule for "${candidateKey}" in ${repoOwnership} (fail closed).`);
       }
-      return applyRule(roleRule, role, normFile, filePath, baseDir, slug, { trustRuleCwd: false, enforceInsideBase: true });
+      let effectiveRule = roleRule;
+      if (
+        baseRole === 'critic-checker' &&
+        Array.isArray(roleRule.allow) &&
+        roleRule.allow.includes('work/08-reviews/audit/**') &&
+        !roleRule.allow.includes('work/08-reviews/consistency-lock.json')
+      ) {
+        effectiveRule = { ...roleRule, allow: [...roleRule.allow, 'work/08-reviews/consistency-lock.json'] };
+      }
+      return applyRule(effectiveRule, role, normFile, filePath, baseDir, slug, { trustRuleCwd: false, enforceInsideBase: true });
     }
   }
   return { allowed: true };
@@ -1191,10 +1337,9 @@ export function evaluateWorkerWrite({ role, filePath, cwd, toolName = '', slug =
 
 /**
  * Role-agnostic write decision for hosts whose pre-write hook cannot tell which subagent is writing (Codex,
- * Gemini CLI). Enforces only the invariants that bind EVERY worker regardless of role: NTFS ADS fail-closed,
- * control-plane state, Invariant I (user source/data, frozen revision TCB, plugin control dir, dynamic source
- * paper dir) and the official-template guard. Per-role rules are enforced after the fact by
- * `aps-runtime-cli ownership-audit` and the SubagentStop delivery gate.
+ * Gemini CLI) or for non-plugin subagents during an active run. Enforces only the invariants that bind EVERY
+ * agent regardless of role: NTFS ADS fail-closed, control-plane state, Invariant I (user source/data, frozen
+ * revision TCB, host/plugin control-plane dirs, dynamic source paper dir) and the official-template guard.
  */
 export function evaluateRoleAgnosticWrite({ filePath, cwd, slug = pluginSlug() } = {}) {
   if (!filePath || typeof filePath !== 'string') return { allowed: true, skipped: true };
@@ -1204,19 +1349,29 @@ export function evaluateRoleAgnosticWrite({ filePath, cwd, slug = pluginSlug() }
     return deny(slug, `Blocked NTFS Alternate Data Stream path "${filePath}" (fail closed).`);
   }
   const normFile = normalizePosix(filePath, baseDir);
-  if (isUnderNormDir(normFile, normalizePosix(stateRoot()).replace(/\/+$/, ''))) {
+  const ownStateNorms = [
+    normalizePosix(stateRoot()).replace(/\/+$/, ''),
+    normalizePosix(path.join(homeDir(), '.accept-paper-swarm', 'state', slug)).replace(/\/+$/, ''),
+  ];
+  if (ownStateNorms.some((s) => isUnderNormDir(normFile, s))) {
     return deny(slug, `Zero-Trust TCB Guard: swarm agents cannot modify plugin control-plane state "${filePath}".`);
   }
   const rel = workspaceRelative(normFile, baseDir);
-  if (matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) return { allowed: true };
+  if (matchesAnyRel(rel, WORKSPACE_SCRATCH_GLOBS)) {
+    if (matchesAnyRel(rel, ['work/.scratch/coordinator/**'])) {
+      return deny(slug, `Zero-Trust TCB Guard: non-coordinator agents cannot modify coordinator scratch "${filePath}".`);
+    }
+    return { allowed: true };
+  }
   const dynSrcGlobs = readDynamicSourcePaperGlobs(baseDir);
   if (
     matchesAnyRel(rel, USER_READ_ONLY_GLOBS) ||
     matchesAnyRel(rel, REVISION_TCB_READ_ONLY_GLOBS) ||
     (dynSrcGlobs.length > 0 && matchesAnyRel(rel, dynSrcGlobs)) ||
+    matchesAnyRel(rel, CONTROL_PLANE_GLOBS) ||
     matchesAnyRel(rel, [`.${slug}/**`])
   ) {
-    return deny(slug, `Invariant I (Read-Only Source & TCB Guard): while an ${slug} run is active, agents cannot modify user source/data, the frozen revision baseline/contract, or plugin control files ("${filePath}"). Ask the coordinator to obtain the author's decision instead.`);
+    return deny(slug, `Invariant I (Read-Only Source & TCB Guard): while an ${slug} run is active, agents cannot modify user source/data, the frozen revision baseline/contract, or plugin/host control-plane files ("${filePath}"). Ask the coordinator to obtain the author's decision instead.`);
   }
   if (TEMPLATE_READ_ONLY_EXT_RE.test(normFile)) {
     return deny(slug, `Invariant I (Official Template Guard): agents cannot write .cls/.sty/.bst files ("${filePath}"). Never patch official venue templates.`);
@@ -1238,14 +1393,17 @@ export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, 
   // --- Fast path (< 5 ms): no session lock/freeze, no ownership manifest, transcript not ours ---
   const guards = probeSessionGuardFiles(conversationId, sRoot);
   const { hasFreeze, hasLock } = guards;
-  const repoOwnership = ownershipFilePath(baseDir);
-  const hasOwnershipFile = fs.existsSync(repoOwnership);
   const head = readTranscriptHead(transcriptPath);
   const foreignTag = initialSwarmTag(head);
   const isForeignSwarm = Boolean(foreignTag) && foreignTag !== slug.toLowerCase();
+  if (!hasFreeze && !hasLock && isForeignSwarm) {
+    return { allowed: true, skipped: true };
+  }
+  const repoOwnership = ownershipFilePath(baseDir);
+  const hasOwnershipFile = fs.existsSync(repoOwnership);
   const inThisTranscript = !isForeignSwarm && transcriptMatchesThisPlugin(head, slug);
 
-  if (!hasFreeze && !hasLock && ((!hasOwnershipFile && !inThisTranscript) || isForeignSwarm)) {
+  if (!hasFreeze && !hasLock && (!hasOwnershipFile && !inThisTranscript)) {
     return { allowed: true, skipped: true };
   }
 
@@ -1276,4 +1434,129 @@ export function checkSwarmOwnership({ conversationId, transcriptPath, filePath, 
 
   // 4. Hard kernel invariants + 5. declarative ownership matrix (host-neutral core)
   return evaluateWorkerWrite({ role, filePath, cwd: baseDir, toolName, slug });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Invariant V: Model-Switch Physical Lock (`swarm{action:"model"}` · AC-160-02)
+// ---------------------------------------------------------------------------------------------
+
+/** O(1) zero-regex recognizer for native `swarm` and MCP-namespaced `mcp__*__swarm` tool names. */
+export function isSwarmToolName(toolName) {
+  if (typeof toolName !== 'string') return false;
+  const t = toolName.trim().toLowerCase();
+  if (!t) return false;
+  return t === 'swarm' || t.endsWith('__swarm');
+}
+
+/** Formats the Invariant V model-switch lock denial string (§2.2, AC-160-02). */
+export function buildModelSwitchDenyReason(slug, roleLabel) {
+  const cleanRole = String(roleLabel || 'worker').trim().replace(/^@+/, '') || 'worker';
+  return `[${slug}-lock] Invariant V (Model-Switch Lock): worker "@${cleanRole}" is forbidden from calling swarm{action:"model"}. Model routing is controlled exclusively by @coordinator to prevent unauthorized third-party model 429 deadlocks; continue on your assigned model or report quota status on the board.`;
+}
+
+function recoverApsRoleHint(rawHint) {
+  if (typeof rawHint !== 'string' || !rawHint.trim()) return null;
+  const last = rawHint.trim().split(':').pop().toLowerCase().replace(/^@+/, '').replace(/_/g, '-');
+  const stripped = last.startsWith('aps-') ? last.slice(4) : last;
+  if (!stripped) return null;
+  if (stripped === 'coordinator') return 'coordinator';
+  return PAPER_SWARM_ROLES.includes(baseShardRole(stripped)) ? stripped : null;
+}
+
+/**
+ * Evaluates Invariant V (Model-Switch Lock, AC-160-02) when `swarm{action:"model"}` is invoked.
+ * Callers MUST short-circuit `action !== 'model'` in memory before invoking this function.
+ *
+ * Unrelated conversations and foreign swarms (e.g., `[swarm:gstack-swarm]`) exit via the `< 5 ms` fast path.
+ * Within an active `accept-paper-swarm` session, `@coordinator` is allowed and every non-coordinator worker
+ * (including `-k` shards, `APS_ROLE`/`APS_AGENT_ROLE` workers, locked worker sessions, and `active-run` unknown
+ * callers) is denied.
+ */
+export function checkSwarmModelSwitch({
+  conversationId = '',
+  transcriptPath = '',
+  cwd = process.cwd(),
+  agentType = '',
+  teammateName = '',
+  env = process.env,
+} = {}) {
+  const slug = pluginSlug();
+  const baseDir = cwd || process.cwd();
+  const sRoot = stateRoot(env);
+
+  // 1. Explicit APS_ROLE / APS_AGENT_ROLE environment variable
+  const rawEnvRole = String(env?.APS_ROLE || env?.APS_AGENT_ROLE || '').trim().toLowerCase().replace(/^@+/, '');
+  if (rawEnvRole === 'coordinator') return { allowed: true };
+  if (rawEnvRole && isPaperSwarmRole(rawEnvRole)) {
+    return { allowed: false, reason: buildModelSwitchDenyReason(slug, rawEnvRole) };
+  }
+
+  // 2. Fast-path session isolation (< 5 ms): skip unrelated sessions and foreign swarms
+  const head = readTranscriptHead(transcriptPath);
+  const foreignTag = initialSwarmTag(head);
+  const isForeignSwarm = Boolean(foreignTag) && foreignTag !== slug.toLowerCase();
+  if (isForeignSwarm) {
+    const foreignLockFile = conversationId ? path.join(sRoot, 'locks', `${sanitizeId(conversationId)}.json`) : '';
+    if (!foreignLockFile || !fs.existsSync(foreignLockFile)) {
+      return { allowed: true, skipped: true };
+    }
+  }
+  const guards = probeSessionGuardFiles(conversationId, sRoot);
+  const { hasFreeze, hasLock } = guards;
+  if (!hasFreeze && !hasLock && isForeignSwarm) {
+    return { allowed: true, skipped: true };
+  }
+  const hasOwnershipFile = fs.existsSync(ownershipFilePath(baseDir));
+  const hasActiveRunFile = fs.existsSync(path.join(path.resolve(baseDir), `.${slug}`, 'active-run.json'));
+  const inThisTranscript = !isForeignSwarm && transcriptMatchesThisPlugin(head, slug);
+  const hintedRole = !isForeignSwarm ? (recoverApsRoleHint(agentType) || recoverApsRoleHint(teammateName)) : null;
+
+  if (!hasFreeze && !hasLock && !hasOwnershipFile && !hasActiveRunFile && !inThisTranscript && !hintedRole) {
+    return { allowed: true, skipped: true };
+  }
+
+  // 3. Explicit per-conversation lock file
+  if (hasLock) {
+    let rule;
+    try {
+      rule = JSON.parse(fs.readFileSync(guards.lockFile, 'utf8'));
+    } catch {
+      return deny(slug, `Corrupt lock file ${guards.lockFile} (fail closed).`);
+    }
+    if (!isPlainObject(rule)) {
+      return deny(slug, `Corrupt lock file ${guards.lockFile}: root must be a JSON object (fail closed).`);
+    }
+    const lockedWorker =
+      typeof rule.worker === 'string' && rule.worker.trim()
+        ? rule.worker.trim().replace(/^@+/, '')
+        : conversationId || 'locked-worker';
+    if (lockedWorker.toLowerCase() !== 'coordinator') {
+      return { allowed: false, reason: buildModelSwitchDenyReason(slug, lockedWorker) };
+    }
+    return { allowed: true };
+  }
+
+  if (isForeignSwarm) return { allowed: true, skipped: true };
+
+  // 4. Hinted subagent role (`aps-<role>` / `teammate_name`)
+  if (hintedRole) {
+    if (hintedRole === 'coordinator') return { allowed: true };
+    return { allowed: false, reason: buildModelSwitchDenyReason(slug, hintedRole) };
+  }
+
+  // 5. Transcript worker role detection (works both with and without conversationId)
+  const detectedRole =
+    conversationId && transcriptPath
+      ? detectSwarmWorkerRole(conversationId, transcriptPath, head, env)
+      : extractWorkerRoleFromHead(head, slug);
+  if (detectedRole) {
+    return { allowed: false, reason: buildModelSwitchDenyReason(slug, detectedRole) };
+  }
+
+  // 6. Active-run unknown caller without any coordinator transcript
+  if (hasActiveRunFile && !head) {
+    return { allowed: false, reason: buildModelSwitchDenyReason(slug, 'unknown-worker') };
+  }
+
+  return { allowed: true };
 }

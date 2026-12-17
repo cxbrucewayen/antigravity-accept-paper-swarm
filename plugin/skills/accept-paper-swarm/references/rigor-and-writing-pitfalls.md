@@ -131,11 +131,19 @@ regularizer is dropped and classification requires a single matrix multiplicatio
 
 ## 6. 并行防撞车任务卡契约与强评价词（`strongClaimScan`）核验范式
 
-### 6.1 `section-task-cards.json` 与 `claim-evidence-map.json` 核心契约片段
-`outline-planner` 通过以下结构化字段从源头锁死多写手并行一致性（杜绝跨章重复铺垫与缩写撞车）：
+### 6.1 `section-task-cards.json`（含六大章三级动态词数预算）与 `claim-evidence-map.json` 核心契约片段
+`outline-planner` 按 **P1（用户显式指定 / `writing-standards/`） > P2（参考范文实测统计区间 `venue-profile.json`） > P3（内置 `journal` vs `conference` 双档默认）** 在 `section-task-cards.json` 锁定全稿 6 大章 `chapter_word_budgets` 与各分片 `word_budget: { min_words, max_words }`（返修模式 Mode E 则由 `baseline-profile.json` 锁定 `Abstract/Conclusion ±15%` 与 `Introduction` 及其余全部正文章节 `+25% / -25%` 比例包络；三阶梯度门禁：超上限 `Error`、低于下限 `Warning`、低于下限超 25% `Error`；当素材体量或审稿扩写需求突破 `maxWords` 时严禁偷删论证或硬闯门禁，必走 A/B/C `(Recommended)` Option-HITL 拍板分流《补充材料》或专项有界放宽）：
 
 ```json
 {
+  "chapter_word_budgets": {
+    "abstract": { "min": 150, "max": 250 },
+    "introduction": { "min": 750, "max": 1350 },
+    "related_work": { "min": 650, "max": 1400 },
+    "method": { "min": 1100, "max": 2600 },
+    "experiments": { "min": 1500, "max": 3800 },
+    "conclusion": { "min": 180, "max": 350 }
+  },
   "acronym_registry": [
     { "acronym": "SGC", "full_name": "Spectral Graph Calibration", "first_expand_in": "sec-01-intro" }
   ],
@@ -146,6 +154,8 @@ regularizer is dropped and classification requires a single matrix multiplicatio
     {
       "shard_index": 3,
       "section_id": "sec-03-method",
+      "word_budget": { "min_words": 1100, "max_words": 2600 },
+      "style_section_paths": ["work/02-style/output/sections/std-03-method.md"],
       "reader_question": "How does SGC decouple spectral filtering from channel mixing under O(|E|d) complexity?",
       "entry_hook": "Bridge from Section 2's observation that coupled message passing conflates edge noise with feature rank.",
       "exit_bridge": "Establish the O(|E|d) complexity bound to motivate the large-graph latency benchmark in Section 4.",
