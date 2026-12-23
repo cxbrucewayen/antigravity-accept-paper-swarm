@@ -16,6 +16,7 @@ description: >-
 > - 盲审前先 `read_file` 阅读 `../accept-paper-swarm/references/academic-prose-and-expression.md`、`../accept-paper-swarm/references/rigor-and-writing-pitfalls.md` 与 `../accept-paper-swarm/references/figure-table-standards.md`。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" [flags]`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包同尺核查铁律（`prose` / `figure-table` / `structure-rigor`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须核验 `0–6` 栏正向示例与第 7 栏禁忌未违背激活个人风格（违者判 `VERDICT: REVISE`；与出厂安全底线冲突时以底线为准）。
 
 ## 1. 职责边界与独占输出
 

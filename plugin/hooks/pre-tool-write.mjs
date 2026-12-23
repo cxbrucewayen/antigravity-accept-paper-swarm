@@ -26,6 +26,7 @@ import {
   stateRoot,
   transcriptMatchesThisPlugin,
 } from './lib-swarm-scope.mjs';
+import { recordGuardDenial, recordHookException, recordHostProtocolDrift } from './lib-swarm-diagnostics.mjs';
 
 function parseToolArgs(rawArgs) {
   if (rawArgs === undefined || rawArgs === null) return {};
@@ -71,6 +72,7 @@ export function evaluateAntigravityPreTool(payloadOrRaw, env = process.env) {
       if (action !== 'model') {
         return { decision: 'allow' };
       }
+      const cwd = payload?.cwd || process.cwd();
       const modelRes = checkSwarmModelSwitch({
         conversationId:
           payload?.conversationId || payload?.conversation_id || payload?.session_id || payload?.sessionId || '',
@@ -80,26 +82,37 @@ export function evaluateAntigravityPreTool(payloadOrRaw, env = process.env) {
           payload?.agent_transcript_path ||
           payload?.agentTranscriptPath ||
           '',
-        cwd: payload?.cwd || process.cwd(),
+        cwd,
         agentType: payload?.agent_type || payload?.agentType || payload?.agent_name || payload?.agentName || '',
         teammateName: payload?.teammate_name || payload?.teammateName || '',
         env,
       });
-      if (!modelRes.allowed) return { decision: 'deny', reason: modelRes.reason };
+      if (!modelRes.allowed) {
+        try {
+          recordGuardDenial(cwd, { reason: modelRes.reason, tool: rawToolName, host: 'antigravity', env });
+        } catch { /* silent */ }
+        return { decision: 'deny', reason: modelRes.reason };
+      }
       return { decision: 'allow' };
     }
 
     const filePath = pickPath(argsObj);
     if (!filePath) return { decision: 'allow' };
+    const cwd = payload?.cwd || process.cwd();
     const res = checkSwarmOwnership({
       conversationId: payload?.conversationId || payload?.conversation_id || payload?.session_id || '',
       transcriptPath: payload?.transcriptPath || payload?.transcript_path || '',
       filePath,
-      cwd: payload?.cwd || process.cwd(),
+      cwd,
       toolName: rawToolName,
       appendMode: Boolean(argsObj.Append),
     });
-    if (!res.allowed) return { decision: 'deny', reason: res.reason };
+    if (!res.allowed) {
+      try {
+        recordGuardDenial(cwd, { reason: res.reason, tool: rawToolName, host: 'antigravity', env });
+      } catch { /* silent */ }
+      return { decision: 'deny', reason: res.reason };
+    }
     return { decision: 'allow' };
   } catch (err) {
     const cwd = payload?.cwd || process.cwd();
@@ -125,6 +138,16 @@ export function evaluateAntigravityPreTool(payloadOrRaw, env = process.env) {
       hasActiveGuard = true;
     }
     if (hasActiveGuard) {
+      try {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/Malformed toolCall arguments/i.test(msg)) {
+          recordHostProtocolDrift(cwd, { host: 'antigravity', event: 'pre-tool', payload, reason: 'TOOL_PAYLOAD_SKELETON_DRIFT', env });
+        } else if (typeof payloadOrRaw === 'string' && err instanceof SyntaxError) {
+          recordHostProtocolDrift(cwd, { host: 'antigravity', event: 'pre-tool', raw: payloadOrRaw, reason: 'UNPARSEABLE_HOOK_JSON', env });
+        } else {
+          recordHookException(cwd, { hook: 'pre-tool-write.mjs', host: 'antigravity', event: 'pre-tool', err, env });
+        }
+      } catch { /* silent */ }
       return {
         decision: 'deny',
         reason: `[swarm-hook] Hook error while active guard is present (fail closed): ${err instanceof Error ? err.message : String(err)}`,

@@ -4,6 +4,7 @@
  *
  *   node scripts/install.mjs --host antigravity|claude-code|codex|gemini-cli|all [--workspace <dir>] [--uninstall]
  *                            [--force-reinstall] [--link] [--dry-run] [--stage-only]
+ *   node scripts/install.mjs --doctor [--workspace <dir>] [--json]
  *
  *   antigravity  copy plugin/ to ~/.gemini/config/plugins/<slug>  (or <ws>/.agents/plugins/<slug>)
  *   claude-code  build -> stage ~/.accept-paper-swarm/marketplaces/claude-code -> `claude plugin marketplace add|update`
@@ -28,6 +29,8 @@ import * as path from 'node:path';
 import { parseSafeFlags, PAPER_SWARM_ROLES } from '../plugin/hooks/lib-swarm-scope.mjs';
 import { agentNameForRole, normalizeHost } from '../plugin/hooks/core/host-profile.mjs';
 import { installCodexWorkspaceHooks, uninstallCodexWorkspaceHooks } from '../plugin/hooks/core/codex-workspace.mjs';
+import { mergeInstallReceiptHost, readInstallReceipt } from '../plugin/hooks/lib-swarm-diagnostics.mjs';
+import { doctor, formatDoctorLines } from '../plugin/hooks/aps-runtime-cli.mjs';
 import { resolveCommand, quoteForShell, spawnCliSync } from '../orchestrator/lib/proc.mjs';
 import { BUILDABLE_HOSTS, REPO_ROOT, PLUGIN_DIR, buildTargets, sourceMeta } from './build-targets.mjs';
 import { validatePlugin } from './validate-plugin.mjs';
@@ -50,8 +53,71 @@ export function samePath(a, b) {
   return process.platform === 'win32' ? pa.toLowerCase() === pb.toLowerCase() : pa === pb;
 }
 
+function apsHomeRoot() {
+  return process.env.APS_HOME ? path.resolve(process.env.APS_HOME) : path.join(home(), '.accept-paper-swarm');
+}
+
 export function stagingRoot(host) {
-  return path.join(home(), '.accept-paper-swarm', 'marketplaces', host);
+  return path.join(apsHomeRoot(), 'marketplaces', host);
+}
+
+function buildReceiptMetaFields(meta) {
+  return {
+    version: meta.version,
+    gitCommit: meta.gitCommit,
+    ...(meta.gitCommitSha ? { gitCommitSha: meta.gitCommitSha } : {}),
+    ...(meta.remoteUrl ? { remoteUrl: meta.remoteUrl } : {}),
+    ...(meta.sourceRepoDir ? { sourceRepoDir: meta.sourceRepoDir } : {}),
+  };
+}
+
+function recordHostInstalled(ctx, meta, host, extraEntry = {}) {
+  if (ctx.dryRun) return;
+  if (host === 'antigravity' && ctx.workspace) return; // K7: Antigravity --workspace never writes receipt
+  const metaFields = buildReceiptMetaFields(meta);
+  mergeInstallReceiptHost({
+    host,
+    ...metaFields,
+    entry: {
+      installed: true,
+      ...metaFields,
+      ...extraEntry,
+    },
+  });
+}
+
+function recordHostUninstalledIfReceiptExists(ctx, meta, host) {
+  if (ctx.dryRun) return;
+  if (!readInstallReceipt()) return; // K7: --uninstall updates receipt only when it already exists
+  const metaFields = buildReceiptMetaFields(meta);
+  mergeInstallReceiptHost({
+    host,
+    ...metaFields,
+    entry: { installed: false },
+  });
+}
+
+/**
+ * Lightweight global Antigravity install receipt writer reused by `install.ps1` / `install.sh`
+ * (`--write-antigravity-receipt <pluginDestDir>`). Never builds other host bundles.
+ */
+export function recordGlobalAntigravityReceipt({ targetPath = '', env = process.env } = {}) {
+  const meta = sourceMeta();
+  const resolvedTarget =
+    typeof targetPath === 'string' && targetPath.trim()
+      ? path.resolve(targetPath.trim())
+      : path.join(env?.USERPROFILE || env?.HOME || os.homedir(), '.gemini', 'config', 'plugins', meta.slug);
+  const metaFields = buildReceiptMetaFields(meta);
+  return mergeInstallReceiptHost({
+    env,
+    host: 'antigravity',
+    ...metaFields,
+    entry: {
+      installed: true,
+      ...metaFields,
+      targetPath: resolvedTarget,
+    },
+  });
 }
 
 const BIN_ENV = Object.freeze({ 'claude-code': 'APS_CLAUDE_BIN', codex: 'APS_CODEX_BIN', 'gemini-cli': 'APS_GEMINI_BIN' });
@@ -197,6 +263,7 @@ function installAntigravity(ctx, meta) {
     fs.rmSync(dest, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.cpSync(PLUGIN_DIR, dest, { recursive: true });
+    recordHostInstalled(ctx, meta, 'antigravity', { targetPath: dest });
   }
   return [`Antigravity: launch with  /swarm 启动 ${meta.slug} ...`];
 }
@@ -204,7 +271,10 @@ function installAntigravity(ctx, meta) {
 function uninstallAntigravity(ctx, meta) {
   const dest = antigravityDest(ctx, meta.slug);
   ctx.log(`remove ${dest}`);
-  if (!ctx.dryRun) fs.rmSync(dest, { recursive: true, force: true });
+  if (!ctx.dryRun) {
+    fs.rmSync(dest, { recursive: true, force: true });
+    if (!ctx.workspace) recordHostUninstalledIfReceiptExists(ctx, meta, 'antigravity');
+  }
   return [`Antigravity: removed ${dest}`];
 }
 
@@ -239,6 +309,7 @@ function installClaude(ctx, meta) {
   ];
   const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'claude-code');
   if (ctx.stageOnly || !probe.available) {
+    recordHostInstalled(ctx, meta, 'claude-code', { stagingPath: dir, scope });
     return ['Claude Code CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`)];
   }
   const notes = [];
@@ -277,6 +348,7 @@ function installClaude(ctx, meta) {
   } else {
     runCli(ctx, bin, ['plugin', 'install', id, '--scope', scope], { cwd });
   }
+  recordHostInstalled(ctx, meta, 'claude-code', { stagingPath: dir, scope });
 
   return [
     `Claude Code: installed ${id} (scope ${scope}${ctx.forceReinstall ? ', cache refreshed' : ''}).`,
@@ -322,7 +394,10 @@ function uninstallClaude(ctx, meta) {
 
   if (removeGlobal) {
     ctx.log(`remove ${dir}`);
-    if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
+    if (!ctx.dryRun) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      recordHostUninstalledIfReceiptExists(ctx, meta, 'claude-code');
+    }
     return [`Claude Code: uninstalled ${id} (scope ${scope}) and removed shared local marketplace.`];
   }
   const keptDesc = remainingScopes.length
@@ -379,6 +454,7 @@ function installCodex(ctx, meta) {
 
   const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'codex');
   if (ctx.stageOnly || !probe.available) {
+    recordHostInstalled(ctx, meta, 'codex', { stagingPath: dir, agentsDir });
     return ['Codex CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
   const warn = minVersionWarning('codex', probe);
@@ -406,6 +482,7 @@ function installCodex(ctx, meta) {
   if (added.status !== 0) {
     throw new Error(`Codex: plugin add failed (${added.status}): ${(added.stderr || added.stdout || '').trim()}`);
   }
+  recordHostInstalled(ctx, meta, 'codex', { stagingPath: dir, agentsDir });
   return [`Codex: installed ${id}; role agents in ${agentsDir}.`, ...notes];
 }
 
@@ -440,7 +517,10 @@ function uninstallCodex(ctx, meta) {
   }
   const dir = stagingRoot('codex');
   ctx.log(`remove ${dir}`);
-  if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
+  if (!ctx.dryRun) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    recordHostUninstalledIfReceiptExists(ctx, meta, 'codex');
+  }
   return [`Codex: uninstalled ${meta.slug}@${mkt}, global role agents, and staging dir.`];
 }
 
@@ -485,6 +565,10 @@ function installGemini(ctx, meta) {
   const probe = ctx.stageOnly ? { available: false, stderr: '' } : probeCli(ctx, 'gemini-cli');
   notes.push(...diagnoseGeminiSettings(probe));
   if (ctx.stageOnly || !probe.available) {
+    recordHostInstalled(ctx, meta, 'gemini-cli', {
+      targetPath: ext,
+      ...(ctx.link ? { linked: true } : { stagingPath: path.dirname(ext) }),
+    });
     return ['Gemini CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
   const bin = hostBin('gemini-cli');
@@ -493,6 +577,10 @@ function installGemini(ctx, meta) {
   if (r.status !== 0) {
     throw new Error(`Gemini CLI: extensions ${subcmd} failed (${r.status}): ${(r.stderr || r.stdout || '').trim()}`);
   }
+  recordHostInstalled(ctx, meta, 'gemini-cli', {
+    targetPath: ext,
+    ...(ctx.link ? { linked: true } : { stagingPath: path.dirname(ext) }),
+  });
   const verb = ctx.link ? `linked dev extension ${meta.slug} -> ${ext}` : `installed extension ${meta.slug}`;
   return [`Gemini CLI: ${verb}. Start gemini and run /${meta.slug} <模式与任务>.`, ...notes];
 }
@@ -509,7 +597,10 @@ function uninstallGemini(ctx, meta) {
   }
   const dir = stagingRoot('gemini-cli');
   ctx.log(`remove ${dir}`);
-  if (!ctx.dryRun) fs.rmSync(dir, { recursive: true, force: true });
+  if (!ctx.dryRun) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    recordHostUninstalledIfReceiptExists(ctx, meta, 'gemini-cli');
+  }
   return [`Gemini CLI: uninstalled extension ${meta.slug}`];
 }
 
@@ -557,12 +648,58 @@ export function run({
     const [install, remove] = INSTALLERS[id];
     notes.push(...(uninstall ? remove(ctx, meta) : install(ctx, meta)));
   }
+  notes.push('Preserved ~/.accept-paper-swarm/styles and diagnostics.');
   return notes;
+}
+
+export function runInstallDoctor({ workspace = '', json = false, env = process.env, log = console.log } = {}) {
+  const cwd = workspace ? path.resolve(workspace) : process.cwd();
+  const res = doctor({ cwd, env });
+  if (json) {
+    process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+  } else {
+    for (const line of formatDoctorLines(res)) log(line);
+  }
+  return { exitCode: Number.isInteger(res?.exitCode) ? res.exitCode : res?.ok ? 0 : 1, result: res };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
   const flags = parseSafeFlags(process.argv.slice(2));
+  if (flags['write-antigravity-receipt']) {
+    try {
+      if (!flags['dry-run'] && !flags.workspace) {
+        const rawDest =
+          typeof flags['write-antigravity-receipt'] === 'string' ? flags['write-antigravity-receipt'] : '';
+        recordGlobalAntigravityReceipt({ targetPath: rawDest, env: process.env });
+      }
+      process.exit(0);
+    } catch (err) {
+      console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(Number.isInteger(err?.exitCode) ? err.exitCode : 1);
+    }
+  }
+  if (flags.doctor) {
+    try {
+      const ws =
+        typeof flags.workspace === 'string'
+          ? flags.workspace
+          : typeof flags.cwd === 'string'
+            ? flags.cwd
+            : '';
+      const { exitCode } = runInstallDoctor({ workspace: ws, json: Boolean(flags.json) });
+      process.exit(exitCode);
+    } catch (err) {
+      if (flags.json) {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, code: err?.code || 'DOCTOR_ERROR', message: err instanceof Error ? err.message : String(err) })}\n`
+        );
+      } else {
+        console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      process.exit(Number.isInteger(err?.exitCode) ? err.exitCode : 1);
+    }
+  }
   const hostFlag = String(flags.host || 'antigravity');
   const hosts = hostFlag === 'all' ? [...INSTALLABLE_HOSTS] : hostFlag.split(',').map((s) => s.trim()).filter(Boolean);
   try {

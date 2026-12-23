@@ -1,0 +1,419 @@
+/* ==========================================================================
+   Accept Paper Swarm Showcase (v1.6)
+   Layer 0 Foundation: Dual-Theme Optical Design Tokens & AAA Color Matrix
+   Themes: Deep-Space Liquid Glass (dark, default) & Daylight Glacier (light)
+   Zero external font or network requests; 100% offline file:// compatible.
+   ========================================================================== */
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 1. Ambient Aurora Substrate (L1 - Deep-Space Liquid Glass) */
+  --canvas-base: #060913;
+  --canvas-elevated: #0B1022;
+  --canvas-gradient: radial-gradient(120% 90% at 50% 0%, #0B1022 0%, #060913 72%);
+
+  --orb-1-color: #06B6D4;
+  --orb-2-color: #4F46E5;
+  --orb-3-color: #7C3AED;
+  --orb-4-color: #F59E0B;
+
+  --orb-1-opacity: 0.22;
+  --orb-2-opacity: 0.25;
+  --orb-3-opacity: 0.17;
+  --orb-4-opacity: 0.13;
+
+  /* 2. Tier A Refracting Chrome & Tier B Stabilized AAA Reading Liners (L2, L3, L6) */
+  --lg-shell-bg: rgba(13, 20, 40, 0.46);
+  --lg-shell-bg-hover: rgba(19, 29, 56, 0.58);
+  --lg-nav-bg: rgba(10, 16, 34, 0.66);
+  --lg-toast-bg: rgba(9, 14, 30, 0.84);
+  --lg-track-bg: rgba(3, 7, 18, 0.48);
+  --lg-thumb-bg: linear-gradient(180deg, rgba(56, 189, 248, 0.28) 0%, rgba(79, 70, 229, 0.24) 100%);
+
+  --lg-liner-bg: rgba(7, 11, 24, 0.80);
+  --lg-liner-bg-elevated: rgba(11, 17, 36, 0.86);
+  --lg-liner-border: rgba(148, 163, 184, 0.15);
+  --lg-code-bg: rgba(4, 7, 17, 0.88);
+  --lg-code-border: rgba(56, 189, 248, 0.20);
+  --lg-divider: rgba(148, 163, 184, 0.16);
+
+  /* Dual Fresnel Specular Rim & Offset Air-Levitation Shadows (L3) */
+  --lg-fresnel-shadow:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 -1.5px 2.5px 0 rgba(56, 189, 248, 0.18),
+    0 18px 42px -12px rgba(2, 6, 23, 0.64),
+    0 4px 12px -2px rgba(2, 6, 23, 0.40);
+
+  --lg-fresnel-shadow-hover:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.54),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 -1.5px 3px 0 rgba(56, 189, 248, 0.24),
+    0 22px 48px -12px rgba(2, 6, 23, 0.72),
+    0 6px 16px -2px rgba(2, 6, 23, 0.46);
+
+  --lg-fresnel-shadow-sm:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.44),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    inset 0 -1px 2px 0 rgba(56, 189, 248, 0.16),
+    0 8px 20px -6px rgba(2, 6, 23, 0.50);
+
+  --lg-border-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.12) 38%,
+    rgba(56, 189, 248, 0.08) 68%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  --lg-glint-color: rgba(255, 255, 255, 0.13);
+
+  /* 3. WCAG AAA Typography & Semantic Status Palette (L6) */
+  --text-primary: #F8FAFC;    /* >= 17.4:1 AAA */
+  --text-secondary: #CBD5E1;  /* >= 11.8:1 AAA */
+  --text-muted: #94A3B8;      /* >= 6.4:1 AA+ */
+  --on-primary: #F8FAFC;
+
+  --accent-primary: #0EA5E9;
+  --accent-primary-hover: #38BDF8;
+  --accent-primary-shadow: rgba(14, 165, 233, 0.42);
+  --accent-visited: #A5B4FC;
+
+  --accent-soft-bg: rgba(14, 165, 233, 0.14);
+  --accent-soft-fg: #7DD3FC;
+  --accent-soft-border: rgba(56, 189, 248, 0.30);
+
+  --focus-ring: #38BDF8;
+  --focus-halo: rgba(56, 189, 248, 0.22);
+
+  --selection-bg: rgba(56, 189, 248, 0.28);
+  --selection-fg: #F8FAFC;
+  --scrollbar-thumb: rgba(148, 163, 184, 0.35);
+
+  --status-pain-bg: rgba(244, 63, 94, 0.14);
+  --status-pain-fg: #FDA4AF;
+  --status-pain-border: rgba(244, 63, 94, 0.34);
+
+  --status-solve-bg: rgba(16, 185, 129, 0.14);
+  --status-solve-fg: #6EE7B7;
+  --status-solve-border: rgba(16, 185, 129, 0.34);
+
+  --status-warn-bg: rgba(245, 158, 11, 0.16);
+  --status-warn-fg: #FCD34D;
+  --status-warn-border: rgba(245, 158, 11, 0.38);
+
+  /* 4. Skeuomorphic Academic PDF Specimen Tokens (Locked to DESIGN.md) */
+  --pdf-sheet: #FCFDFE;
+  --pdf-ink: #0F172A;
+  --pdf-ink-muted: #64748B;
+  --pdf-header-bg: #F1F5F9;
+  --pdf-border: #CBD5E1;
+  --pdf-mark-blue: #0000FF;
+  --pdf-mark-blue-bg: rgba(0, 0, 255, 0.08);
+  --pdf-mark-orange: #E66100;
+  --pdf-mark-orange-text: #B84D00;
+  --pdf-mark-orange-bg: rgba(230, 97, 0, 0.10);
+  --pdf-xref-bg: rgba(79, 70, 229, 0.10);
+  --pdf-xref-fg: #3730A3;
+  --pdf-xref-border: rgba(79, 70, 229, 0.28);
+
+  /* 5. Offline Bilingual Typography, Concentric Radii, Spacing & Spring Physics */
+  --font-sans: 'SF Pro Display', 'Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  --font-academic-serif: 'Latin Modern Roman', 'CMU Serif', 'Times New Roman', Georgia, 'Songti SC', serif;
+
+  --text-display: clamp(2.125rem, 3.6vw + 1rem, 3.5rem);
+  --text-h2: clamp(1.625rem, 2.2vw + 0.8rem, 2.375rem);
+  --text-h3: 1.25rem;
+  --text-lead: clamp(1.0625rem, 0.5vw + 0.95rem, 1.1875rem);
+  --text-body: 1rem;
+  --text-label: 0.9375rem;
+  --text-code: 0.875rem;
+  --text-caption: 0.8125rem;
+
+  --lh-display: 1.16;
+  --lh-h2: 1.22;
+  --lh-h3: 1.35;
+  --lh-lead: 1.70;
+  --lh-body: 1.68;
+  --lh-label: 1.20;
+  --lh-code: 1.62;
+  --lh-caption: 1.35;
+
+  --tracking-display: -0.025em;
+  --tracking-h2: -0.02em;
+  --tracking-h3: -0.01em;
+  --tracking-label: 0.01em;
+  --tracking-caption: 0.02em;
+
+  /* 5-Step Concentric Super-Ellipse Curvature */
+  --radius-pod: 32px;
+  --radius-pod-mobile: 24px;
+  --radius-card: 22px;
+  --radius-liner: 14px;
+  --radius-badge: 8px;
+  --radius-pill: 999px;
+
+  /* Spacing & Container Scale */
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 36px;
+  --space-2xl: 56px;
+  --space-3xl: 96px;
+  --space-poster-gap: 32px;
+
+  --container-max: 1240px;
+  --nav-max: 1180px;
+  --section-gap: 96px;
+  --bento-gap: 20px;
+  --touch-min: 44px;
+
+  /* Canonical iOS 26 Damped Gel Spring Physics (L4, L5) */
+  --ease-jelly-spring: cubic-bezier(0.22, 1.38, 0.32, 1);
+  --ease-jelly-settle: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --dur-press: 90ms;
+  --dur-short: 180ms;
+  --dur-spring: 380ms;
+  --dur-tilt-reset: 460ms;
+  --dur-aurora: 32s;
+
+  /* Resting Pointer Glint & Segmented Slider Coordinates */
+  --glint-x: 50%;
+  --glint-y: 0%;
+  --glint-opacity: 0;
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --thumb-x: 0px;
+  --thumb-w: 0px;
+  --thumb-prev-x: 0px;
+  --thumb-mid-x: 0px;
+}
+
+/* ==========================================================================
+   Daylight Glacier Liquid Glass Theme (Group-Meeting Projector & Light Mode)
+   ========================================================================== */
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* 1. Ambient Aurora Substrate (L1 - Daylight Glacier) */
+  --canvas-base: #EEF3FA;
+  --canvas-elevated: #F8FAFF;
+  --canvas-gradient: linear-gradient(180deg, #F8FAFF 0%, #EEF3FA 100%);
+
+  --orb-1-color: #38BDF8;
+  --orb-2-color: #6366F1;
+  --orb-3-color: #C084FC;
+  --orb-4-color: #FBBF24;
+
+  --orb-1-opacity: 0.24;
+  --orb-2-opacity: 0.19;
+  --orb-3-opacity: 0.17;
+  --orb-4-opacity: 0.12;
+
+  /* 2. Tier A Refracting Chrome & Tier B Stabilized AAA Reading Liners */
+  --lg-shell-bg: rgba(255, 255, 255, 0.58);
+  --lg-shell-bg-hover: rgba(255, 255, 255, 0.74);
+  --lg-nav-bg: rgba(255, 255, 255, 0.76);
+  --lg-toast-bg: rgba(255, 255, 255, 0.90);
+  --lg-track-bg: rgba(226, 232, 240, 0.74);
+  --lg-thumb-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 249, 0.90) 100%);
+
+  --lg-liner-bg: rgba(255, 255, 255, 0.88);
+  --lg-liner-bg-elevated: rgba(248, 250, 252, 0.94);
+  --lg-liner-border: rgba(15, 23, 42, 0.09);
+  --lg-code-bg: rgba(241, 245, 251, 0.94);
+  --lg-code-border: rgba(79, 70, 229, 0.18);
+  --lg-divider: rgba(15, 23, 42, 0.10);
+
+  /* Dual Fresnel Specular Rim & Offset Daylight Levitation Shadows */
+  --lg-fresnel-shadow:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.66),
+    inset 0 -1.5px 3px 0 rgba(99, 102, 241, 0.13),
+    0 16px 38px -12px rgba(15, 23, 42, 0.10),
+    0 4px 12px -2px rgba(15, 23, 42, 0.05);
+
+  --lg-fresnel-shadow-hover:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.84),
+    inset 0 -1.5px 3.5px 0 rgba(99, 102, 241, 0.18),
+    0 20px 44px -12px rgba(15, 23, 42, 0.14),
+    0 6px 16px -2px rgba(15, 23, 42, 0.07);
+
+  --lg-fresnel-shadow-sm:
+    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1px 2px 0 rgba(99, 102, 241, 0.10),
+    0 6px 16px -6px rgba(15, 23, 42, 0.12);
+
+  --lg-border-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(148, 163, 184, 0.25) 45%,
+    rgba(99, 102, 241, 0.18) 75%,
+    rgba(255, 255, 255, 0.88) 100%
+  );
+  --lg-glint-color: rgba(255, 255, 255, 0.58);
+
+  /* 3. WCAG AAA Typography & Semantic Status Palette (Light) */
+  --text-primary: #0B1120;    /* >= 17.9:1 AAA */
+  --text-secondary: #1E293B;  /* >= 13.6:1 AAA */
+  --text-muted: #475569;      /* >= 6.8:1 AA+ */
+  --on-primary: #F8FAFC;
+
+  --accent-primary: #4F46E5;
+  --accent-primary-hover: #4338CA;
+  --accent-primary-shadow: rgba(79, 70, 229, 0.32);
+  --accent-visited: #4338CA;
+
+  --accent-soft-bg: rgba(79, 70, 229, 0.09);
+  --accent-soft-fg: #3730A3;
+  --accent-soft-border: rgba(79, 70, 229, 0.24);
+
+  --focus-ring: #4F46E5;
+  --focus-halo: rgba(79, 70, 229, 0.20);
+
+  --selection-bg: rgba(79, 70, 229, 0.18);
+  --selection-fg: #0B1120;
+  --scrollbar-thumb: rgba(100, 116, 139, 0.35);
+
+  --status-pain-bg: rgba(225, 29, 72, 0.10);
+  --status-pain-fg: #BE123C;
+  --status-pain-border: rgba(225, 29, 72, 0.26);
+
+  --status-solve-bg: rgba(5, 150, 105, 0.11);
+  --status-solve-fg: #047857;
+  --status-solve-border: rgba(5, 150, 105, 0.26);
+
+  --status-warn-bg: rgba(217, 119, 6, 0.11);
+  --status-warn-fg: #B45309;
+  --status-warn-border: rgba(217, 119, 6, 0.32);
+}
+
+/* ==========================================================================
+   Global Reset & Browser Surface Discipline (Zero Unthemed Browser Defaults)
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: var(--lh-body);
+  color: var(--text-primary);
+  background-color: var(--canvas-base);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--lh-body);
+  color: var(--text-primary);
+  background: var(--canvas-gradient);
+  background-color: var(--canvas-base);
+  overflow-x: clip;
+  max-width: 100%;
+  position: relative;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-pill);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  text-wrap: balance;
+}
+
+p,
+li {
+  font-size: var(--text-body);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+
+p {
+  margin: 0;
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--text-secondary);
+  text-underline-offset: 4px;
+  transition: color var(--dur-short) ease-out;
+}
+
+a:hover {
+  color: var(--text-primary);
+}
+
+/* Editorial prose & acknowledgment links show subtle visited state */
+.lg-ack-cloud a:visited,
+.lg-footer a:not(.lg-btn-primary):not(.lg-btn-secondary):visited {
+  color: var(--accent-visited);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}

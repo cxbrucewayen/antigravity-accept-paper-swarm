@@ -20,6 +20,7 @@ description: >-
 > - 开工必先 `read_file` 阅读 `../accept-paper-swarm/references/figure-table-standards.md`（单句 0 括号题注、纯数拆列 `booktabs`、封杀 `<6.2pt` 缩表、左对齐满宽 `tabularx` vs 居中 `\centering`、并排 `minipage[t]`、矢量图 `Type3=0` 与剥离草稿浮动开关）及 Mode E `../accept-paper-swarm/references/reviewer-response-playbook.md`。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守铁律（`figure-table` / `rebuttal`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须在不篡改上游学术文字与官方 `.cls/.sty` 前提下落实图表排布与回信版式偏好（且 `deliverables/` 严禁混入任何风格/复盘/诊断文件）。
 
 ## 1. 严格禁区与模板/宏精准适配
 

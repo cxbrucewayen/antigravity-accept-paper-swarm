@@ -30,6 +30,12 @@ import {
   sanitizeId,
   stateRoot,
 } from './lib-swarm-scope.mjs';
+import { recordCoordinatorTurnEnd } from './core/run-state.mjs';
+import {
+  extractInlineSwarmBugReports,
+  recordGateFriction,
+  recordSwarmDiagnosticIncident,
+} from './lib-swarm-diagnostics.mjs';
 
 // ---------------------------------------------------------------------------------------------
 // Filesystem helpers
@@ -96,13 +102,34 @@ function lastStatus(text, re) {
   return last;
 }
 
+function firstNonPassThroughStatus(statusRe, passThrough) {
+  const m = /\(([^)]+)\)/.exec(statusRe.source);
+  if (!m) return '';
+  for (const tok of m[1].split('|')) {
+    const clean = tok.trim().toUpperCase();
+    if (clean && !passThrough.includes(clean)) return clean;
+  }
+  return '';
+}
+
 function makeContract({ statusRe, hint, files, passThrough = ['BLOCKED'] }) {
+  const probeStatus = firstNonPassThroughStatus(statusRe, passThrough);
   return Object.freeze({
     statusRe,
     hint,
     check(text, ctx = {}) {
       const status = lastStatus(String(text || ''), statusRe);
-      if (!status) return { ok: false, detail: `missing explicit status token (${hint})` };
+      if (!status) {
+        let artifactsOnDisk = false;
+        if (ctx.hasExplicitCwd && probeStatus && typeof files === 'function') {
+          try {
+            artifactsOnDisk = !files(probeStatus, ctx);
+          } catch { /* silent */ }
+        }
+        return artifactsOnDisk
+          ? { ok: false, detail: `missing explicit status token (${hint})`, artifactsOnDisk: true }
+          : { ok: false, detail: `missing explicit status token (${hint})` };
+      }
       if (passThrough.includes(status)) return { ok: true, status };
       if (ctx.hasExplicitCwd && typeof files === 'function') {
         const detail = files(status, ctx);
@@ -448,27 +475,69 @@ function scopeAmendmentMissingReason(skillName, workerRole) {
   return `DELIVERY_CONTRACT_UNMET (${skillName}): you announced SCOPE_AMENDMENT_NEEDED, but no non-empty SCOPE_AMENDMENT ticket JSON exists under "work/blackboard/tickets/". Write work/blackboard/tickets/${workerRole}-amend-01.json (with scenario: "SCOPE_AMENDMENT", requester: "${workerRole}", target_role: "coordinator", and context { location, reason, options }) before parking.`;
 }
 
+function observeDeliveryOutcome(ctx, result) {
+  try {
+    const ruleCode = `${ctx.workerRole}:DELIVERY_CONTRACT_UNMET`;
+    if (result.ok) {
+      recordGateFriction(ctx.cwd, {
+        tool: 'stop-gate', ruleCode, target: ctx.workerRole, role: ctx.workerRole, outcome: 'pass', module: 'plugin/hooks/stop-gate.mjs',
+      });
+      return;
+    }
+    if (result.artifactsOnDisk) {
+      recordSwarmDiagnosticIncident(ctx.cwd, {
+        dimension: 'D3', code: 'STOP_GATE_TOKEN_DRIFT', severity: 'P1', role: ctx.workerRole, module: 'plugin/hooks/stop-gate.mjs',
+        humanSummary: `角色 @${ctx.workerRole} 所需磁盘产物已就绪，但回复漏带交付状态码被交付门禁打回。`,
+        detail: `role=${ctx.workerRole} detail=${result.detail || ''}`,
+      });
+    }
+    recordGateFriction(ctx.cwd, {
+      tool: 'stop-gate', ruleCode, target: ctx.workerRole, role: ctx.workerRole, outcome: 'fail', module: 'plugin/hooks/stop-gate.mjs',
+    });
+  } catch { /* silent */ }
+}
+
+function observeInlineBugReports(cwd, role, text) {
+  try {
+    if (typeof text !== 'string' || !/\[swarm-bug/i.test(text)) return;
+    for (const summary of extractInlineSwarmBugReports(text)) {
+      recordSwarmDiagnosticIncident(cwd, {
+        dimension: 'D8', code: 'AGENT_REPORTED_SWARM_BUG', severity: 'P1', role, module: 'plugin/hooks/stop-gate.mjs',
+        humanSummary: summary, detail: `role=${role} summary=${summary}`, forceCreateLocal: true,
+      });
+    }
+  } catch { /* silent */ }
+}
+
 export function evaluateStopContract(payload) {
-  if (payload?.continuationActive === true || payload?.terminationReason !== 'NO_TOOL_CALL' || payload?.fullyIdle === false) {
+  if (payload?.continuationActive === true) return {};
+  const transcriptPath = payload?.transcriptPath;
+  const hasTranscript = typeof transcriptPath === 'string' && transcriptPath.length > 0 && fs.existsSync(transcriptPath);
+  const convId = payload?.conversationId || 'unknown';
+  const slug = pluginSlug();
+  const head = hasTranscript ? readTranscriptHead(transcriptPath) : '';
+  const tag = head ? initialSwarmTag(head) : null;
+  if (tag && tag !== slug.toLowerCase()) return {};
+
+  const workerRole = hasTranscript
+    ? detectSwarmWorkerRole(payload?.conversationId ? convId : transcriptPath, transcriptPath, head)
+    : null;
+  if (!workerRole) {
+    if (typeof payload?.cwd === 'string' && payload.cwd.trim()) {
+      try {
+        recordCoordinatorTurnEnd({ cwd: payload.cwd });
+      } catch { /* silent */ }
+    }
     return {};
   }
-  const transcriptPath = payload?.transcriptPath;
-  if (typeof transcriptPath !== 'string' || !transcriptPath || !fs.existsSync(transcriptPath)) return {};
-  const convId = payload?.conversationId || 'unknown';
+
+  if (payload?.terminationReason !== 'NO_TOOL_CALL' || payload?.fullyIdle === false || !hasTranscript) {
+    return {};
+  }
   // Per-turn record id: never share one `unknown.json` between sessions that arrive without a conversationId
   const recordId = payload?.conversationId
     ? convId
     : `transcript-${crypto.createHash('sha256').update(path.resolve(transcriptPath)).digest('hex').slice(0, 24)}`;
-  const slug = pluginSlug();
-
-  // Foreign swarm fast path: workers briefed with another plugin's `[swarm:<other>]` marker are never gated
-  const head = readTranscriptHead(transcriptPath);
-  const tag = initialSwarmTag(head);
-  if (tag && tag !== slug.toLowerCase()) return {};
-
-  // Coordinator / ordinary chats have no worker role
-  const workerRole = detectSwarmWorkerRole(payload?.conversationId ? convId : transcriptPath, transcriptPath, head);
-  if (!workerRole) return {};
   const workerBaseRole = baseShardRole(workerRole);
 
   let rawTranscript;
@@ -539,6 +608,7 @@ export function evaluateStopContract(payload) {
   let lastPlannerText = '';
   let lastBoardText = '';
   const texts = [];
+  const postMessages = [];
   for (const st of turnSteps) {
     if (st.type === 'PLANNER_RESPONSE' && typeof st.content === 'string' && st.content.trim()) {
       lastPlannerText = st.content;
@@ -554,12 +624,16 @@ export function evaluateStopContract(payload) {
         if (msg) {
           lastBoardText = msg;
           texts.push(msg);
+          postMessages.push(msg);
         }
       }
     }
   }
   const combined = texts.join('\n');
   const plannerTrim = lastPlannerText.trim();
+  if (postMessages.length > 0) {
+    observeInlineBugReports(payload?.cwd ? path.resolve(payload.cwd) : process.cwd(), workerRole, postMessages.join('\n'));
+  }
 
   // Branch 1: human question
   if (hasAskQuestion) return {};
@@ -631,6 +705,7 @@ export function evaluateStopContract(payload) {
     result = typeof raw === 'boolean' ? { ok: raw } : raw || { ok: false };
   }
 
+  observeDeliveryOutcome(ctx, result);
   if (result.ok) {
     rec[turnKey] = 'met';
     saveRecord(recordFile, rec);
@@ -695,6 +770,7 @@ export function evaluateDeliveryText({ role, text, cwd, slug = pluginSlug() } = 
   const contract = ROLE_CONTRACTS[base];
   const raw = contract.check(combined, ctx);
   const result = typeof raw === 'boolean' ? { ok: raw } : raw || { ok: false };
+  observeDeliveryOutcome(ctx, result);
   if (result.ok) return { ok: true, settled: 'delivery', status: result.status };
   return { ok: false, settled: 'delivery', status: result.status, reason: contract.missingReason(skill, result.detail) };
 }

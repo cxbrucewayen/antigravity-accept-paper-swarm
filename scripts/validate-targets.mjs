@@ -295,7 +295,24 @@ function checkCommon(host, bundleRoot, meta, errors) {
   if (bundle && (bundle.slug !== meta.slug || bundle.host !== host || bundle.version !== meta.version)) {
     errors.push(`${label}: aps-bundle.json mismatch (slug/host/version)`);
   }
-  for (const f of ['hooks/hook-entry.mjs', 'hooks/aps-runtime-cli.mjs', 'hooks/paper-tools-cli.mjs', 'hooks/lib-swarm-scope.mjs', `runtime/${host}.md`]) {
+  if (bundle && (typeof bundle.gitCommit !== 'string' || !bundle.gitCommit.trim())) {
+    errors.push(`${label}: aps-bundle.json missing gitCommit`);
+  }
+  if (bundle && typeof bundle.gitCommitSha !== 'string') {
+    errors.push(`${label}: aps-bundle.json missing gitCommitSha`);
+  }
+  for (const f of [
+    'hooks/hook-entry.mjs',
+    'hooks/pre-prompt-update.mjs',
+    'hooks/aps-runtime-cli.mjs',
+    'hooks/paper-tools-cli.mjs',
+    'hooks/lib-swarm-scope.mjs',
+    'hooks/lib-self-update.mjs',
+    'hooks/lib-swarm-diagnostics.mjs',
+    'hooks/lib-style-profiles.mjs',
+    'hooks/lib-retro-audit.mjs',
+    `runtime/${host}.md`,
+  ]) {
     if (!fs.existsSync(path.join(bundleRoot, ...f.split('/')))) errors.push(`${label}: missing ${f}`);
   }
   const skillsDir = path.join(bundleRoot, 'skills');
@@ -380,6 +397,23 @@ function checkHooks(host, bundleRoot, requiredEvents, errors) {
   return { hooks, cmds };
 }
 
+export function checkPrePromptHook(host, cmds, eventName, errors) {
+  const c = (Array.isArray(cmds) ? cmds : []).find((x) => x.event === eventName);
+  if (!c) {
+    errors.push(`${host}: hooks.json has no ${eventName} handler`);
+    return;
+  }
+  if (!c.text.includes('pre-prompt-update.mjs') || !c.text.includes(`--host ${host}`)) {
+    errors.push(`${host}: ${eventName} handler must call pre-prompt-update.mjs with --host ${host}`);
+  }
+  if (host === 'claude-code' && !c.text.includes('${CLAUDE_PLUGIN_ROOT}')) {
+    errors.push(`${host}: ${eventName} handler must reference \${CLAUDE_PLUGIN_ROOT}`);
+  }
+  if (host === 'gemini-cli' && !c.text.includes('${extensionPath}')) {
+    errors.push(`${host}: ${eventName} handler must reference \${extensionPath}`);
+  }
+}
+
 function checkMatcherTokens(host, event, matcher, requiredTokens, errors) {
   const parts = new Set(String(matcher || '').split('|').map((s) => s.trim()).filter(Boolean));
   const missing = requiredTokens.filter((t) => !parts.has(t));
@@ -416,6 +450,7 @@ function checkClaude(outRoot, meta, errors) {
   if (hookRes) {
     const pre = hookRes.cmds.find((c) => c.event === 'PreToolUse');
     if (pre) checkMatcherTokens(host, 'PreToolUse', pre.matcher, REQUIRED_CLAUDE_PRE_TOOLS, errors);
+    checkPrePromptHook(host, hookRes.cmds, 'UserPromptSubmit', errors);
   }
   const mkt = readJsonSafe(path.join(outRoot, '.claude-plugin', 'marketplace.json'), errors, host);
   if (mkt) {
@@ -508,6 +543,7 @@ function checkGemini(outRoot, meta, errors) {
   if (hookRes) {
     const before = hookRes.cmds.find((c) => c.event === 'BeforeTool');
     if (before) checkMatcherTokens(host, 'BeforeTool', before.matcher, REQUIRED_GEMINI_BEFORE_TOOLS, errors);
+    checkPrePromptHook(host, hookRes.cmds, 'BeforeAgent', errors);
   }
   const hooksText = fs.existsSync(path.join(root, 'hooks', 'hooks.json')) ? fs.readFileSync(path.join(root, 'hooks', 'hooks.json'), 'utf8') : '';
   if (hooksText && !hooksText.includes('${extensionPath}')) errors.push(`${host}: hook commands must use \${extensionPath}`);

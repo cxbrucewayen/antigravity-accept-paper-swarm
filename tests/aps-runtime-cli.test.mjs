@@ -241,7 +241,7 @@ describe('aps-runtime-cli', () => {
     const inst = cli('workspace-hooks', 'install', '--cwd', ws, '--host', 'codex', '--pin-node', '--json');
     assert.equal(inst.status, 0, inst.stderr);
     assert.equal(inst.json.host, 'codex');
-    assert.deepEqual(inst.json.events, ['PreToolUse', 'SubagentStart', 'SubagentStop', 'Stop']);
+    assert.deepEqual(inst.json.events, ['PreToolUse', 'UserPromptSubmit', 'SubagentStart', 'SubagentStop', 'Stop']);
     assert.match(inst.json.gitignoreHint, /\.gitignore/);
     const hooksDoc = JSON.parse(fs.readFileSync(path.join(ws, '.codex', 'hooks.json'), 'utf8'));
     const pre = hooksDoc.hooks.PreToolUse[0];
@@ -252,7 +252,7 @@ describe('aps-runtime-cli', () => {
     const afterSt = cli('workspace-hooks', 'status', '--cwd', ws, '--host', 'codex', '--json');
     assert.equal(afterSt.status, 0);
     assert.equal(afterSt.json.installed, true);
-    assert.deepEqual(afterSt.json.events, ['PreToolUse', 'SubagentStart', 'SubagentStop', 'Stop']);
+    assert.deepEqual(afterSt.json.events, ['PreToolUse', 'UserPromptSubmit', 'SubagentStart', 'SubagentStop', 'Stop']);
 
     // `uninstall` alias works identically to `remove`
     const un = cli('workspace-hooks', 'uninstall', '--cwd', ws, '--host', 'codex', '--json');

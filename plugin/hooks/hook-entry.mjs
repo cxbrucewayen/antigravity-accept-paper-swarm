@@ -52,8 +52,9 @@ import {
   resolveShardRole,
   roleFromTeammateName,
 } from './core/identity.mjs';
-import { isRunActive } from './core/run-state.mjs';
+import { isRunActive, recordCoordinatorTurnEnd } from './core/run-state.mjs';
 import { evaluateShellCommand } from './core/shell-guard.mjs';
+import { recordGuardDenial, recordHookException, recordHostProtocolDrift } from './lib-swarm-diagnostics.mjs';
 
 export const HOOK_EVENTS = Object.freeze([
   'pre-tool',
@@ -142,7 +143,8 @@ function preTool(adapter, host, payload, env, logMeta) {
   const req = adapter.parsePreTool(payload || {});
   logMeta.tool = req.toolName;
   logMeta.op = req.op;
-  const cwd = req.cwd || process.cwd();
+  logMeta.cwd = req.cwd || process.cwd();
+  const cwd = logMeta.cwd;
   let identity = { kind: 'unknown', role: null };
   let guardActive = false;
   try {
@@ -309,6 +311,9 @@ function preTool(adapter, host, payload, env, logMeta) {
     // 3. Empty-target write/delete tools must fail closed whenever a worker or active-run guard is active (§7.1)
     if ((req.op === 'write' || req.op === 'delete') && req.targets.length === 0) {
       if (guardedNonCoordinator) {
+        try {
+          recordHostProtocolDrift(cwd, { host, event: 'pre-tool', payload, reason: 'TOOL_PAYLOAD_SKELETON_DRIFT', env });
+        } catch { /* silent */ }
         return adapter.deny('[swarm-hook] Unparseable write tool payload while guard is active (fail closed).', 'pre-tool');
       }
       return adapter.allow('pre-tool');
@@ -378,6 +383,14 @@ function preTool(adapter, host, payload, env, logMeta) {
     }
     const active = guardActive || identity.kind === 'worker' || hasOwnership(cwd) || isRunActive(cwd);
     if (active) {
+      try {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/Malformed swarm tool_input/i.test(msg)) {
+          recordHostProtocolDrift(cwd, { host, event: 'pre-tool', payload, reason: 'TOOL_PAYLOAD_SKELETON_DRIFT', env });
+        } else {
+          recordHookException(cwd, { hook: 'hook-entry.mjs', host, event: 'pre-tool', err, env });
+        }
+      } catch { /* silent */ }
       return adapter.deny(
         `[swarm-hook] Hook error while an accept-paper-swarm guard is active (fail closed): ${err instanceof Error ? err.message : String(err)}`,
         'pre-tool'
@@ -510,7 +523,14 @@ function stopGate(adapter, host, event, payload, env, logMeta) {
   if (req.stopHookActive) return adapter.allow(event);
   const role = resolveStopRole(host, event, req, env);
   logMeta.role = role;
-  if (!role) return adapter.allow(event);
+  if (!role) {
+    if (event === 'stop' && req.cwd) {
+      try {
+        recordCoordinatorTurnEnd({ cwd: req.cwd, env, source: 'host-stop' });
+      } catch { /* silent */ }
+    }
+    return adapter.allow(event);
+  }
   if (req.finalText === null || req.finalText === undefined) return adapter.allow(event); // host gave no text to judge
 
   const useLoopGuard = LOOP_GUARDED_EVENTS.has(event);
@@ -577,6 +597,9 @@ export function runHook({ host, event, payload, env = process.env } = {}) {
       obj = JSON.parse(payload || '{}');
     } catch {
       obj = {};
+      try {
+        recordHostProtocolDrift(process.cwd(), { host: hostId, event, raw: payload, reason: 'UNPARSEABLE_HOOK_JSON', env });
+      } catch { /* silent */ }
       if (event === 'pre-tool' && hasOwnership(process.cwd())) {
         const out = adapter.deny(
           '[swarm-hook] Unparseable hook input while an accept-paper-swarm workspace is present (fail closed).',
@@ -598,6 +621,20 @@ export function runHook({ host, event, payload, env = process.env } = {}) {
     stderr: typeof out?.stderr === 'string' ? out.stderr : '',
     exitCode: typeof out?.exitCode === 'number' ? out.exitCode : 0,
   };
+  if (event === 'pre-tool') {
+    try {
+      const summary = summarizeDecision(normalized);
+      if (summary.decision === 'deny') {
+        recordGuardDenial(logMeta.cwd || obj?.cwd || process.cwd(), {
+          reason: summary.reason,
+          host: hostId,
+          tool: logMeta.tool,
+          role: logMeta.role || '',
+          env,
+        });
+      }
+    } catch { /* silent */ }
+  }
   appendHookLog(env, logMeta, normalized);
   return normalized;
 }

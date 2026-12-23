@@ -13,52 +13,70 @@
  *   node aps-runtime-cli.mjs ownership-audit --cwd <ws> --before <snapshot.json> [--roles r1,r2] [--revert] [--revert-soft] [--strict] [--json]
  *   node aps-runtime-cli.mjs register-session --session-id <id> --role <role> [--host <host>] | unregister-session --session-id <id>
  *   node aps-runtime-cli.mjs workspace-hooks install|remove|uninstall|status --cwd <ws> [--host <codex|cursor|copilot|windsurf|cline|opencode>] [--pin-node] [--json]
+ *   node aps-runtime-cli.mjs style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback> [...]
+ *   node aps-runtime-cli.mjs doctor [--cwd <ws>] [--json]
+ *   node aps-runtime-cli.mjs diagnose <status|latest|backlog|ack|report> [...]
+ *   node aps-runtime-cli.mjs retro <feedback|harvest|propose|mark-yielded|apply|skip|policy> [...]
+ *   node aps-runtime-cli.mjs update <check|upgrade|snooze|handoff-status|handoff-consume> [...]
  *
- * Exit codes: 0 ok / gate passed / audit clean, 1 gate blocked / audit violations, 2 bad arguments.
+ * Exit codes: 0 ok / gate passed / audit clean, 1 gate blocked / audit violations / validation rejected / doctor FAIL, 2 bad arguments.
  */
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  CONTROL_PLANE_GLOBS,
-  REVISION_TCB_READ_ONLY_GLOBS,
-  TEMPLATE_READ_ONLY_EXT_RE,
-  USER_READ_ONLY_GLOBS,
-  WORKSPACE_SCRATCH_GLOBS,
-  atomicWriteJson,
-  evaluateRoleAgnosticWrite,
-  evaluateWorkerWrite,
-  isPlainObject,
-  parseSafeFlags,
-  pluginRoot,
-  pluginSlug,
-  readDynamicSourcePaperGlobs,
-  relGlobToRegExp,
+  CONTROL_PLANE_GLOBS, COORDINATOR_LEDGER_GLOBS, REVISION_TCB_READ_ONLY_GLOBS, TEMPLATE_READ_ONLY_EXT_RE,
+  USER_READ_ONLY_GLOBS, WORKSPACE_SCRATCH_GLOBS, atomicWriteJson, baseShardRole, evaluateRoleAgnosticWrite, evaluateWorkerWrite,
+  hasWindowsAdsStream, isPlainObject, parseSafeFlags, pluginRoot, pluginSlug, readDynamicSourcePaperGlobs, relGlobToRegExp,
 } from './lib-swarm-scope.mjs';
 import { evaluateDeliveryText } from './stop-gate.mjs';
-import { HOSTS, neutralStateRoot, normalizeHost } from './core/host-profile.mjs';
-import { normalizeRoleValue, registerSessionRole, unregisterSessionRole } from './core/identity.mjs';
-import { readActiveRun, startRun, stopRun } from './core/run-state.mjs';
+import { evaluateAntigravityPreTool } from './pre-tool-write.mjs';
+import { runPrePromptUpdateHook } from './pre-prompt-update.mjs';
+import { HOSTS, neutralStateRoot, normalizeHost, resolveApsUserHome } from './core/host-profile.mjs';
+import { COORDINATOR, normalizeRoleValue, registerSessionRole, roleFromTeammateName, unregisterSessionRole } from './core/identity.mjs';
+import { isLedgerWriteSealed, readActiveRun, sealLedgerWrite, startRun, stopRun } from './core/run-state.mjs';
+import { codexWorkspaceHooksStatus, installCodexWorkspaceHooks, uninstallCodexWorkspaceHooks } from './core/codex-workspace.mjs';
 import {
-  codexWorkspaceHooksStatus,
-  installCodexWorkspaceHooks,
-  uninstallCodexWorkspaceHooks,
-} from './core/codex-workspace.mjs';
+  DiagnosticsError, extractInlineSwarmBugReports, readInstallReceipt, recordSwarmDiagnosticIncident,
+  recordUnexpectedCliException, runDiagnoseAction, runDoctorChecks,
+} from './lib-swarm-diagnostics.mjs';
+import {
+  STYLE_SCOPES, checkStylesHealth, cloneStyleProfile, createStyleProfile, deleteStyleProfile, exportStyleProfile,
+  getRetroPolicy, importStyleProfile, listStyleProfiles, loadStyleProfile, renderStyleInjection, rollbackStyleProfile,
+  selectActiveStyle, setDefaultStyle, setRetroPolicy,
+} from './lib-style-profiles.mjs';
+import {
+  RetroError, appendAuthorFeedback, applyRetro, markRetroYielded, proposeRetro, readOptimizationBacklog,
+  renderOptimizationBacklogMarkdown, runRetroHarvest, skipRetro,
+} from './lib-retro-audit.mjs';
+import {
+  checkRemoteUpdateFast, consumePendingUpgradeHandoff, inspectSelfUpdateCacheForDoctor,
+  peekPendingUpgradeHandoff, runSafeSelfUpgrade, snoozeUpdateCommit,
+} from './lib-self-update.mjs';
 
 export class RuntimeCliError extends Error {
-  constructor(message, exitCode = 2) {
+  constructor(message, exitCode = 2, code = '', details = {}) {
     super(message);
-    this.exitCode = exitCode;
+    this.name = 'RuntimeCliError';
+    this.exitCode = Number.isInteger(exitCode) ? exitCode : 2;
+    this.code = typeof code === 'string' && code.trim() ? code.trim() : this.exitCode === 2 ? 'INVALID_CLI_ARGS' : 'RUNTIME_CLI_ERROR';
+    this.details = isPlainObject(details) ? details : {};
   }
 }
 
-function usage(msg) {
-  return new RuntimeCliError(msg, 2);
+function usage(msg, code = 'INVALID_CLI_ARGS', details = {}) {
+  return new RuntimeCliError(msg, 2, code, details);
 }
 
 function resolveCwd(flags) {
-  const cwd = path.resolve(String(flags.cwd || process.cwd()));
-  if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw usage(`--cwd: not a directory: ${cwd}`);
+  const raw = flags.cwd === undefined || flags.cwd === null ? process.cwd() : flags.cwd;
+  if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0')) throw usage('--cwd <dir> must be a valid directory path', 'INVALID_CWD_PATH');
+  const cwd = path.resolve(raw);
+  if (hasWindowsAdsStream(raw, cwd)) throw usage('--cwd: NTFS Alternate Data Stream path syntax is forbidden', 'UNSAFE_CWD_PATH');
+  let isDir = false;
+  try { isDir = fs.existsSync(cwd) && fs.statSync(cwd).isDirectory(); } catch { isDir = false; }
+  if (!isDir) throw usage(`--cwd: not a directory: ${cwd}`);
   return cwd;
 }
 
@@ -66,13 +84,79 @@ function readTextArg(flags, name = 'text') {
   if (typeof flags[name] === 'string') return flags[name];
   const fileKey = `${name}-file`;
   if (typeof flags[fileKey] === 'string') {
+    const rawFile = flags[fileKey];
+    if (!rawFile.trim() || rawFile.includes('\0')) throw usage(`--${fileKey}: invalid file path`);
+    const absFile = path.resolve(rawFile);
+    if (hasWindowsAdsStream(rawFile, absFile)) throw usage(`--${fileKey}: NTFS Alternate Data Stream path syntax is forbidden`, 'UNSAFE_FILE_PATH');
     try {
-      return fs.readFileSync(path.resolve(String(flags[fileKey])), 'utf8');
+      const st = fs.lstatSync(absFile);
+      if (st.isSymbolicLink() || !st.isFile()) throw usage(`--${fileKey}: must be a regular non-symlink file`, 'SYMLINK_FORBIDDEN');
+      return fs.readFileSync(absFile, 'utf8');
     } catch (err) {
+      if (err instanceof RuntimeCliError) throw err;
       throw usage(`--${fileKey}: cannot read file (${err.message})`);
     }
   }
   throw usage(`--${name} <text> or --${fileKey} <file> is required`);
+}
+
+// --- CLI Actor Privilege Guard (§6.3) & Coordinator Ledger Sealing (§6.1) ---
+
+const WORKER_FORBIDDEN_CLI_ACTIONS = new Set([
+  'style create', 'style select', 'style import', 'style clone', 'style set-default', 'style delete', 'style rollback', 'style export',
+  'retro feedback', 'retro propose', 'retro mark-yielded', 'retro apply', 'retro skip', 'retro policy', 'diagnose ack',
+]);
+
+const WORKER_FORBIDDEN_SELF_UPDATE_ACTIONS = new Set(['update upgrade', 'update snooze', 'update handoff-consume']);
+
+/** Resolves the calling CLI actor from `APS_ROLE` / `APS_AGENT_ROLE` (§6.3). */
+export function resolveCliActor(env = process.env) {
+  const raw = String(env?.APS_ROLE || env?.APS_AGENT_ROLE || '').trim();
+  if (!raw) return { role: COORDINATOR, isWorker: false };
+  const cleaned = raw.replace(/^@+/, '').trim().toLowerCase();
+  if (!cleaned || cleaned === COORDINATOR || cleaned === 'aps-coordinator') return { role: COORDINATOR, isWorker: false };
+  const norm = normalizeRoleValue(raw) || roleFromTeammateName(raw);
+  if (norm && norm !== COORDINATOR) return { role: norm, isWorker: true };
+  if (cleaned === 'worker' || cleaned === 'unknown-worker') return { role: cleaned, isWorker: true };
+  return { role: COORDINATOR, isWorker: false };
+}
+
+/** Enforces Layer-1 CLI privilege lock (§6.3): blocks non-coordinator workers from governance write actions. */
+export function assertCoordinatorCliActor(env = process.env, actionLabel = '') {
+  const key = String(actionLabel || '').trim().toLowerCase();
+  if (key && !WORKER_FORBIDDEN_CLI_ACTIONS.has(key)) return;
+  const actor = resolveCliActor(env);
+  if (actor.isWorker) {
+    throw new RuntimeCliError(
+      `Worker "@${actor.role}" is forbidden from invoking "${actionLabel || 'coordinator-only action'}". Only @coordinator may mutate style profiles, retro proposals, or diagnostic cursors.`,
+      1, 'FORBIDDEN_WORKER_RETRO_ACTION', { role: actor.role, action: actionLabel }
+    );
+  }
+}
+
+/** Enforces Layer-1 self-update privilege lock (v1.8.0 §4.1): blocks workers from mutating update state (and deai-checker from all update subcommands). */
+export function assertCoordinatorSelfUpdateActor(env = process.env, actionLabel = '') {
+  const key = String(actionLabel || '').trim().toLowerCase();
+  const actor = resolveCliActor(env);
+  if (!actor.isWorker) return;
+  const isDeai = baseShardRole(actor.role) === 'deai-checker' && (!key || key.startsWith('update'));
+  if (!key || WORKER_FORBIDDEN_SELF_UPDATE_ACTIONS.has(key) || isDeai) {
+    throw new RuntimeCliError(
+      `Worker "@${actor.role}" is forbidden from invoking "${actionLabel || 'self-update action'}". Only @coordinator may execute self-upgrades, snooze commits, or consume upgrade handoffs.`,
+      1, 'FORBIDDEN_WORKER_SELF_UPDATE_ACTION', { role: actor.role, action: actionLabel }
+    );
+  }
+}
+
+function ensureWrittenLedgersSealed(cwd, written, env = process.env) {
+  if (!cwd || !Array.isArray(written)) return;
+  for (const rel of written) {
+    if (typeof rel !== 'string') continue;
+    const norm = rel.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+    if (COORDINATOR_LEDGER_GLOBS.includes(norm) && !isLedgerWriteSealed({ cwd, rel: norm, env })) {
+      sealLedgerWrite({ cwd, rel: norm, env });
+    }
+  }
 }
 
 function toPosixRel(root, abs) {
@@ -87,7 +171,7 @@ function matchesAny(rel, globs) {
 // host-info
 // ---------------------------------------------------------------------------------------------
 
-export function hostInfo() {
+export function hostInfo(env = process.env) {
   const root = pluginRoot();
   let bundle = null;
   try {
@@ -100,7 +184,7 @@ export function hostInfo() {
     pluginRoot: root,
     bundleHost: isPlainObject(bundle) && typeof bundle.host === 'string' ? bundle.host : 'antigravity',
     version: isPlainObject(bundle) && typeof bundle.version === 'string' ? bundle.version : '',
-    stateRoot: neutralStateRoot(),
+    stateRoot: neutralStateRoot(env),
     paperToolsCli: path.join(root, 'hooks', 'paper-tools-cli.mjs'),
     runtimeCli: path.join(root, 'hooks', 'aps-runtime-cli.mjs'),
     hosts: [...HOSTS],
@@ -118,7 +202,7 @@ export function boardFile(cwd) {
   return path.join(cwd, 'work', 'blackboard', 'board.jsonl');
 }
 
-export function boardPost({ cwd, from, to = [], text }) {
+export function boardPost({ cwd, from, to = [], text, env = process.env }) {
   if (!from || typeof from !== 'string') throw usage('board post: --from <name> is required');
   if (typeof text !== 'string' || !text.trim()) throw usage('board post: message text must not be empty');
   const mentions = [...text.matchAll(MENTION_RE)].map((m) => m[1].toLowerCase());
@@ -135,6 +219,25 @@ export function boardPost({ cwd, from, to = [], text }) {
   const file = boardFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
+  try {
+    const bugReports = extractInlineSwarmBugReports(text);
+    for (const bugSummary of bugReports) {
+      recordSwarmDiagnosticIncident(cwd, {
+        dimension: 'D8',
+        code: 'AGENT_REPORTED_SWARM_BUG',
+        severity: 'P1',
+        role: entry.from || 'worker',
+        module: 'plugin/hooks/aps-runtime-cli.mjs:board-post',
+        humanSummary: bugSummary,
+        detail: `from=@${entry.from} boardId=${entry.id} summary=${bugSummary}`,
+        autoProtectionTaken: '已捕获看板内嵌 [swarm-bug] 吹哨记录并落盘脱敏架构诊断单',
+        forceCreateLocal: true,
+        env,
+      });
+    }
+  } catch {
+    /* Silent-Until-Broken */
+  }
   return entry;
 }
 
@@ -207,8 +310,14 @@ export function isHardZone(rel, slug = pluginSlug(), srcGlobs = []) {
   );
 }
 
-function isSkippedRel(rel, name) {
-  return SKIP_DIR_NAMES.has(name) || SKIP_REL_PREFIXES.some((p) => rel === p || rel.startsWith(p + '/'));
+function isSkippedRel(rel, name, slug = pluginSlug()) {
+  const diagPrefix = `.${slug}/diagnostics`;
+  return (
+    SKIP_DIR_NAMES.has(name) ||
+    rel === diagPrefix ||
+    rel.startsWith(diagPrefix + '/') ||
+    SKIP_REL_PREFIXES.some((p) => rel === p || rel.startsWith(p + '/'))
+  );
 }
 
 function walkWorkspace(root, slug) {
@@ -225,7 +334,7 @@ function walkWorkspace(root, slug) {
     for (const e of entries) {
       const abs = path.join(dir, e.name);
       const rel = toPosixRel(root, abs);
-      if (isSkippedRel(rel, e.name)) continue;
+      if (isSkippedRel(rel, e.name, slug)) continue;
 
       let isLink = e.isSymbolicLink();
       if (!isLink && e.isDirectory()) {
@@ -267,9 +376,9 @@ function walkWorkspace(root, slug) {
   return files;
 }
 
-export function defaultSnapshotDir(cwd) {
+export function defaultSnapshotDir(cwd, env = process.env) {
   const h = crypto.createHash('sha256').update(path.resolve(cwd).toLowerCase()).digest('hex').slice(0, 16);
-  return path.join(neutralStateRoot(), 'snapshots', h);
+  return path.join(resolveApsUserHome({ kind: 'state', env }), 'snapshots', h);
 }
 
 function pathByteSize(p) {
@@ -305,9 +414,9 @@ function pathByteSize(p) {
   return total;
 }
 
-/** Prunes old snapshots in `<neutralStateRoot>/snapshots/<hash>/`, keeping the newest `keep` entries. */
-export function pruneSnapshots({ cwd, keep = DEFAULT_SNAPSHOT_KEEP, protectFile = '' } = {}) {
-  const dir = defaultSnapshotDir(cwd);
+/** Prunes old snapshots in `<stateRoot>/snapshots/<hash>/`, keeping the newest `keep` entries. */
+export function pruneSnapshots({ cwd, keep = DEFAULT_SNAPSHOT_KEEP, protectFile = '', env = process.env } = {}) {
+  const dir = defaultSnapshotDir(cwd, env);
   if (!fs.existsSync(dir)) return { removed: 0, kept: 0, freedBytes: 0 };
   const protectAbs = protectFile ? path.resolve(protectFile) : '';
   const items = [];
@@ -355,12 +464,17 @@ export function pruneSnapshots({ cwd, keep = DEFAULT_SNAPSHOT_KEEP, protectFile 
   return { removed, kept: toKeep.length, freedBytes };
 }
 
-export function takeSnapshot({ cwd, out, backup = true, backupWork = false, keep = DEFAULT_SNAPSHOT_KEEP }) {
+export function takeSnapshot({ cwd, out, backup = true, backupWork = false, keep = DEFAULT_SNAPSHOT_KEEP, env = process.env }) {
+  if (typeof out === 'string' && out) {
+    if (out.includes('\0') || hasWindowsAdsStream(out, path.resolve(out))) {
+      throw usage('--out: unsafe file path syntax', 'UNSAFE_FILE_PATH');
+    }
+  }
   const slug = pluginSlug();
   const files = walkWorkspace(cwd, slug);
   const runActive = readActiveRun(cwd, slug) !== null;
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(3).toString('hex')}`;
-  const snapDir = defaultSnapshotDir(cwd);
+  const snapDir = defaultSnapshotDir(cwd, env);
   const outFile = out ? path.resolve(out) : path.join(snapDir, `${id}.json`);
   const backupDir = path.join(path.dirname(outFile), `${path.basename(outFile, '.json')}.files`);
   const backedUp = [];
@@ -405,9 +519,9 @@ export function takeSnapshot({ cwd, out, backup = true, backupWork = false, keep
   };
   atomicWriteJson(outFile, snapshot);
 
-  let pruned = { removed: 0, kept: 0, freedBytes: 0 };
+    let pruned = { removed: 0, kept: 0, freedBytes: 0 };
   if (Number.isInteger(keep) && keep > 0 && path.resolve(path.dirname(outFile)) === path.resolve(snapDir)) {
-    pruned = pruneSnapshots({ cwd, keep, protectFile: outFile });
+    pruned = pruneSnapshots({ cwd, keep, protectFile: outFile, env });
   }
   return {
     file: outFile,
@@ -516,7 +630,15 @@ function applyReverts(violations, backupSet, snap, cwd, qRoot, reverted, quarant
   }
 }
 
-export function ownershipAudit({ cwd, before, roles = [], revert = false, revertSoft = false, strict = false }) {
+export function ownershipAudit({
+  cwd,
+  before,
+  roles = [],
+  revert = false,
+  revertSoft = false,
+  strict = false,
+  env = process.env,
+}) {
   const snap = loadSnapshot(before);
   const slug = pluginSlug();
   const now = walkWorkspace(cwd, slug);
@@ -566,6 +688,13 @@ export function ownershipAudit({ cwd, before, roles = [], revert = false, revert
       continue;
     }
     if (matchesAny(c.rel, ALWAYS_ALLOWED_GLOBS)) continue;
+    if (
+      c.change !== 'deleted' &&
+      matchesAny(c.rel, COORDINATOR_LEDGER_GLOBS) &&
+      isLedgerWriteSealed({ cwd, rel: c.rel, env })
+    ) {
+      continue;
+    }
     const agnostic = evaluateRoleAgnosticWrite({ filePath: c.rel, cwd, slug });
     if (!agnostic.allowed) {
       hard.push({ ...c, reason: agnostic.reason });
@@ -600,7 +729,7 @@ export function ownershipAudit({ cwd, before, roles = [], revert = false, revert
   }
 
   const ok = hard.length === 0 && (!strict || soft.length === 0);
-  return {
+  const result = {
     ok,
     snapshot: snap.id,
     roles: normRoles,
@@ -612,6 +741,33 @@ export function ownershipAudit({ cwd, before, roles = [], revert = false, revert
     quarantined,
     unrecoverable,
   };
+
+  if (hard.length > 0 || soft.length > 0 || controlPlaneTamper.length > 0) {
+    try {
+      const hasTamper = controlPlaneTamper.length > 0;
+      recordSwarmDiagnosticIncident(cwd, {
+        dimension: 'D1',
+        code: 'OWNERSHIP_AUDIT_VIOLATION',
+        severity: hasTamper ? 'P0' : 'P1',
+        role: normRoles[0] || 'worker',
+        module: 'plugin/hooks/aps-runtime-cli.mjs:ownership-audit',
+        humanSummary: hasTamper
+          ? `ownership-audit 检出控制面运行锁篡改 (tamper=${controlPlaneTamper.length}, hard=${hard.length}, soft=${soft.length})。`
+          : `ownership-audit 检出文件归属越权变更 (hard=${hard.length}, soft=${soft.length}, reverted=${reverted.length}, quarantined=${quarantined.length})。`,
+        detail: `hard=${hard.length} soft=${soft.length} tamper=${controlPlaneTamper.length} reverted=${reverted.length} quarantined=${quarantined.length} roles=${normRoles.join(',') || 'none'}`,
+        autoProtectionTaken:
+          revert || revertSoft
+            ? `已执行快照回滚隔离 (reverted=${reverted.length}, quarantined=${quarantined.length})`
+            : 'ownership-audit 已识别越权变更并阻断门禁',
+        slug,
+        env,
+      });
+    } catch {
+      /* Silent-Until-Broken */
+    }
+  }
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -660,8 +816,216 @@ export function runWorkspaceHooks({ action, cwd, host = 'codex', hookEntry = pat
 }
 
 // ---------------------------------------------------------------------------------------------
-// CLI
+// Pre-flight `< 200 ms` 0-Subprocess Multi-Host Doctor & Run Lifecycle Observers (§6.2, §6.4)
 // ---------------------------------------------------------------------------------------------
+
+const STALE_RUN_LOCK_MS = 24 * 60 * 60 * 1000;
+const SETTLED_AMEND_STATUSES = new Set(['resolved', 'closed', 'approved', 'rejected', 'applied']);
+const DOCTOR_TOOLCHAIN_STEMS = new Set(['xelatex', 'pdflatex', 'bibtex', 'latexmk', 'pdftoppm', 'python', 'python3', 'magick']);
+
+function buildFastDoctorEnv(env = process.env) {
+  const hasExplicitUpper = isPlainObject(env) && Object.hasOwn(env, 'PATH');
+  const hasExplicitMixed = isPlainObject(env) && Object.hasOwn(env, 'Path');
+  const rawPath = String(hasExplicitUpper ? env.PATH : hasExplicitMixed ? env.Path : (env?.PATH ?? env?.Path ?? process.env.PATH ?? ''));
+  const seen = new Set();
+  const matchedDirs = [];
+  for (const rawDir of rawPath.split(path.delimiter)) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
+    if (!dir) continue;
+    const key = process.platform === 'win32' ? dir.toLowerCase() : dir;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      const names = fs.readdirSync(dir);
+      if (names.some((n) => { const low = n.toLowerCase(); const dot = low.indexOf('.'); return DOCTOR_TOOLCHAIN_STEMS.has(dot === -1 ? low : low.slice(0, dot)); })) {
+        matchedDirs.push(dir);
+      }
+    } catch (err) {
+      if (err && (err.code === 'EACCES' || err.code === 'EPERM')) matchedDirs.push(dir);
+    }
+  }
+  const narrowed = matchedDirs.length > 0 ? matchedDirs.join(path.delimiter) : path.join(os.tmpdir(), '__aps_doctor_empty_path__');
+  return { ...env, PATH: narrowed, Path: narrowed };
+}
+
+export function formatDoctorLines(res) {
+  const lines = [`APS_DOCTOR ${res.status} ms=${res.durationMs}`];
+  for (const c of Array.isArray(res.checks) ? res.checks : []) {
+    lines.push(`${c.status} ${c.id}: ${c.detail}${c.fix ? ` (fix: ${c.fix})` : ''}`);
+  }
+  return lines;
+}
+
+/** Exported `< 200 ms` 0-Token doctor reused directly by `scripts/install.mjs --doctor` (§6.2, §8.2). */
+export function doctor({ cwd = process.cwd(), env = process.env } = {}) {
+  const resolvedCwd = path.resolve(cwd || process.cwd());
+  const doctorEnv = buildFastDoctorEnv(env);
+  const hookProbe = () => {
+    const probeDir = path.join(os.tmpdir(), `${pluginSlug()}-doctor-probe`);
+    const probePayload = {
+      cwd: probeDir,
+      toolCall: { name: 'write_file', args: { Path: path.join(probeDir, 'noop-probe.txt') } },
+    };
+    const probeEnv = { ...env, APS_ROLE: '', APS_AGENT_ROLE: '', APS_SELF_UPDATE_CHECK: '0' };
+    const t0 = performance.now();
+    const dec = evaluateAntigravityPreTool(probePayload, probeEnv);
+    const prePrompt = runPrePromptUpdateHook({ payload: { prompt: 'hello', cwd: probeDir }, host: 'antigravity', env: probeEnv });
+    const ms = Number((performance.now() - t0).toFixed(2));
+    const preToolOk = dec?.decision === 'allow';
+    const prePromptOk = prePrompt?.exitCode === 0 && prePrompt?.stdout === '{}\n';
+    return {
+      ok: preToolOk && prePromptOk,
+      ms,
+      detail: !preToolOk ? (dec?.reason || 'pre-tool probe failed') : !prePromptOk ? 'pre-prompt-update probe failed' : (dec?.reason || ''),
+    };
+  };
+  const stylesHealth = () => checkStylesHealth({ cwd: resolvedCwd, env });
+  const selfUpdateCache = () => inspectSelfUpdateCacheForDoctor({ env, pluginDir: pluginRoot() });
+  const res = runDoctorChecks({
+    cwd: resolvedCwd,
+    env: doctorEnv,
+    pluginRootDir: pluginRoot(),
+    probes: { hookProbe, stylesHealth, selfUpdateCache },
+  });
+  const checks = Array.isArray(res.checks) ? res.checks : [];
+  const hasFail = !res.ok || checks.some((c) => c.status === 'FAIL');
+  const hasWarn = !hasFail && checks.some((c) => c.status === 'WARN');
+  const status = hasFail ? 'FAIL' : hasWarn ? 'WARN' : 'PASS';
+  return {
+    ok: res.ok,
+    status,
+    exitCode: res.ok ? 0 : 1,
+    durationMs: res.durationMs,
+    mode: res.mode,
+    checks,
+  };
+}
+
+function readCurrentRuntimeVersion(root = pluginRoot()) {
+  for (const segs of [['aps-bundle.json'], ['plugin.json'], ['.claude-plugin', 'plugin.json'], ['gemini-extension.json']]) {
+    try {
+      const obj = JSON.parse(fs.readFileSync(path.join(root, ...segs), 'utf8'));
+      if (isPlainObject(obj) && typeof obj.version === 'string' && obj.version.trim()) {
+        return obj.version.trim();
+      }
+    } catch {
+      /* try next manifest */
+    }
+  }
+  return '';
+}
+
+function observeRunStartDiagnostics({ cwd, host, prevRun, env = process.env }) {
+  try {
+    if (prevRun !== null && isPlainObject(prevRun)) {
+      const isCorrupt = prevRun.corrupt === true;
+      const startedMs = !isCorrupt && typeof prevRun.startedAt === 'string' ? Date.parse(prevRun.startedAt) : NaN;
+      const ageMs = Number.isNaN(startedMs) ? Infinity : Date.now() - startedMs;
+      if (isCorrupt || ageMs > STALE_RUN_LOCK_MS) {
+        recordSwarmDiagnosticIncident(cwd, {
+          dimension: 'D5',
+          code: 'STALE_ACTIVE_RUN_LOCK',
+          severity: 'P1',
+          role: 'coordinator',
+          module: 'plugin/hooks/aps-runtime-cli.mjs:run-start',
+          humanSummary: isCorrupt
+            ? 'run start 检测到损坏的残留 active-run.json 运行锁（已自动刷新修复）。'
+            : 'run start 检测到超过 24 小时未关闭的陈旧 active-run.json 运行锁（上次会话可能漏调 run stop）。',
+          detail: isCorrupt
+            ? 'corrupt=true'
+            : `ageHours=${Number.isFinite(ageMs) ? (ageMs / 3600000).toFixed(1) : 'unknown'} prevHost=${prevRun.host || 'unknown'}`,
+          autoProtectionTaken: '已原子覆写并重置 active-run.json 运行锁',
+          env,
+        });
+      }
+    }
+    const curVer = readCurrentRuntimeVersion();
+    const receipt = readInstallReceipt({ env });
+    if (curVer && receipt) {
+      const recVer = typeof receipt.version === 'string' ? receipt.version.trim() : '';
+      const hostEntry = isPlainObject(receipt.hosts?.[host]) ? receipt.hosts[host] : null;
+      const hostVer = hostEntry?.installed && typeof hostEntry.version === 'string' ? hostEntry.version.trim() : '';
+      const topMismatch = Boolean(recVer && recVer !== 'unknown' && recVer !== curVer);
+      const hostMismatch = Boolean(hostVer && hostVer !== 'unknown' && hostVer !== curVer);
+      if (topMismatch || hostMismatch) {
+        const driftVer = hostMismatch ? hostVer : recVer;
+        recordSwarmDiagnosticIncident(cwd, {
+          dimension: 'D7',
+          code: 'RUNTIME_VERSION_DRIFT',
+          severity: 'P2',
+          role: 'coordinator',
+          module: 'plugin/hooks/aps-runtime-cli.mjs:run-start',
+          humanSummary: `run start 检测到当前运行包版本 (v${curVer}) 与安装回执版本 (v${driftVer}) 不一致。`,
+          detail: `host=${host} runtimeVersion=${curVer} receiptVersion=${recVer || 'unknown'} hostReceiptVersion=${hostVer || 'n/a'}`,
+          autoProtectionTaken: '已记录运行期版本撕裂告警，建议运行 node scripts/install.mjs --doctor 检查并重装同步',
+          env,
+        });
+      }
+    }
+  } catch {
+    /* Silent-Until-Broken */
+  }
+}
+
+function observeRunStopDiagnostics({ cwd, env = process.env }) {
+  try {
+    const ticketsDir = path.join(cwd, 'work', 'blackboard', 'tickets');
+    let dirSt;
+    try {
+      dirSt = fs.lstatSync(ticketsDir);
+    } catch {
+      return;
+    }
+    if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) return;
+    const unresolved = [];
+    for (const name of fs.readdirSync(ticketsDir).sort()) {
+      if (!name.toLowerCase().endsWith('.json') || !/-amend-/i.test(name)) continue;
+      const abs = path.join(ticketsDir, name);
+      let st;
+      try {
+        st = fs.lstatSync(abs);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink() || !st.isFile()) continue;
+      let status = 'corrupt';
+      try {
+        const obj = JSON.parse(fs.readFileSync(abs, 'utf8'));
+        if (isPlainObject(obj)) {
+          status = typeof obj.status === 'string' && obj.status.trim() ? obj.status.trim().toLowerCase() : 'open';
+        }
+      } catch {
+        status = 'corrupt';
+      }
+      if (!SETTLED_AMEND_STATUSES.has(status)) {
+        const safeId = name.replace(/\.json$/i, '').replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 64);
+        unresolved.push(`${safeId}:${status}`);
+      }
+    }
+    if (unresolved.length > 0) {
+      recordSwarmDiagnosticIncident(cwd, {
+        dimension: 'D5',
+        code: 'UNRESOLVED_SCOPE_AMENDMENT',
+        severity: 'P1',
+        role: 'coordinator',
+        module: 'plugin/hooks/aps-runtime-cli.mjs:run-stop',
+        humanSummary: `run stop 时仍存在 ${unresolved.length} 份未结案的 SCOPE_AMENDMENT 范围扩权工单。`,
+        detail: `count=${unresolved.length} tickets=${unresolved.slice(0, 10).join(',')}`,
+        autoProtectionTaken: '已在收尾时记录未结案扩权工单诊断单并纳入复盘待办池盘点',
+        env,
+      });
+    }
+  } catch {
+    /* Silent-Until-Broken */
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// CLI Subcommand Dispatchers (`style` / `diagnose` / `retro` / `main`) (§6.1–§6.4)
+// ---------------------------------------------------------------------------------------------
+
+const HELP_LINE =
+  'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot [prune] | ownership-audit | register-session | unregister-session | workspace-hooks install|remove|uninstall|status | style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback> | doctor | diagnose <status|latest|backlog|ack|report> | retro <feedback|harvest|propose|mark-yielded|apply|skip|policy> | update <check|upgrade|snooze|handoff-status|handoff-consume>\n';
 
 function parseNonNegIntFlag(val, fallback, name) {
   if (val === undefined) return fallback;
@@ -670,158 +1034,563 @@ function parseNonNegIntFlag(val, fallback, name) {
   return n;
 }
 
-function print(obj, asJson, textLines) {
-  if (asJson) process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
-  else process.stdout.write(textLines.join('\n') + '\n');
+function boolFlag(val) {
+  return val === true || val === 'true';
 }
 
-export function main(argv = process.argv.slice(2)) {
-  const flags = parseSafeFlags(argv);
-  const [cmd, sub] = flags._;
-  const asJson = flags.json === true || flags.json === 'true';
-  switch (cmd) {
-    case 'host-info': {
-      const info = hostInfo();
-      print(info, asJson, Object.entries(info).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`));
+function strFlag(flags, key) {
+  return typeof flags[key] === 'string' ? flags[key] : undefined;
+}
+
+function print(obj, asJson, textLines, stdout = process.stdout) {
+  if (asJson) stdout.write(JSON.stringify(obj, null, 2) + '\n');
+  else stdout.write(textLines.join('\n') + '\n');
+}
+
+function dispatchStyle(sub, flags, { asJson, env, stdout }) {
+  const action = String(sub || '').trim().toLowerCase();
+  const optCwd = () => (flags.cwd !== undefined ? resolveCwd(flags) : process.cwd());
+  switch (action) {
+    case 'list': {
+      const res = listStyleProfiles({ cwd: optCwd(), env });
+      const lines = [
+        `APS_STYLE_LIST count=${res.profiles.length} default=${res.defaultStyleId || '-'}`,
+        ...res.profiles.map((p) => `- ${p.id} [${p.source}] rules=${p.ruleCount} gen=${p.generation}${p.isDefault ? ' (default)' : ''} — ${p.label}`),
+        ...res.warnings.map((w) => `WARN ${w.file}: ${w.code} (${w.detail})`),
+      ];
+      print({ ok: true, ...res }, asJson, lines, stdout);
       return 0;
     }
-    case 'run': {
-      const cwd = resolveCwd(flags);
-      if (sub === 'start') {
-        const host = normalizeHost(flags.host);
-        if (!host) throw usage(`run start: --host must be one of ${HOSTS.join(', ')}`);
-        const res = startRun({ cwd, host, mode: flags.mode ? String(flags.mode) : '' });
-        print(res, asJson, [`APS_RUN_STARTED host=${host} file=${res.file}`]);
-        return 0;
-      }
-      if (sub === 'stop') {
-        const res = stopRun({ cwd });
-        print(res, asJson, [res.stopped ? `APS_RUN_STOPPED file=${res.file}` : `APS_RUN_NOT_ACTIVE file=${res.file}`]);
-        return 0;
-      }
-      if (sub === 'status') {
-        const rec = readActiveRun(cwd);
-        print({ active: rec !== null, run: rec }, asJson, [rec ? `APS_RUN_ACTIVE ${JSON.stringify(rec)}` : 'APS_RUN_NOT_ACTIVE']);
-        return 0;
-      }
-      throw usage('run: expected start | stop | status');
+    case 'show': {
+      const loaded = loadStyleProfile({ id: strFlag(flags, 'id') ?? '', source: strFlag(flags, 'source'), cwd: optCwd(), env });
+      const scopeCounts = Object.fromEntries(STYLE_SCOPES.map((s) => [s, 0]));
+      for (const r of loaded.profile.rules) if (Object.hasOwn(scopeCounts, r.scope)) scopeCounts[r.scope] += 1;
+      const lines = [
+        `APS_STYLE_SHOW id=${loaded.profile.id} source=${loaded.source} rules=${loaded.profile.rules.length} gen=${loaded.profile.generation}`,
+        `label: ${loaded.profile.label}`,
+        ...loaded.profile.rules.map((r) => `- [${r.id} · ${r.scope}] ${r.rule}`),
+      ];
+      print({ ok: true, profile: loaded.profile, source: loaded.source, path: loaded.path, scopeCounts }, asJson, lines, stdout);
+      return 0;
     }
-    case 'board': {
-      const cwd = resolveCwd(flags);
-      if (sub === 'post') {
-        const to = typeof flags.to === 'string' ? flags.to.split(',') : [];
-        const entry = boardPost({ cwd, from: String(flags.from || ''), to, text: readTextArg(flags) });
-        print(entry, asJson, [`APS_BOARD_POSTED from=${entry.from} to=${entry.to.join(',') || '-'} tags=${entry.tags.join(',') || '-'}`]);
-        return 0;
-      }
-      if (sub === 'read') {
-        const since = parseNonNegIntFlag(flags.since, 0, 'board read: --since');
-        const entries = boardRead({ cwd, since, forName: flags.for ? String(flags.for) : '' });
-        print(
-          entries,
-          asJson,
-          entries.length
-            ? entries.map((e) => `#${e.seq} ${e.ts} @${e.from} -> ${e.to.map((x) => '@' + x).join(' ') || '(no mention)'}\n${e.text}`)
-            : ['APS_BOARD_EMPTY']
-        );
-        return 0;
-      }
-      throw usage('board: expected post | read');
-    }
-    case 'role-gate': {
-      const cwd = resolveCwd(flags);
-      const res = roleGate({ cwd, role: String(flags.role || ''), text: readTextArg(flags) });
-      print(res, asJson, [res.ok ? `APS_GATE_PASS role=${res.role} settled=${res.settled}${res.status ? ` status=${res.status}` : ''}` : `APS_GATE_BLOCK role=${res.role}\n${res.reason}`]);
-      return res.ok ? 0 : 1;
-    }
-    case 'snapshot': {
-      const cwd = resolveCwd(flags);
-      if (sub === 'prune') {
-        const keep = parseNonNegIntFlag(flags.keep, DEFAULT_SNAPSHOT_KEEP, 'snapshot prune: --keep');
-        const res = pruneSnapshots({ cwd, keep });
-        print(res, asJson, [`APS_SNAPSHOT_PRUNED removed=${res.removed} kept=${res.kept} freedBytes=${res.freedBytes}`]);
-        return 0;
-      }
-      if (sub) throw usage(`snapshot: unknown subcommand "${sub}" (expected prune or omit)`);
-      const keep = parseNonNegIntFlag(flags.keep, DEFAULT_SNAPSHOT_KEEP, 'snapshot: --keep');
-      const res = takeSnapshot({
-        cwd,
-        out: flags.out ? String(flags.out) : '',
-        backup: !flags['no-backup'],
-        backupWork: Boolean(flags['backup-work']),
-        keep,
+    case 'create': {
+      assertCoordinatorCliActor(env, 'style create');
+      const res = createStyleProfile({
+        id: strFlag(flags, 'id') ?? '', label: strFlag(flags, 'label'), description: strFlag(flags, 'description') ?? '',
+        setDefault: boolFlag(flags['set-default']), overwrite: boolFlag(flags.overwrite), env,
       });
-      print(res, asJson, [
-        `APS_SNAPSHOT ${res.file} files=${res.fileCount} backedUp=${res.backedUp} workBackedUp=${res.workBackedUp} skippedBackup=${res.skippedBackup}`,
-      ]);
+      print({ ok: true, ...res }, asJson, [`APS_STYLE_CREATED id=${res.profile.id} rules=${res.profile.rules.length}`], stdout);
       return 0;
     }
-    case 'ownership-audit': {
+    case 'select': {
+      assertCoordinatorCliActor(env, 'style select');
       const cwd = resolveCwd(flags);
-      if (typeof flags.before !== 'string') throw usage('ownership-audit: --before <snapshot.json> is required');
-      const roles = typeof flags.roles === 'string' ? flags.roles.split(',').map((s) => s.trim()).filter(Boolean) : [];
-      const res = ownershipAudit({
-        cwd,
-        before: flags.before,
-        roles,
-        revert: Boolean(flags.revert),
-        revertSoft: Boolean(flags['revert-soft']),
-        strict: Boolean(flags.strict),
+      const res = selectActiveStyle({
+        cwd, id: strFlag(flags, 'id'), none: boolFlag(flags.none),
+        source: strFlag(flags, 'source'), mode: strFlag(flags, 'mode') ?? '', env,
       });
-      const lines = [`APS_AUDIT ${res.ok ? 'CLEAN' : 'VIOLATIONS'} changed=${res.changed} hard=${res.hardViolations.length} soft=${res.softViolations.length}`];
-      for (const v of res.hardViolations) lines.push(`HARD ${v.change} ${v.rel}: ${v.reason}`);
-      for (const v of res.softViolations) lines.push(`SOFT ${v.change} ${v.rel}: ${v.reason}`);
-      for (const r of res.reverted) lines.push(`REVERTED ${r}`);
-      for (const q of res.quarantined) lines.push(`QUARANTINED ${q} -> work/.quarantine/`);
-      for (const u of res.unrecoverable) lines.push(`UNRECOVERABLE ${u} (no backup; restore it manually)`);
-      print(res, asJson, lines);
-      return res.ok ? 0 : 1;
-    }
-    case 'register-session': {
-      const res = registerSessionRole({ sessionId: String(flags['session-id'] || ''), role: String(flags.role || ''), host: flags.host ? String(flags.host) : '' });
-      print(res, asJson, [`APS_SESSION_REGISTERED role=${res.role} file=${res.file}`]);
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, id: res.active?.profile?.id || null, ...res }, asJson, [`APS_STYLE_SELECTED state=${res.state} id=${res.active?.profile?.id || 'none'}`], stdout);
       return 0;
     }
-    case 'unregister-session': {
-      const ok = unregisterSessionRole({ sessionId: String(flags['session-id'] || '') });
-      print({ removed: ok }, asJson, [ok ? 'APS_SESSION_UNREGISTERED' : 'APS_SESSION_NOT_FOUND']);
-      return 0;
-    }
-    case 'workspace-hooks': {
+    case 'inject': {
       const cwd = resolveCwd(flags);
-      const { action, handler, res } = runWorkspaceHooks({
-        action: sub,
-        cwd,
-        host: flags.host || 'codex',
-        pinNode: Boolean(flags['pin-node']),
+      const role = strFlag(flags, 'role') ?? '';
+      const block = renderStyleInjection({ cwd, role, scopes: strFlag(flags, 'scopes') ?? null });
+      const ruleCount = block ? Math.max(0, block.split('\n').length - 1) : 0;
+      if (asJson) stdout.write(JSON.stringify({ ok: true, block, ruleCount, role }, null, 2) + '\n');
+      else if (block) stdout.write(block + '\n');
+      return 0;
+    }
+    case 'export': {
+      assertCoordinatorCliActor(env, 'style export');
+      const cwd = resolveCwd(flags);
+      const res = exportStyleProfile({ id: strFlag(flags, 'id') ?? '', outPath: strFlag(flags, 'out') ?? '', source: strFlag(flags, 'source'), cwd, env });
+      print({ ok: true, id: res.profile.id, out: res.relOutPath, ...res }, asJson, [`APS_STYLE_EXPORTED id=${res.profile.id} out=${res.relOutPath}`], stdout);
+      return 0;
+    }
+    case 'import': {
+      assertCoordinatorCliActor(env, 'style import');
+      const res = importStyleProfile({
+        inPath: strFlag(flags, 'in') ?? '', asId: strFlag(flags, 'as'), label: strFlag(flags, 'label'),
+        overwrite: boolFlag(flags.overwrite), cwd: optCwd(), env,
       });
-      if (action === 'install') {
-        print(res, asJson, handler.installNotes(res));
-      } else if (action === 'remove') {
-        print(res, asJson, [res.removed ? `APS_WORKSPACE_HOOKS_REMOVED ${res.file}` : `APS_WORKSPACE_HOOKS_NOT_FOUND ${res.file}`]);
-      } else {
-        print(res, asJson, [
-          res.installed
-            ? `APS_WORKSPACE_HOOKS_INSTALLED host=${res.host} file=${res.file} events=${res.events.join(',')}`
-            : `APS_WORKSPACE_HOOKS_NOT_INSTALLED host=${res.host} file=${res.file}`,
-        ]);
-      }
+      print({ ok: true, id: res.profile.id, ...res }, asJson, [`APS_STYLE_IMPORTED id=${res.profile.id}`], stdout);
+      return 0;
+    }
+    case 'clone': {
+      assertCoordinatorCliActor(env, 'style clone');
+      const res = cloneStyleProfile({
+        fromId: strFlag(flags, 'from') ?? '', toId: strFlag(flags, 'to') ?? '', label: strFlag(flags, 'label'),
+        source: strFlag(flags, 'source'), cwd: optCwd(), env,
+      });
+      print({ ok: true, id: res.profile.id, toId: res.profile.id, ...res }, asJson, [`APS_STYLE_CLONED from=${res.fromId} to=${res.profile.id}`], stdout);
+      return 0;
+    }
+    case 'set-default': {
+      assertCoordinatorCliActor(env, 'style set-default');
+      const clear = boolFlag(flags.clear);
+      const id = strFlag(flags, 'id');
+      if (!clear && !id) throw usage('style set-default: --id <id> or --clear is required', 'STYLE_INVALID_ARGS');
+      const res = setDefaultStyle({ id, clear, env });
+      print({ ok: true, ...res }, asJson, [`APS_STYLE_DEFAULT id=${res.defaultStyleId || '-'}`], stdout);
+      return 0;
+    }
+    case 'delete': {
+      assertCoordinatorCliActor(env, 'style delete');
+      const res = deleteStyleProfile({ id: strFlag(flags, 'id') ?? '', source: strFlag(flags, 'source'), cwd: optCwd(), env });
+      print({ ok: true, ...res }, asJson, [`APS_STYLE_DELETED id=${res.id} snapshot=${res.snapshot}`], stdout);
+      return 0;
+    }
+    case 'rollback': {
+      assertCoordinatorCliActor(env, 'style rollback');
+      const res = rollbackStyleProfile({ id: strFlag(flags, 'id') ?? '', toGen: strFlag(flags, 'to'), source: strFlag(flags, 'source'), cwd: optCwd(), env });
+      print({ ok: true, ...res }, asJson, [`APS_STYLE_ROLLED_BACK id=${res.id} to=${res.toGen}`], stdout);
       return 0;
     }
     default:
-      process.stdout.write(
-        'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot [prune] | ownership-audit | register-session | unregister-session | workspace-hooks install|remove|uninstall|status\n'
-      );
-      return cmd ? 2 : 0;
+      throw usage(`style: unknown action "${sub || ''}" (expected list|show|create|select|inject|export|import|clone|set-default|delete|rollback)`, 'UNKNOWN_STYLE_ACTION');
+  }
+}
+
+function dispatchDiagnose(sub, flags, { asJson, env, stdout }) {
+  const action = String(sub || '').trim().toLowerCase();
+  const cwd = flags.cwd !== undefined ? resolveCwd(flags) : process.cwd();
+  const isGlobal = boolFlag(flags.global);
+  switch (action) {
+    case 'status': {
+      const res = runDiagnoseAction({ cwd, action: 'status', isGlobal, env });
+      print(res, asJson, [`APS_DIAG_STATUS scope=${res.scope} unread=${res.unreadCount} total=${res.totalCount} highest=${res.highestSeverity || '-'}`], stdout);
+      return 0;
+    }
+    case 'latest': {
+      const res = runDiagnoseAction({ cwd, action: 'latest', isGlobal, env });
+      const lines = res.exists && res.markdown ? [`APS_DIAG_LATEST scope=${res.scope} path=${res.reportPath}`, res.markdown.trimEnd()] : [`APS_DIAG_LATEST_EMPTY scope=${res.scope}`];
+      print(res, asJson, lines, stdout);
+      return 0;
+    }
+    case 'backlog': {
+      const backlog = readOptimizationBacklog({ env });
+      const markdown = renderOptimizationBacklogMarkdown(backlog);
+      const base = runDiagnoseAction({ cwd, action: 'backlog', env });
+      const items = Array.isArray(backlog.items) ? backlog.items : [];
+      const out = { ok: true, action: 'backlog', count: items.length, backlogPath: base.backlogPath, backlogJsonPath: base.backlogJsonPath, backlog, items, markdown };
+      print(out, asJson, [`APS_DIAG_BACKLOG count=${items.length} path=${out.backlogPath}`, markdown.trimEnd()], stdout);
+      return 0;
+    }
+    case 'ack': {
+      assertCoordinatorCliActor(env, 'diagnose ack');
+      const res = runDiagnoseAction({ cwd, action: 'ack', fingerprint: strFlag(flags, 'fingerprint') ?? '', all: boolFlag(flags.all), isGlobal, env });
+      print(res, asJson, [`APS_DIAG_ACK scope=${res.scope} acked=${res.ackedCount} target=${res.all ? 'all' : res.fingerprint}`], stdout);
+      return 0;
+    }
+    case 'report': {
+      const actor = resolveCliActor(env);
+      const res = runDiagnoseAction({
+        cwd, action: 'report', summary: strFlag(flags, 'summary') ?? '', dimension: strFlag(flags, 'dimension') ?? 'D8',
+        code: strFlag(flags, 'code') ?? '', role: strFlag(flags, 'role') || actor.role || COORDINATOR,
+        module: strFlag(flags, 'module') ?? '', severity: strFlag(flags, 'severity') ?? '', env,
+      });
+      print(res, asJson, [`APS_DIAG_REPORTED fp=${res.incident?.fingerprint || '-'} dim=${res.incident?.dimension || 'D8'} code=${res.incident?.code || '-'}`], stdout);
+      return 0;
+    }
+    default:
+      throw new DiagnosticsError('UNKNOWN_DIAGNOSE_ACTION', `Unknown diagnose action "${sub || ''}" (expected status, latest, backlog, ack, or report).`, 2);
+  }
+}
+
+function dispatchRetro(sub, flags, { asJson, env, stdout }) {
+  const action = String(sub || '').trim().toLowerCase();
+  switch (action) {
+    case 'feedback': {
+      assertCoordinatorCliActor(env, 'retro feedback');
+      const cwd = resolveCwd(flags);
+      const res = appendAuthorFeedback({
+        cwd, text: readTextArg(flags), scope: strFlag(flags, 'scope') ?? '',
+        proposedRule: strFlag(flags, 'proposed-rule'), source: COORDINATOR, env,
+      });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, seq: res.entry.seq, ...res }, asJson, [`APS_RETRO_FEEDBACK seq=${res.entry.seq}`], stdout);
+      return 0;
+    }
+    case 'harvest': {
+      const cwd = resolveCwd(flags);
+      const res = runRetroHarvest({ cwd, env, mode: strFlag(flags, 'mode') ?? '', withRetro: boolFlag(flags['with-retro']) });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      const opsCount = Array.isArray(res.proposal?.styleOps) ? res.proposal.styleOps.length : 0;
+      const archCount = Array.isArray(res.proposal?.archItems) ? res.proposal.archItems.length : 0;
+      const lines = [`APS_RETRO_HARVEST triggered=${res.triggered} ops=${opsCount} arch=${archCount} card=${res.triggered ? 'work/blackboard/RETRO_CARD.md' : '-'}`];
+      if (res.triggered && res.card) lines.push(res.card);
+      print({ ok: true, opsCount, archCount, ...res }, asJson, lines, stdout);
+      return 0;
+    }
+    case 'propose': {
+      assertCoordinatorCliActor(env, 'retro propose');
+      const cwd = resolveCwd(flags);
+      const res = proposeRetro({ cwd, env, retroMode: strFlag(flags, 'retro-mode') ?? strFlag(flags, 'mode') });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, proposalId: res.proposal.proposalId, state: res.proposal.state, ...res }, asJson, [`APS_RETRO_PROPOSED id=${res.proposal.proposalId} state=${res.proposal.state}`], stdout);
+      return 0;
+    }
+    case 'mark-yielded': {
+      assertCoordinatorCliActor(env, 'retro mark-yielded');
+      const cwd = resolveCwd(flags);
+      const res = markRetroYielded({ cwd, proposalId: strFlag(flags, 'proposal-id') ?? '', decisionId: strFlag(flags, 'decision-id') ?? '', env });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, proposalId: res.proposal.proposalId, state: res.proposal.state, ...res }, asJson, [`APS_RETRO_READY id=${res.proposal.proposalId}`], stdout);
+      return 0;
+    }
+    case 'apply': {
+      assertCoordinatorCliActor(env, 'retro apply');
+      const cwd = resolveCwd(flags);
+      const res = applyRetro({
+        cwd, proposalId: strFlag(flags, 'proposal-id') ?? '', choice: strFlag(flags, 'choice') ?? '',
+        newId: strFlag(flags, 'new-id') ?? '', newLabel: strFlag(flags, 'new-label') ?? '',
+        decisionId: strFlag(flags, 'decision-id') ?? '', auto: boolFlag(flags.auto), env,
+      });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, ...res }, asJson, [`APS_RETRO_APPLIED state=${res.state}`], stdout);
+      return 0;
+    }
+    case 'skip': {
+      assertCoordinatorCliActor(env, 'retro skip');
+      const cwd = resolveCwd(flags);
+      const res = skipRetro({ cwd, proposalId: strFlag(flags, 'proposal-id') ?? '', env });
+      ensureWrittenLedgersSealed(cwd, res.written, env);
+      print({ ok: true, ...res }, asJson, [`APS_RETRO_SKIPPED id=${res.proposal.proposalId} state=${res.state}`], stdout);
+      return 0;
+    }
+    case 'policy': {
+      assertCoordinatorCliActor(env, 'retro policy');
+      const rawMode = strFlag(flags, 'mode') ?? strFlag(flags, 'retro-mode');
+      const res = rawMode !== undefined ? { ...setRetroPolicy({ mode: rawMode, env }), updated: true } : { mode: getRetroPolicy({ env }), updated: false };
+      print({ ok: true, ...res }, asJson, [`APS_RETRO_POLICY mode=${res.mode}`], stdout);
+      return 0;
+    }
+    default:
+      throw new RetroError('UNKNOWN_RETRO_ACTION', `Unknown retro action "${sub || ''}" (expected feedback, harvest, propose, mark-yielded, apply, skip, or policy).`, 2);
+  }
+}
+
+function dispatchUpdate(sub, flags, { asJson, env, stdout }) {
+  const action = String(sub || '').trim().toLowerCase();
+  const sessionId = (strFlag(flags, 'session-id') || String(env?.ANTIGRAVITY_CONVERSATION_ID || env?.APS_SESSION_ID || '')).trim();
+  const sessionKeys = sessionId ? [sessionId] : [];
+  switch (action) {
+    case 'check': {
+      assertCoordinatorSelfUpdateActor(env, 'update check');
+      if (flags.cwd !== undefined) resolveCwd(flags);
+      let timeoutMs;
+      if (flags['timeout-ms'] !== undefined) {
+        timeoutMs = Number.parseInt(String(flags['timeout-ms']), 10);
+        if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw usage('update check: --timeout-ms must be a positive integer');
+      }
+      const res = checkRemoteUpdateFast({
+        env,
+        force: boolFlag(flags.force),
+        ignoreSnooze: boolFlag(flags['ignore-snooze']),
+        ...(strFlag(flags, 'remote-url') ? { remoteUrl: strFlag(flags, 'remote-url') } : {}),
+        ...(strFlag(flags, 'src-dir') ? { srcDir: strFlag(flags, 'src-dir') } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      });
+      const lines = [
+        `APS_UPDATE_CHECK updateAvailable=${Boolean(res.updateAvailable)} upToDate=${Boolean(res.upToDate)} fromCache=${Boolean(res.fromCache)} local=${res.shortInstalledSha || res.installedCommitSha || '-'} remote=${res.shortRemoteSha || res.remoteCommitSha || '-'}${res.reason ? ` reason=${res.reason}` : ''}`,
+      ];
+      print({ ok: true, ...res }, asJson, lines, stdout);
+      return 0;
+    }
+    case 'snooze': {
+      assertCoordinatorSelfUpdateActor(env, 'update snooze');
+      const res = snoozeUpdateCommit({ commitSha: strFlag(flags, 'commit') ?? '', env });
+      print({ ok: true, ...res }, asJson, [`APS_UPDATE_SNOOZED commit=${res.snoozedCommitSha}`], stdout);
+      return 0;
+    }
+    case 'handoff-status': {
+      assertCoordinatorSelfUpdateActor(env, 'update handoff-status');
+      const cwd = flags.cwd !== undefined ? resolveCwd(flags) : process.cwd();
+      const res = peekPendingUpgradeHandoff({ cwd, sessionKeys, allowSameSession: boolFlag(flags['allow-same-session']), env });
+      print({ ok: true, ...res }, asJson, [`APS_UPDATE_HANDOFF_STATUS available=${Boolean(res?.available)} reason=${res?.reason || '-'}`], stdout);
+      return 0;
+    }
+    case 'handoff-consume': {
+      assertCoordinatorSelfUpdateActor(env, 'update handoff-consume');
+      const cwd = resolveCwd(flags);
+      const res = consumePendingUpgradeHandoff({
+        cwd, sessionKey: sessionId || 'cli:handoff-consume', sessionKeys,
+        allowSameSession: boolFlag(flags['allow-same-session']), env,
+      });
+      print({ ok: true, ...res }, asJson, [`APS_UPDATE_HANDOFF_CONSUME consumed=${Boolean(res?.consumed)} reason=${res?.reason || '-'}`], stdout);
+      return 0;
+    }
+    case 'upgrade': {
+      assertCoordinatorSelfUpdateActor(env, 'update upgrade');
+      const cwd = resolveCwd(flags);
+      let handoffPrompt = '';
+      if (flags['handoff-prompt'] !== undefined || flags['handoff-prompt-file'] !== undefined) {
+        handoffPrompt = readTextArg(flags, 'handoff-prompt');
+        if (!handoffPrompt.trim()) throw usage('update upgrade: --handoff-prompt must not be empty', 'EMPTY_HANDOFF_PROMPT');
+      }
+      const originSessionKeys = [...new Set([strFlag(flags, 'session-id'), env?.ANTIGRAVITY_CONVERSATION_ID, env?.APS_SESSION_ID].map((x) => String(x || '').trim()).filter(Boolean))];
+      return runSafeSelfUpgrade({
+        cwd, handoffPrompt,
+        remoteUrl: strFlag(flags, 'remote-url') ?? '',
+        srcDir: strFlag(flags, 'src-dir') ?? '',
+        title: strFlag(flags, 'title') ?? '',
+        skipDoctor: boolFlag(flags['skip-doctor']),
+        originSessionKeys,
+        host: strFlag(flags, 'host') ?? '',
+        env,
+      }).then((res) => {
+        const out = isPlainObject(res) ? { ok: true, ...res } : { ok: true, result: res };
+        const ver = out.upgradedToVersion || out.newVersion || out.version || '-';
+        const sha = String(out.shortUpgradedToCommit || out.upgradedToCommit || out.upgradedToCommitSha || out.headSha || out.gitCommitSha || '').slice(0, 7) || '-';
+        const mode = out.restartAction?.mode || 'upgraded';
+        const link = out.restartAction?.conversationLink ? ` link=${out.restartAction.conversationLink}` : '';
+        print(out, asJson, [`APS_UPDATE_UPGRADED version=${ver} sha=${sha} mode=${mode}${link}`], stdout);
+        return 0;
+      });
+    }
+    default:
+      throw usage('update: expected check | upgrade | snooze | handoff-status | handoff-consume', 'UNKNOWN_UPDATE_ACTION');
+  }
+}
+
+export function main(argv = process.argv.slice(2), { env = process.env, stdout = process.stdout, stderr = process.stderr } = {}) {
+  let flags = null;
+  let cmd = '';
+  let sub = '';
+  let asJson = Array.isArray(argv) && argv.includes('--json');
+  const handleError = (err) => {
+    const isExpected = Number.isInteger(err?.exitCode);
+    if (!isExpected) {
+      let fallbackCwd = process.cwd();
+      try {
+        if (flags && typeof flags.cwd === 'string' && flags.cwd.trim() && !flags.cwd.includes('\0')) {
+          fallbackCwd = path.resolve(flags.cwd.trim());
+        }
+      } catch {
+        fallbackCwd = process.cwd();
+      }
+      recordUnexpectedCliException(fallbackCwd, 'aps-runtime-cli.mjs', err, {
+        subcommand: cmd ? (sub ? `${cmd} ${sub}` : String(cmd)) : '',
+        env,
+      });
+    }
+    const exitCode = isExpected ? err.exitCode : 2;
+    const code =
+      typeof err?.code === 'string' && err.code.trim()
+        ? err.code.trim()
+        : isExpected
+          ? exitCode === 2
+            ? 'INVALID_CLI_ARGS'
+            : 'RUNTIME_CLI_ERROR'
+          : 'UNHANDLED_CLI_EXCEPTION';
+    const message = err instanceof Error ? err.message : String(err);
+    const details = isPlainObject(err?.details) ? err.details : {};
+    if (asJson) {
+      stdout.write(JSON.stringify({ ok: false, code, message, details }, null, 2) + '\n');
+    } else {
+      stderr.write(`ERROR ${code}: ${message}\n`);
+    }
+    return exitCode;
+  };
+  try {
+    flags = parseSafeFlags(argv);
+    [cmd, sub] = flags._;
+    asJson = boolFlag(flags.json);
+    switch (cmd) {
+      case 'host-info': {
+        const info = hostInfo(env);
+        print(info, asJson, Object.entries(info).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`), stdout);
+        return 0;
+      }
+      case 'run': {
+        const cwd = resolveCwd(flags);
+        if (sub === 'start') {
+          const host = normalizeHost(flags.host);
+          if (!host) throw usage(`run start: --host must be one of ${HOSTS.join(', ')}`);
+          const prevRun = readActiveRun(cwd);
+          const res = startRun({ cwd, host, mode: flags.mode ? String(flags.mode) : '' });
+          observeRunStartDiagnostics({ cwd, host, prevRun, env });
+          print(res, asJson, [`APS_RUN_STARTED host=${host} file=${res.file}`], stdout);
+          return 0;
+        }
+        if (sub === 'stop') {
+          observeRunStopDiagnostics({ cwd, env });
+          const res = stopRun({ cwd });
+          print(res, asJson, [res.stopped ? `APS_RUN_STOPPED file=${res.file}` : `APS_RUN_NOT_ACTIVE file=${res.file}`], stdout);
+          return 0;
+        }
+        if (sub === 'status') {
+          const rec = readActiveRun(cwd);
+          print({ active: rec !== null, run: rec }, asJson, [rec ? `APS_RUN_ACTIVE ${JSON.stringify(rec)}` : 'APS_RUN_NOT_ACTIVE'], stdout);
+          return 0;
+        }
+        throw usage('run: expected start | stop | status');
+      }
+      case 'board': {
+        const cwd = resolveCwd(flags);
+        if (sub === 'post') {
+          const to = typeof flags.to === 'string' ? flags.to.split(',') : [];
+          const entry = boardPost({ cwd, from: String(flags.from || ''), to, text: readTextArg(flags), env });
+          print(
+            entry,
+            asJson,
+            [`APS_BOARD_POSTED from=${entry.from} to=${entry.to.join(',') || '-'} tags=${entry.tags.join(',') || '-'}`],
+            stdout
+          );
+          return 0;
+        }
+        if (sub === 'read') {
+          const since = parseNonNegIntFlag(flags.since, 0, 'board read: --since');
+          const entries = boardRead({ cwd, since, forName: flags.for ? String(flags.for) : '' });
+          print(
+            entries,
+            asJson,
+            entries.length
+              ? entries.map((e) => `#${e.seq} ${e.ts} @${e.from} -> ${e.to.map((x) => '@' + x).join(' ') || '(no mention)'}\n${e.text}`)
+              : ['APS_BOARD_EMPTY'],
+            stdout
+          );
+          return 0;
+        }
+        throw usage('board: expected post | read');
+      }
+      case 'role-gate': {
+        const cwd = resolveCwd(flags);
+        const res = roleGate({ cwd, role: String(flags.role || ''), text: readTextArg(flags) });
+        print(
+          res,
+          asJson,
+          [res.ok ? `APS_GATE_PASS role=${res.role} settled=${res.settled}${res.status ? ` status=${res.status}` : ''}` : `APS_GATE_BLOCK role=${res.role}\n${res.reason}`],
+          stdout
+        );
+        return res.ok ? 0 : 1;
+      }
+      case 'snapshot': {
+        const cwd = resolveCwd(flags);
+        if (sub === 'prune') {
+          const keep = parseNonNegIntFlag(flags.keep, DEFAULT_SNAPSHOT_KEEP, 'snapshot prune: --keep');
+          const res = pruneSnapshots({ cwd, keep, env });
+          print(res, asJson, [`APS_SNAPSHOT_PRUNED removed=${res.removed} kept=${res.kept} freedBytes=${res.freedBytes}`], stdout);
+          return 0;
+        }
+        if (sub) throw usage(`snapshot: unknown subcommand "${sub}" (expected prune or omit)`);
+        const keep = parseNonNegIntFlag(flags.keep, DEFAULT_SNAPSHOT_KEEP, 'snapshot: --keep');
+        const res = takeSnapshot({
+          cwd,
+          out: typeof flags.out === 'string' ? flags.out : '',
+          backup: !flags['no-backup'],
+          backupWork: Boolean(flags['backup-work']),
+          keep,
+          env,
+        });
+        print(
+          res,
+          asJson,
+          [`APS_SNAPSHOT ${res.file} files=${res.fileCount} backedUp=${res.backedUp} workBackedUp=${res.workBackedUp} skippedBackup=${res.skippedBackup}`],
+          stdout
+        );
+        return 0;
+      }
+      case 'ownership-audit': {
+        const cwd = resolveCwd(flags);
+        if (typeof flags.before !== 'string') throw usage('ownership-audit: --before <snapshot.json> is required');
+        const roles = typeof flags.roles === 'string' ? flags.roles.split(',').map((s) => s.trim()).filter(Boolean) : [];
+        const res = ownershipAudit({
+          cwd,
+          before: flags.before,
+          roles,
+          revert: Boolean(flags.revert),
+          revertSoft: Boolean(flags['revert-soft']),
+          strict: Boolean(flags.strict),
+          env,
+        });
+        const lines = [`APS_AUDIT ${res.ok ? 'CLEAN' : 'VIOLATIONS'} changed=${res.changed} hard=${res.hardViolations.length} soft=${res.softViolations.length}`];
+        for (const v of res.hardViolations) lines.push(`HARD ${v.change} ${v.rel}: ${v.reason}`);
+        for (const v of res.softViolations) lines.push(`SOFT ${v.change} ${v.rel}: ${v.reason}`);
+        for (const r of res.reverted) lines.push(`REVERTED ${r}`);
+        for (const q of res.quarantined) lines.push(`QUARANTINED ${q} -> work/.quarantine/`);
+        for (const u of res.unrecoverable) lines.push(`UNRECOVERABLE ${u} (no backup; restore it manually)`);
+        print(res, asJson, lines, stdout);
+        return res.ok ? 0 : 1;
+      }
+      case 'register-session': {
+        const sessionId = typeof flags['session-id'] === 'string' ? flags['session-id'].trim() : '';
+        const role = typeof flags.role === 'string' ? flags.role.trim() : '';
+        if (!sessionId) throw usage('register-session: --session-id is required');
+        if (!normalizeRoleValue(role)) {
+          throw usage(`register-session: invalid role "${role}" (expected one of the 18 roles, a shard like draft-writer-2, or coordinator)`);
+        }
+        const res = registerSessionRole({ sessionId, role, host: typeof flags.host === 'string' ? flags.host : '', env });
+        print(res, asJson, [`APS_SESSION_REGISTERED role=${res.role} file=${res.file}`], stdout);
+        return 0;
+      }
+      case 'unregister-session': {
+        const ok = unregisterSessionRole({ sessionId: typeof flags['session-id'] === 'string' ? flags['session-id'] : '', env });
+        print({ removed: ok }, asJson, [ok ? 'APS_SESSION_UNREGISTERED' : 'APS_SESSION_NOT_FOUND'], stdout);
+        return 0;
+      }
+      case 'workspace-hooks': {
+        const cwd = resolveCwd(flags);
+        const { action, handler, res } = runWorkspaceHooks({
+          action: sub,
+          cwd,
+          host: flags.host || 'codex',
+          pinNode: Boolean(flags['pin-node']),
+        });
+        if (action === 'install') {
+          print(res, asJson, handler.installNotes(res), stdout);
+        } else if (action === 'remove') {
+          print(res, asJson, [res.removed ? `APS_WORKSPACE_HOOKS_REMOVED ${res.file}` : `APS_WORKSPACE_HOOKS_NOT_FOUND ${res.file}`], stdout);
+        } else {
+          print(
+            res,
+            asJson,
+            [
+              res.installed
+                ? `APS_WORKSPACE_HOOKS_INSTALLED host=${res.host} file=${res.file} events=${res.events.join(',')}`
+                : `APS_WORKSPACE_HOOKS_NOT_INSTALLED host=${res.host} file=${res.file}`,
+            ],
+            stdout
+          );
+        }
+        return 0;
+      }
+      case 'style':
+        return dispatchStyle(sub, flags, { asJson, env, stdout });
+      case 'doctor': {
+        const cwd = flags.cwd !== undefined ? resolveCwd(flags) : process.cwd();
+        const res = doctor({ cwd, env });
+        print(res, asJson, formatDoctorLines(res), stdout);
+        return res.ok ? 0 : 1;
+      }
+      case 'diagnose':
+        return dispatchDiagnose(sub, flags, { asJson, env, stdout });
+      case 'retro':
+        return dispatchRetro(sub, flags, { asJson, env, stdout });
+      case 'update': {
+        const ret = dispatchUpdate(sub, flags, { asJson, env, stdout });
+        return ret && typeof ret.then === 'function' ? ret.catch(handleError) : ret;
+      }
+      default:
+        if (cmd && asJson) {
+          throw usage(`Unknown command "${cmd}"`, 'UNKNOWN_COMMAND', { command: cmd });
+        }
+        stdout.write(HELP_LINE);
+        return cmd ? 2 : 0;
+    }
+  } catch (err) {
+    return handleError(err);
   }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
-  try {
-    process.exitCode = main();
-  } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    process.exitCode = err instanceof RuntimeCliError ? err.exitCode : 2;
+  const codeOrPromise = main();
+  if (codeOrPromise && typeof codeOrPromise.then === 'function') {
+    codeOrPromise.then((c) => { process.exitCode = c; });
+  } else {
+    process.exitCode = codeOrPromise;
   }
 }

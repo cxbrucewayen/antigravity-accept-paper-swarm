@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh" data-theme="dark" data-refract="svg">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accept Paper Swarm · 19 人 AI 论文写作与审稿返修团队</title>
+  <meta name="description" content="把代码、实验表格和几篇顶刊范文交给我们，还你一篇能直接投稿的 LaTeX 论文。">
+  <meta property="og:title" content="Accept Paper Swarm · 19 人 AI 论文写作与审稿返修团队">
+  <meta property="og:description" content="把代码、实验表格和几篇顶刊范文交给我们，还你一篇能直接投稿的 LaTeX 论文。">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpolygon points='12,2 21,12 12,22 3,12' fill='%230EA5E9' fill-opacity='0.22' stroke='%2338BDF8' stroke-width='1.75'/%3E%3Cline x1='3' y1='12' x2='21' y2='12' stroke='%2338BDF8' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='6' r='1.6' fill='%23F8FAFC'/%3E%3Ccircle cx='12' cy='18' r='1.6' fill='%23FBBF24'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/liquid-glass.css">
+  <link rel="stylesheet" href="./styles/layout.css">
+  <script id="aps-boot-state">
+    (function () {
+      var defaults = {
+        lang: 'zh',
+        theme: 'dark',
+        posterMode: false,
+        painFilter: 'compare',
+        activeScenario: 'full-paper',
+        activeTeamGroup: 'group-1',
+        activeHost: 'antigravity',
+        activeShell: 'powershell'
+      };
+      var restored = {};
+      try {
+        var raw = window.localStorage && window.localStorage.getItem('aps_showcase_state_v1');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          restored = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        }
+      } catch (_err) {
+        restored = {};
+      }
+      var lang = restored.lang === 'en' ? 'en' : defaults.lang;
+      var theme = restored.theme === 'light' ? 'light' : defaults.theme;
+      var posterMode = typeof restored.posterMode === 'boolean' ? restored.posterMode : defaults.posterMode;
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-lang', lang);
+      root.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+      window.__APS_BOOT_STATE__ = {
+        lang: lang,
+        theme: theme,
+        posterMode: posterMode,
+        painFilter: ['compare', 'pain', 'solution'].indexOf(restored.painFilter) >= 0 ? restored.painFilter : defaults.painFilter,
+        activeScenario: ['full-paper', 'paper-revision', 'style-pack', 'pdf-to-md', 'bib-audit'].indexOf(restored.activeScenario) >= 0 ? restored.activeScenario : defaults.activeScenario,
+        activeTeamGroup: typeof restored.activeTeamGroup === 'string' && /^group-[1-9]$/.test(restored.activeTeamGroup) ? restored.activeTeamGroup : defaults.activeTeamGroup,
+        activeHost: ['antigravity', 'claude-code', 'codex', 'gemini-cli', 'aps-swarm'].indexOf(restored.activeHost) >= 0 ? restored.activeHost : defaults.activeHost,
+        activeShell: ['powershell', 'bash'].indexOf(restored.activeShell) >= 0 ? restored.activeShell : defaults.activeShell
+      };
+    })();
+  </script>
+</head>
+<body data-poster-mode="false">
+  <a id="skip-link" class="lg-skip-link" href="#main-content">跳至主要内容</a>
+
+  <svg id="aps-svg-defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+    <defs>
+      <filter id="ios26-liquid-refract" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.007 0.010" numOctaves="2" seed="19" result="rawNoise" />
+        <feGaussianBlur in="rawNoise" stdDeviation="7" result="smoothLensMap" />
+        <feDisplacementMap in="SourceGraphic" in2="smoothLensMap" scale="16" xChannelSelector="R" yChannelSelector="G" result="refracted" />
+      </filter>
+    </defs>
+  </svg>
+
+  <div id="aurora-canvas" class="lg-aurora-canvas" aria-hidden="true">
+    <span class="lg-aurora-orb lg-orb-1"></span>
+    <span class="lg-aurora-orb lg-orb-2"></span>
+    <span class="lg-aurora-orb lg-orb-3"></span>
+    <span class="lg-aurora-orb lg-orb-4"></span>
+  </div>
+
+  <div id="lg-toast" class="lg-toast lg-surface lg-refract lg-fresnel-rim" role="status" aria-live="polite" aria-atomic="true" data-state="idle" aria-hidden="true">
+    <span id="lg-toast-icon" class="lg-toast-icon" aria-hidden="true"></span>
+    <span id="lg-toast-text" class="lg-toast-text"></span>
+  </div>
+
+  <!-- Act 0: Floating Liquid Pill Navbar -->
+  <header id="top-nav" class="lg-nav-header">
+    <div class="lg-pill-nav lg-surface lg-refract lg-fresnel-rim">
+      <a id="nav-brand-link" href="#hero" class="lg-brand-link" aria-label="返回顶部 · Accept Paper Swarm">
+        <span id="nav-brand-icon" class="lg-brand-icon" aria-hidden="true"></span>
+        <span id="nav-brand-name" class="lg-brand-name">Accept Paper Swarm</span>
+        <span id="nav-version-pill" class="lg-version-pill lg-chip">v1.6</span>
+      </a>
+
+      <nav id="nav-wayfinding" class="lg-segmented lg-nav-segmented" aria-label="页面章节导航">
+        <span class="lg-segmented-thumb lg-refract lg-fresnel-rim" aria-hidden="true"></span>
+        <a class="lg-segmented-btn is-active" href="#pain-points" data-nav-anchor="pain-points">痛点对比</a>
+        <a class="lg-segmented-btn" href="#scenarios" data-nav-anchor="scenarios">5 大功能</a>
+        <a class="lg-segmented-btn" href="#team" data-nav-anchor="team">19 人分工</a>
+        <a class="lg-segmented-btn" href="#guarantees" data-nav-anchor="guarantees">防翻车保障</a>
+        <a class="lg-segmented-btn" href="#quickstart" data-nav-anchor="quickstart">30 秒上手</a>
+      </nav>
+
+      <div class="lg-nav-utilities">
+        <button type="button" id="btn-toggle-lang" class="lg-pill-toggle" data-action="toggle-lang" aria-label="切换中文或英文界面">
+          <span class="lg-lang-opt is-active" data-lang-opt="zh">中</span>
+          <span class="lg-lang-sep" aria-hidden="true">/</span>
+          <span class="lg-lang-opt" data-lang-opt="en">EN</span>
+        </button>
+
+        <button type="button" id="btn-toggle-theme" class="lg-pill-toggle" data-action="toggle-theme" aria-label="切换深空极光或昼光冰晶主题" aria-pressed="false">
+          <span id="theme-toggle-icon" class="lg-btn-icon" aria-hidden="true"></span>
+          <span id="theme-toggle-label">深空</span>
+        </button>
+
+        <button type="button" id="btn-toggle-poster" class="lg-pill-toggle" data-action="toggle-poster" aria-label="切换紧凑海报截图排版" aria-pressed="false">
+          <span id="poster-toggle-icon" class="lg-btn-icon" aria-hidden="true"></span>
+          <span id="poster-toggle-label">海报模式</span>
+        </button>
+
+        <a id="nav-github-link" class="lg-pill-toggle lg-github-pill" href="https://github.com/cxbrucewayen/antigravity-accept-paper-swarm" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看 Accept Paper Swarm 开源仓库">
+          <span id="nav-github-icon" class="lg-btn-icon" aria-hidden="true"></span>
+          <span id="nav-github-label">GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Act 1: Hero Stage -->
+    <section id="hero" class="lg-act lg-hero-act" aria-labelledby="hero-heading">
+      <div class="lg-container">
+        <div class="lg-hero-grid">
+          <div class="lg-hero-copy">
+            <p id="hero-eyebrow" class="lg-eyebrow">开源免费 · MIT 协议 · 支持 Antigravity / Claude Code / Codex / Gemini CLI</p>
+            <h1 id="hero-heading" class="lg-hero-title">把代码、实验表格和几篇顶刊范文交给我们，<br>还你一篇能直接投稿的 LaTeX 论文。</h1>
+            <p id="hero-subheadline" class="lg-hero-lead">这不是一个人在对话框里瞎编的聊天助手，而是一支由 19 个专职 AI 组成的「论文写作与审稿质检团队」。</p>
+
+            <ul id="hero-badges" class="lg-hero-badges" role="list"></ul>
+
+            <div class="lg-hero-actions">
+              <button type="button" id="hero-cta-install" class="lg-btn-primary" data-copy-kind="auto-install">立即复制安装提示词</button>
+              <a id="hero-cta-scenarios" href="#scenarios" class="lg-btn-secondary">看看它能干哪 5 件事 ↓</a>
+            </div>
+          </div>
+
+          <div id="hero-pipeline" class="lg-pod lg-surface lg-refract lg-fresnel-rim lg-hero-pipeline" data-liquid-card role="region" aria-label="只读输入到质检闸门与可投稿成品预览"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Act 2: 6 Pain-Point Contrast Pod -->
+    <section id="pain-points" class="lg-act" aria-labelledby="pain-heading">
+      <div class="lg-container">
+        <div class="lg-pain-toolbar">
+          <div class="lg-act-header">
+            <p id="pain-eyebrow" class="lg-eyebrow">痛点对比</p>
+            <h2 id="pain-heading" class="lg-act-title">平时直接让单个 AI 写论文，为什么总是越帮越忙？</h2>
+            <p id="pain-subtitle" class="lg-act-subtitle" data-poster-hide="true">一个人既当写手又当裁判，聊多几轮必然开始胡编和偷懒。看看 19 人专职团队怎么把这 6 大崩溃瞬间彻底堵死：</p>
+          </div>
+
+          <div id="pain-filter-bar" class="lg-segmented" role="group" aria-labelledby="pain-heading">
+            <span class="lg-segmented-thumb lg-refract lg-fresnel-rim" aria-hidden="true"></span>
+            <button type="button" class="lg-segmented-btn is-active" data-pain-filter-btn="compare" aria-pressed="true">左右对比视图</button>
+            <button type="button" class="lg-segmented-btn" data-pain-filter-btn="pain" aria-pressed="false">只看翻车痛点</button>
+            <button type="button" class="lg-segmented-btn" data-pain-filter-btn="solution" aria-pressed="false">只看团队解法</button>
+          </div>
+        </div>
+
+        <div id="pain-grid" class="lg-pain-grid" data-pain-filter="compare"></div>
+      </div>
+    </section>
+
+    <!-- Act 3: 5 Everyday Research Scenarios Sandbox -->
+    <section id="scenarios" class="lg-act" aria-labelledby="scenarios-heading">
+      <div class="lg-container">
+        <div class="lg-act-header">
+          <p id="scenarios-eyebrow" class="lg-eyebrow">5 大日常科研工作流</p>
+          <h2 id="scenarios-heading" class="lg-act-title">具体能帮你干哪 5 件事？按需点选，不用每次跑全套</h2>
+          <p id="scenarios-subtitle" class="lg-act-subtitle" data-poster-hide="true">切换下方标签即可查看材料清单并一键复制现成启动话术：</p>
+        </div>
+
+        <div id="scenario-tablist" class="lg-segmented" role="tablist" aria-labelledby="scenarios-heading">
+          <span class="lg-segmented-thumb lg-refract lg-fresnel-rim" aria-hidden="true"></span>
+        </div>
+
+        <div id="scenario-panel" class="lg-pod lg-surface lg-refract lg-fresnel-rim lg-scenario-pod" role="tabpanel">
+          <div id="scenario-head" class="lg-scenario-head"></div>
+          <div id="scenario-io-grid" class="lg-scenario-io-grid"></div>
+
+          <div id="revision-triptych-intro" class="lg-triptych-intro" hidden style="display:none">
+            <h3 id="revision-triptych-heading" class="lg-card-title"></h3>
+            <p id="revision-triptych-subheading" class="lg-act-subtitle"></p>
+          </div>
+          <div id="revision-pdf-triptych" class="lg-pdf-triptych" hidden style="display:none"></div>
+
+          <div class="lg-scenario-prompt-bar">
+            <div class="lg-prompt-bar-head">
+              <span id="scenario-prompt-label" class="lg-field-label">现成大白话启动指令</span>
+              <button type="button" id="btn-copy-scenario-prompt" class="lg-btn-primary" data-copy-target="scenario-prompt-code" data-copy-well="scenario-prompt-well">一键复制启动话术</button>
+            </div>
+            <pre id="scenario-prompt-well" class="lg-code-well lg-prompt-well"><code id="scenario-prompt-code"></code></pre>
+            <p id="scenario-copy-hint" class="lg-manual-copy-hint lg-copy-fallback-hint" data-manual-copy-hint="true" hidden style="display:none"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Act 4: 19-Specialist Editorial Office -->
+    <section id="team" class="lg-act" aria-labelledby="team-heading">
+      <div class="lg-container">
+        <div class="lg-act-header">
+          <p id="team-eyebrow" class="lg-eyebrow">19 人专职学术编辑部</p>
+          <h2 id="team-heading" class="lg-act-title">为什么 19 个专职角色互相盯防，比单个大模型靠谱得多？</h2>
+          <p id="team-subtitle" class="lg-act-subtitle" data-poster-hide="true">1 位总编管家统筹全局，4 个阶段下的 9 组黄金搭档严格执行「一人干活 ⇄ 一人铁面挑刺」：</p>
+        </div>
+
+        <div id="team-coordinator" class="lg-pod lg-surface lg-refract lg-fresnel-rim lg-coordinator-pod" data-liquid-card></div>
+
+        <div id="team-stages-grid" class="lg-team-stages"></div>
+
+        <div class="lg-emergencies-section">
+          <div class="lg-emergencies-head">
+            <h3 id="team-emergencies-title" class="lg-card-title">遇到这 5 种突发情况，团队怎么自动配合？</h3>
+            <p id="team-emergencies-subtitle" class="lg-act-subtitle" data-poster-hide="true"></p>
+          </div>
+          <div id="team-emergencies" class="lg-emergencies-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Act 5: 4 Hard Guarantees + 22 Open-Source Acknowledgements + Geek Drawer -->
+    <section id="guarantees" class="lg-act" aria-labelledby="guarantees-heading">
+      <div class="lg-container">
+        <div class="lg-act-header">
+          <p id="guarantees-eyebrow" class="lg-eyebrow">确定性本地质检保障</p>
+          <h2 id="guarantees-heading" class="lg-act-title">为什么敢保证不胡编乱改？背后有 17 个本地质检程序替你把死关</h2>
+          <p id="guarantees-subtitle" class="lg-act-subtitle" data-poster-hide="true">内置毫秒级确定性校验程序，从物理权限上把翻车路子堵死：</p>
+        </div>
+
+        <div id="guarantees-grid" class="lg-guarantees-bento"></div>
+
+        <div id="ack-ribbon" class="lg-pod lg-surface lg-refract lg-fresnel-rim lg-ack-ribbon">
+          <div class="lg-ack-head">
+            <h3 id="ack-title" class="lg-card-title">站在开源巨人的肩膀上</h3>
+            <p id="ack-subtitle" class="lg-act-subtitle" data-poster-hide="true"></p>
+          </div>
+          <div id="ack-cloud" class="lg-ack-cloud" role="list"></div>
+        </div>
+
+        <details id="geek-drawer" class="lg-geek-drawer lg-card lg-surface lg-fresnel-rim" data-geek-drawer="true" data-poster-hide="true">
+          <summary class="lg-geek-summary">
+            <span id="geek-summary-icon" class="lg-btn-icon" aria-hidden="true"></span>
+            <span id="geek-summary-label">想看底层硬核技术细节？（开发者展开：17 个零依赖本地校验子命令一览）</span>
+            <span id="geek-cli-badge" class="lg-chip">Node.js &gt;= 20 · Zero Dependencies · &lt;100ms</span>
+          </summary>
+          <div class="lg-geek-body">
+            <p id="geek-intro-note" class="lg-geek-intro"></p>
+            <div id="geek-subcommands-grid" class="lg-geek-grid" role="list"></div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Act 6: 30-Second Quickstart Pod -->
+    <section id="quickstart" class="lg-act" aria-labelledby="quickstart-heading">
+      <div class="lg-container">
+        <div class="lg-act-header">
+          <p id="quickstart-eyebrow" class="lg-eyebrow">30 秒极速上手</p>
+          <h2 id="quickstart-heading" class="lg-act-title">复制一段话发给你的 AI 工具，30 秒装好开用</h2>
+          <p id="quickstart-subtitle" class="lg-act-subtitle" data-poster-hide="true">前置要求仅需本机装有 Node.js（&gt;= 20）和 Git，零第三方运行时依赖：</p>
+        </div>
+
+        <div class="lg-quickstart-stack">
+          <!-- Step 1: 5 Host Environments -->
+          <div class="lg-quickstart-step">
+            <h3 id="quickstart-step1-title" class="lg-card-title">第一步：选择你正在使用的 AI 工具</h3>
+            <div id="host-tablist" class="lg-segmented" role="tablist" aria-labelledby="quickstart-step1-title">
+              <span class="lg-segmented-thumb lg-refract lg-fresnel-rim" aria-hidden="true"></span>
+            </div>
+
+            <div id="host-detail-card" class="lg-card lg-surface lg-fresnel-rim lg-host-card" data-liquid-card role="tabpanel">
+              <div class="lg-host-card-head">
+                <span id="host-card-icon" class="lg-btn-icon" aria-hidden="true"></span>
+                <strong id="host-detail-name" class="lg-host-name">Antigravity</strong>
+                <span id="host-detail-badge" class="lg-chip lg-badge-solve">推荐</span>
+              </div>
+              <div class="lg-reading-liner lg-host-liner">
+                <p id="host-detail-summary" class="lg-host-summary"></p>
+                <div class="lg-host-launch-row">
+                  <span id="host-launch-label" class="lg-field-label"></span>
+                  <code id="host-launch-example" class="lg-inline-code"></code>
+                </div>
+              </div>
+              <div class="lg-host-cmd-block">
+                <div class="lg-prompt-bar-head">
+                  <span id="host-specific-cmd-label" class="lg-field-label">当前环境专属安装命令</span>
+                  <button type="button" id="btn-copy-host-cmd" class="lg-copy-btn" data-copy-target="host-install-code" data-copy-well="host-install-well">复制当前环境安装命令</button>
+                </div>
+                <pre id="host-install-well" class="lg-code-well"><code id="host-install-code"></code></pre>
+                <p id="host-copy-hint" class="lg-manual-copy-hint lg-copy-fallback-hint" data-manual-copy-hint="true" hidden style="display:none"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Auto-Install Prompt Master Pod + Manual Shell Card -->
+          <div class="lg-quickstart-step">
+            <h3 id="quickstart-step2-title" class="lg-card-title">第二步：一键复制自动安装提示词（推荐）</h3>
+
+            <div id="auto-install-pod" class="lg-pod lg-surface lg-refract lg-fresnel-rim lg-prompt-pod" data-liquid-card>
+              <div class="lg-prompt-pod-head">
+                <div class="lg-prompt-pod-titles">
+                  <span id="auto-install-badge" class="lg-chip lg-badge-solve">推荐 · 永久免改</span>
+                  <h4 id="auto-install-title" class="lg-card-title">发给 AI 自动完成安装与更新</h4>
+                </div>
+                <button type="button" id="btn-copy-auto-install" class="lg-btn-primary" data-copy-target="auto-install-code" data-copy-well="auto-install-well">一键复制自动安装提示词</button>
+              </div>
+              <p id="auto-install-desc" class="lg-prompt-desc"></p>
+              <pre id="auto-install-well" class="lg-code-well lg-prompt-well"><code id="auto-install-code"></code></pre>
+              <p id="auto-install-copy-hint" class="lg-manual-copy-hint lg-copy-fallback-hint" data-manual-copy-hint="true" hidden style="display:none"></p>
+            </div>
+
+            <div class="lg-card lg-surface lg-fresnel-rim lg-manual-shell-card" data-liquid-card>
+              <div class="lg-manual-shell-head">
+                <h4 id="manual-shell-title" class="lg-card-title">或者在终端手动克隆安装</h4>
+                <div id="shell-tablist" class="lg-segmented" role="tablist" aria-labelledby="manual-shell-title">
+                  <span class="lg-segmented-thumb lg-refract lg-fresnel-rim" aria-hidden="true"></span>
+                </div>
+              </div>
+              <pre id="manual-shell-code" class="lg-code-well" role="tabpanel"><code id="manual-shell-code-inner"></code></pre>
+              <p id="manual-shell-copy-hint" class="lg-manual-copy-hint lg-copy-fallback-hint" data-manual-copy-hint="true" hidden style="display:none"></p>
+              <div class="lg-manual-shell-actions">
+                <button type="button" id="btn-copy-manual-shell" class="lg-copy-btn" data-copy-target="manual-shell-code" data-copy-well="manual-shell-code">复制终端命令</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Visual Folder Placement Map -->
+          <div class="lg-quickstart-step">
+            <h3 id="quickstart-step3-title" class="lg-card-title">第三步：按下面这样把材料放进你的论文文件夹</h3>
+            <div id="folder-map" class="lg-card lg-surface lg-fresnel-rim lg-folder-map" data-liquid-card>
+              <div class="lg-folder-head">
+                <code id="folder-root-name" class="lg-folder-root">my-paper-project/</code>
+                <span id="folder-map-subtitle" class="lg-folder-subtitle"></span>
+              </div>
+              <div id="folder-map-rows" class="lg-folder-list" role="list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pure Open-Source Footer -->
+  <footer id="site-footer" class="lg-footer">
+    <div class="lg-container">
+      <div class="lg-footer-main">
+        <div class="lg-footer-brand">
+          <p id="footer-tagline" class="lg-footer-tagline">Accept Paper Swarm · 19 人本地学术论文写作与审稿返修质检团队</p>
+          <div id="footer-meta-badges" class="lg-footer-badges"></div>
+        </div>
+        <a id="footer-github-link" class="lg-btn-secondary" href="https://github.com/cxbrucewayen/antigravity-accept-paper-swarm" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+
+      <div class="lg-footer-matrix" data-poster-hide="true">
+        <h3 id="footer-matrix-title" class="lg-footer-matrix-title">同系列开源多智能体集群矩阵</h3>
+        <div id="footer-siblings-grid" class="lg-sibling-grid" role="list"></div>
+      </div>
+
+      <p id="footer-copyright" class="lg-footer-copy">MIT License · Open-Source Research Tooling</p>
+    </div>
+  </footer>
+
+  <script defer src="./data/showcase-content.js"></script>
+  <script defer src="./scripts/liquid-physics.js"></script>
+  <script defer src="./scripts/app.js"></script>
+</body>
+</html>

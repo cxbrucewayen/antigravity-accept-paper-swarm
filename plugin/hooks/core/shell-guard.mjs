@@ -749,6 +749,20 @@ function inspectNodeCliInvocation(tokens) {
   return null;
 }
 
+const KNOWN_NON_UPDATE_RUNTIME_CMDS = new Set([
+  'board', 'role-gate', 'host-info', 'doctor', 'run', 'workspace-hooks',
+  'style', 'diagnose', 'retro', 'snapshot', 'ownership-audit',
+  'register-session', 'unregister-session',
+]);
+
+function touchesUpdateCli(cli) {
+  if (!cli || cli.kind !== 'aps-runtime') return false;
+  const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+  if (sub === 'update') return true;
+  if (KNOWN_NON_UPDATE_RUNTIME_CMDS.has(sub)) return false;
+  return Array.isArray(cli.args) && cli.args.some((a) => stripQuotes(String(a || '')).toLowerCase() === 'update');
+}
+
 /** Validates `--cwd` passed to a plugin CLI so it cannot escape workspace or point into read-only/control-plane dirs. */
 function validatePluginCliCwd(rawCwd, ctx, effectiveCwd, { exactWorkspace = false } = {}) {
   const cliCwd = rawCwd ? path.resolve(effectiveCwd, expandHome(String(rawCwd))) : effectiveCwd;
@@ -927,8 +941,17 @@ function evaluateDeaiShellCommand(command, ctx) {
       continue;
     }
 
-    // 2. `aps-runtime-cli.mjs board post | board read --for deai-checker | role-gate`
+    // 2. `aps-runtime-cli.mjs board post | board read --for deai-checker | role-gate | style inject | diagnose report`
     if (cli && cli.kind === 'aps-runtime') {
+      if (touchesUpdateCli(cli)) {
+        const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+        const sub2 = stripQuotes(String(cli.sub2 || '')).toLowerCase();
+        const uSub = sub === 'update' ? sub2 : sub;
+        return deny(
+          ctx.slug,
+          `Invariant IV (Blind De-AI Shell Guard) [FORBIDDEN_WORKER_SELF_UPDATE_ACTION]: "@${ctx.role}" is forbidden from invoking "aps-runtime-cli.mjs update${uSub ? ` ${uSub}` : ''}".`
+        );
+      }
       const cwdCheck = validatePluginCliCwd(typeof cli.flags.cwd === 'string' ? cli.flags.cwd : '', ctx, effectiveCwd, { exactWorkspace: true });
       if (!cwdCheck.allowed) return { allowed: false, reason: cwdCheck.reason };
       const cliCwd = cwdCheck.cliCwd;
@@ -955,7 +978,42 @@ function evaluateDeaiShellCommand(command, ctx) {
         }
         continue;
       }
-      return deny(ctx.slug, `Invariant IV (Blind De-AI Shell Guard): "@${ctx.role}" may only run "board post", "board read --for deai-checker", or "role-gate" on aps-runtime-cli.mjs (blocked "${cli.subcmd}").`);
+      if (cli.subcmd === 'style' && cli.sub2 === 'inject') {
+        const hasScopesFlag =
+          Object.hasOwn(cli.flags, 'scopes') || cli.args.some((a) => /^--?scopes(?:$|[=:])/i.test(a));
+        if (hasScopesFlag) {
+          return deny(
+            ctx.slug,
+            `Invariant IV (Blind De-AI Shell Guard): flag "--scopes" is forbidden for "@${ctx.role}" in "aps-runtime-cli.mjs style inject".`
+          );
+        }
+        const hasRoleFlag =
+          Object.hasOwn(cli.flags, 'role') || cli.args.some((a) => /^--?role(?:$|[=:])/i.test(a));
+        if (hasRoleFlag) {
+          const roleVals = getFlagValue(cli.args, ['--role', '-role']).map((v) =>
+            stripQuotes(v).trim().toLowerCase().replace(/^@+/, '').replace(/^aps[-_]/, '')
+          );
+          const okRole = roleVals.length > 0 && roleVals.every((v) => baseShardRole(v) === 'deai-checker');
+          if (!okRole) {
+            return deny(
+              ctx.slug,
+              `Invariant IV (Blind De-AI Shell Guard): "@${ctx.role}" may only pass "--role deai-checker" to "aps-runtime-cli.mjs style inject".`
+            );
+          }
+        }
+        continue;
+      }
+      if (cli.subcmd === 'diagnose' && cli.sub2 === 'report') {
+        for (const tf of getFlagValue(cli.args, ['--text-file'])) {
+          const chk = evaluateReadTargetForDeai(tf, ctx, cliCwd, 'read');
+          if (!chk.allowed) return chk;
+        }
+        continue;
+      }
+      return deny(
+        ctx.slug,
+        `Invariant IV (Blind De-AI Shell Guard): "@${ctx.role}" may only run "board post", "board read --for deai-checker", "role-gate", "style inject", or "diagnose report" on aps-runtime-cli.mjs (blocked "${cli.subcmd}${cli.sub2 ? ` ${cli.sub2}` : ''}").`
+      );
     }
 
     // 3. Pure read-only viewing commands (`cat`, `head`, `tail`, `sed -n <range>p`, `nl`, `wc`, `Get-Content`, `ls`, `dir`)
@@ -1321,14 +1379,39 @@ function inspectPaperToolsCli(cli, ctx, effectiveCwd) {
 }
 
 function inspectApsRuntimeCli(cli, ctx, effectiveCwd) {
+  if (touchesUpdateCli(cli)) {
+    const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+    const sub2 = stripQuotes(String(cli.sub2 || '')).toLowerCase();
+    const isSafeReadOnly =
+      sub === 'update' &&
+      (sub2 === 'check' || sub2 === 'handoff-status') &&
+      !cli.args.some((a) => /^(?:upgrade|snooze|handoff-consume)$/i.test(stripQuotes(String(a || ''))));
+    if (!isSafeReadOnly) {
+      const uSub = sub === 'update' ? sub2 : sub;
+      return deny(
+        ctx.slug,
+        `Control-Plane TCB Guard [FORBIDDEN_WORKER_SELF_UPDATE_ACTION]: non-coordinator agents cannot invoke "aps-runtime-cli.mjs update${uSub ? ` ${uSub}` : ''}".`
+      );
+    }
+  }
   const cwdCheck = validatePluginCliCwd(typeof cli.flags.cwd === 'string' ? cli.flags.cwd : '', ctx, effectiveCwd);
   if (!cwdCheck.allowed) return { allowed: false, reason: cwdCheck.reason };
+  if (touchesUpdateCli(cli)) return { allowed: true };
 
   // Strict subcommand allowlist for ALL non-coordinator actors (worker, other-agent, active-run unknown)
   if (cli.subcmd === 'board' && (cli.sub2 === 'post' || cli.sub2 === 'read')) return { allowed: true };
-  if (cli.subcmd === 'role-gate' || cli.subcmd === 'host-info') return { allowed: true };
+  if (cli.subcmd === 'role-gate' || cli.subcmd === 'host-info' || cli.subcmd === 'doctor') return { allowed: true };
   if (cli.subcmd === 'run' && cli.sub2 === 'status') return { allowed: true };
   if (cli.subcmd === 'workspace-hooks' && cli.sub2 === 'status') return { allowed: true };
+  if (cli.subcmd === 'style' && (cli.sub2 === 'list' || cli.sub2 === 'show' || cli.sub2 === 'inject')) {
+    return { allowed: true };
+  }
+  if (
+    cli.subcmd === 'diagnose' &&
+    (cli.sub2 === 'status' || cli.sub2 === 'latest' || cli.sub2 === 'backlog' || cli.sub2 === 'report')
+  ) {
+    return { allowed: true };
+  }
   return deny(
     ctx.slug,
     `Control-Plane TCB Guard: non-coordinator agents cannot invoke "aps-runtime-cli.mjs ${cli.subcmd}${cli.sub2 ? ` ${cli.sub2}` : ''}".`

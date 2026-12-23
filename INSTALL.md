@@ -51,10 +51,10 @@ Detect which AI environment you are currently running in (or install for the spe
 
 | Detected Host Environment | `--host` Value | Extra Flags & Host Requirements |
 | :--- | :--- | :--- |
-| **Google Antigravity 2.0** (IDE / `agy`) | `antigravity` | Global install to `~/.gemini/config/plugins/accept-paper-swarm` (or add `--workspace "<project-dir>"` for workspace-scoped `<project>/.agents/plugins/accept-paper-swarm`). |
-| **Claude Code** (`claude` CLI `>= 2.1.139`) | `claude-code` | Always pass **`--force-reinstall`** so `~/.claude/plugins/cache/` refreshes even on same-semver hotfixes. Add `--workspace "<project-dir>"` only if project-scoped install was requested. |
-| **OpenAI Codex CLI** (`codex` CLI `>= 0.173.0`) | `codex` | Pass `--workspace "<current-paper-dir>"` when installing inside a paper project so `<workspace>/.codex/hooks.json` Zero-Trust guards are wired automatically (remind user to trust the folder, approve `/hooks`, and set `[agents] max_concurrent_threads_per_session = 12` + `[sandbox_workspace_write] network_access = true` in `~/.codex/config.toml`). |
-| **Gemini CLI** (`gemini`) | `gemini-cli` | Builds `dist/gemini-cli` and installs via `gemini extensions install --consent` (ensure `experimental.enableAgents` is not disabled in `~/.gemini/settings.json`). |
+| **Google Antigravity 2.0** (IDE / `agy`) | `antigravity` | Global install to `~/.gemini/config/plugins/accept-paper-swarm` (also available via `install.ps1` / `install.sh` with optional `-SkipTests` / `--skip-tests`; writes 40-char `gitCommitSha` into `~/.accept-paper-swarm/install-receipt.json`). Add `--workspace "<project-dir>"` for workspace-scoped `<project>/.agents/plugins/accept-paper-swarm` (workspace & `--dry-run` modes write 0 bytes to `~/.accept-paper-swarm`). |
+| **Claude Code** (`claude` CLI `>= 2.1.139`) | `claude-code` | Always pass **`--force-reinstall`** so `~/.claude/plugins/cache/` refreshes even on same-semver hotfixes (wires `UserPromptSubmit` pre-prompt update check automatically). Add `--workspace "<project-dir>"` only if project-scoped install was requested. |
+| **OpenAI Codex CLI** (`codex` CLI `>= 0.173.0`) | `codex` | Pass `--workspace "<current-paper-dir>"` when installing inside a paper project so `<workspace>/.codex/hooks.json` Zero-Trust guards + `UserPromptSubmit` pre-prompt update check are wired automatically (remind user to trust the folder, approve `/hooks`, and set `[agents] max_concurrent_threads_per_session = 12` + `[sandbox_workspace_write] network_access = true` in `~/.codex/config.toml`). |
+| **Gemini CLI** (`gemini`) | `gemini-cli` | Builds `dist/gemini-cli` (wiring `BeforeAgent` pre-prompt update check) and installs via `gemini extensions install --consent` (ensure `experimental.enableAgents` is not disabled in `~/.gemini/settings.json`). |
 
 Run from the freshly synced `$RepoDir` / `$REPO_DIR`:
 
@@ -68,21 +68,32 @@ node "$REPO_DIR/scripts/install.mjs" --host <HOST> --force-reinstall
 
 If the user asked to **install/update across all AI tools on this computer**, install `antigravity` first, then check which of `claude`, `codex`, and `gemini` are available on `PATH` and run `scripts/install.mjs` for each detected CLI.
 
+> **Unified 40-Character Install Receipt & Built-In `v1.8.0+` Pre-Use Self-Upgrade**:
+> - Global installs via `scripts/install.mjs`, `install.ps1` (without `-Workspace`), and `install.sh` (without `--workspace`) all record `version` (`"1.8.0"`), full 40-char `gitCommitSha` (plus legacy 7-char `gitCommit`), `remoteUrl`, and `sourceRepoDir` into `~/.accept-paper-swarm/install-receipt.json` (while `--workspace` Antigravity installs and `--dry-run` strictly leave `~/.accept-paper-swarm` untouched).
+> - Once on `v1.8.0+`, every new conversation that invokes `accept-paper-swarm` runs a Fail-Open pre-prompt GitHub update check (`< 1 ms` 15m warm cache, `<= 1.2s` timeout, 0 false alarms on local ahead-of-remote dev commits; set `APS_SELF_UPDATE_CHECK=0` for air-gapped environments). When a newer `origin/main` commit exists, Step 0 offers **Option A** (`aps-runtime-cli.mjs update upgrade --cwd "<project-dir>" --handoff-prompt "<task>" --json`) to pull `~/.accept-paper-swarm/src`, sync all receipt-installed hosts + active workspace hooks, save a 15-minute `0600` credential-redacted task handoff outside the paper workspace, and seamlessly resume the task without retyping!
+
 ---
 
-## Step 3 — Post-Install Verification & Receipt
+## Step 3 — Post-Install Verification, `< 200 ms` 4-Host 7-Check Doctor & Receipt
 
-Verify the plugin specification (and compiled host bundle if `<HOST>` is `claude-code`, `codex`, or `gemini-cli`):
+Verify the plugin specification (including 3-color DFS 0-cycle hooks DAG & 18-role registry parity), compiled host bundle (if `<HOST>` is `claude-code`, `codex`, or `gemini-cli`), and `< 200 ms` 4-host installation health via `--doctor`:
 
 ```bash
 node "$REPO_DIR/scripts/validate-plugin.mjs"
 # If <HOST> is claude-code, codex, or gemini-cli, also run:
 node "$REPO_DIR/scripts/validate-targets.mjs" --host <HOST>
+# Fast 0-Token 0-network 4-host split-brain, update-cache & toolchain health check (< 200 ms):
+node "$REPO_DIR/scripts/install.mjs" --doctor
 ```
 
+*(PowerShell equivalent: `node "$RepoDir\scripts\install.mjs" --doctor` — checks 7 probes: `install-receipt.json` 7/40-char SHA vs. all 4 host directories for `HOST_VERSION_TEAR`, in-process `PreToolUse` + `pre-prompt-update.mjs` hook no-op latency, `response-template.sty` SHA-256, TeX/PDF `PATH` binaries, `~/.accept-paper-swarm/{styles,diagnostics}/` health, and local `SELF_UPDATE_CACHE` status.)*
+
+> **Permanent User Asset Preservation Across Upgrades, `--force-reinstall` & `--uninstall`**:
+> `scripts/install.mjs` (including `--force-reinstall` and `--uninstall`), `install.ps1` / `install.sh`, and `uninstall.ps1` / `uninstall.sh` clean only host plugin installation directories and `~/.accept-paper-swarm/marketplaces/` staging caches. **They permanently preserve `~/.accept-paper-swarm/styles/` (personal style profiles + `snapshots/<id>/gen-XXX` backups) and `~/.accept-paper-swarm/diagnostics/` (redacted bug reports + cross-paper `optimization-backlog.md`).**
+
 Print a concise completion receipt to the user showing:
-1. **Installed Version & Latest GitHub Commit**: read `version` from `$REPO_DIR/plugin/plugin.json` and output `git -C "$REPO_DIR" log -1 --format="%h (%cs) — %s"`;
-2. **Installed Path / Scope**;
+1. **Installed Version & Latest GitHub Commit**: read `version` from `$REPO_DIR/plugin/plugin.json` and output `git -C "$REPO_DIR" log -1 --format="%h (%cs) — %s"` (confirm `install.mjs --doctor` passed with zero `HOST_VERSION_TEAR`);
+2. **Installed Path / Scope** (and note that `~/.accept-paper-swarm/{styles,diagnostics}/` user assets remain intact);
 3. **How to Launch on Their Host** (from Step 4 below; remind the user if their host requires starting a new turn or `/reload-plugins` to pick up newly installed skills/hooks).
 
 ---
@@ -96,9 +107,9 @@ Print a concise completion receipt to the user showing:
 | **OpenAI Codex CLI** | `$accept-paper-swarm ...` |
 | **Gemini CLI** | `/accept-paper-swarm ...` |
 
-### Five Clean-Room Academic Modes (Modes A–E)
-- **Mode A (Full Paper Writing)**: Write a submission-ready LaTeX paper from `inputs/exemplars/*.pdf` (or `inputs/writing-standards/`), `src/`, `results/`, and `inputs/template/` with 3-tier chapter word budgets, zero-paren captions, clutter-free `>= 6.2 pt` tables, blind `deai-checker`, and clean-room `deliverables/`.
-- **Mode B (Batch 300-DPI PDF → Markdown)**: Verbatim 1:1 zero-translation PDF-to-Markdown transcription with `<= 10`-page 300 DPI `pdf-checker` shards.
-- **Mode C (Reusable Writing-Standards Pack)**: Distill exemplar PDFs/MDs into a reusable per-chapter `0–7` `deliverables/writing-standards/` pack.
-- **Mode D (Full-Library 1:1 `.bib` & Citation Audit)**: Verify every `.bib` reference (authenticity, full author order, non-retraction, and `±2`-sentence manuscript/table correspondence) while preserving cite keys (`--preserve-keys --backup`) and Google Scholar formatting.
-- **Mode E (`Wave 0 → Wave 4` Scoped Paper Revision & Dual-Format Response Letter)**: Keep `<sourcePaperDir>` 100% read-only (`0` bytes modified); auto-discover `writing-standards/` & `Supplementary Material`; enforce dual-layer scope lock (`REQ` anchors + `consistency-lock.json`), full-chapter word envelopes (`Abstract/Conclusion ±15%`, other chapters `+25%`), and **Mandatory Unplanned-Edit / Mid-Flight Scope-Amendment HITL approval**; deliver clean revised PDF, pure-blue marked PDF, `main.aux` true-numbered XeLaTeX `response-to-reviewers.pdf` + `.tex` + `.md`, and `log-audit --pdf` geometry verification.
+### Five Clean-Room Academic Modes (Modes A–E) + Hot-Swappable Personal Style Profiles
+- **Mode A (Full Paper Writing)**: Write a submission-ready LaTeX paper from `inputs/exemplars/*.pdf` (or `inputs/writing-standards/`), `src/`, `results/`, and `inputs/template/` with pre-write 3-state personal style selection (`~/.accept-paper-swarm/styles/*.style.json` or project `inputs/author-styles/*.style.json`), 3-tier chapter word budgets, zero-paren captions, clutter-free `>= 6.2 pt` tables, blind `deai-checker` (pinhole-synced on active style rules), clean-room `deliverables/`, and post-delivery dual-track retro.
+- **Mode B (Batch 300-DPI PDF → Markdown)**: Verbatim 1:1 zero-translation PDF-to-Markdown transcription with `<= 10`-page 300 DPI `pdf-checker` shards (objective transcription — bypasses personal style prompt automatically).
+- **Mode C (Reusable Writing-Standards Pack)**: Distill exemplar PDFs/MDs into a reusable per-chapter `0–7` `deliverables/writing-standards/` pack (supports pre-write personal style selection to align example/anti-pattern taste while preserving objective exemplar statistics).
+- **Mode D (Full-Library 1:1 `.bib` & Citation Audit)**: Verify every `.bib` reference (authenticity, full author order, non-retraction, and `±2`-sentence manuscript/table correspondence) while preserving cite keys (`--preserve-keys --backup`) and Google Scholar formatting (bypasses personal style prompt automatically).
+- **Mode E (`Wave 0 → Wave 4` Scoped Paper Revision & Dual-Format Response Letter)**: Keep `<sourcePaperDir>` 100% read-only (`0` bytes modified); select/lock personal style profile; auto-discover `writing-standards/` & `Supplementary Material`; enforce dual-layer scope lock (`REQ` anchors + `consistency-lock.json`), full-chapter word envelopes (`Abstract/Conclusion ±15%`, other chapters `+25%`), and **Mandatory Unplanned-Edit / Mid-Flight Scope-Amendment HITL approval**; deliver clean revised PDF, pure-blue marked PDF, `main.aux` true-numbered XeLaTeX `response-to-reviewers.pdf` + `.tex` + `.md`, `log-audit --pdf` geometry verification, and half-page post-delivery dual-track retro.

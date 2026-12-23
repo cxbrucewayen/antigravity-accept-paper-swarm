@@ -1,6 +1,6 @@
 {
   "name": "antigravity-accept-paper-swarm",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "Multi-host academic paper writing and Wave 0-4 revision swarm for Google Antigravity /swarm, Claude Code, OpenAI Codex CLI and Gemini CLI: 1 coordinator + 18 specialist agents and 17 zero-dependency deterministic CLI tools power five clean-room modes (A-E) with dual-layer consistency locks, prose/caption/table typography gates, main.aux true-numbering response letters, PDF physical geometry probes, and the aps-swarm headless orchestrator.",
   "type": "module",
   "license": "MIT",

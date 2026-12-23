@@ -784,12 +784,24 @@ export const CONTROL_PLANE_GLOBS = Object.freeze([
   '.opencode/**',
   '.github/hooks/**',
 ]);
+/** v1.7.0 coordinator-only ledgers (style lock, author feedback, retro proposal/card); written only via the CLI. */
+export const ACTIVE_STYLE_JSON_REL = 'work/00-intake/active-style-profile.json';
+export const ACTIVE_STYLE_MD_REL = 'work/00-intake/active-style-profile.md';
+export const AUTHOR_FEEDBACK_REL = 'work/blackboard/author-feedback.jsonl';
+export const RETRO_PROPOSAL_REL = 'work/blackboard/retro-proposal.json';
+export const RETRO_CARD_REL = 'work/blackboard/RETRO_CARD.md';
+export const COORDINATOR_LEDGER_GLOBS = Object.freeze([
+  ACTIVE_STYLE_JSON_REL, ACTIVE_STYLE_MD_REL, AUTHOR_FEEDBACK_REL, RETRO_PROPOSAL_REL, RETRO_CARD_REL,
+]);
+/** The single read pinhole for the blind deai-checker: the locked, spoiler-free style rules (read-only). */
+export const DEAI_STYLE_PINHOLE_GLOBS = Object.freeze([ACTIVE_STYLE_MD_REL]);
 export const REVISION_TCB_READ_ONLY_GLOBS = Object.freeze([
   'work/09-revisions/baseline/**',
   'work/09-revisions/revision-contract.json',
   'work/09-revisions/consistency-lock.json',
   'work/blackboard/author-decisions.json',
   'work/00-intake/author-decisions.json',
+  ...COORDINATOR_LEDGER_GLOBS,
 ]);
 export const TEMPLATE_READ_ONLY_EXT_RE = /\.(cls|sty|bst)$/i;
 
@@ -858,12 +870,21 @@ export const DEAI_BLIND_READ_EXTRA_GLOBS = Object.freeze([
   'work/blackboard/assumption-ledger.json',
   'work/blackboard/progress-ledger.jsonl',
   'work/blackboard/resources-manifest.json',
+  ACTIVE_STYLE_JSON_REL,
+  AUTHOR_FEEDBACK_REL,
+  RETRO_PROPOSAL_REL,
+  RETRO_CARD_REL,
+  '**/handoffs/**',
+  '**/update-state.json',
+  '**/install-receipt.json',
+  '**/update-sessions/**',
 ]);
 
 const DEAI_SEARCH_BROAD_ANCESTOR_RELS = new Set([
   '',
   'work',
   'inputs',
+  'work/00-intake',
   'work/01-exemplars',
   'work/02-style',
   'work/04-literature',
@@ -1069,6 +1090,7 @@ export function enforceHardKernelInvariants({
           'inputs/template/**',
         ]);
       const isBlockedDeaiRel = (cand) => {
+        if (matchesAnyRel(cand, DEAI_STYLE_PINHOLE_GLOBS)) return false;
         const isPartnerAudit = matchesAnyRel(cand, AUDIT_GLOBS) && !matchesAnyRel(cand, DEAI_AUDIT_GLOBS);
         const isForeignTicket =
           matchesAnyRel(cand, ['work/blackboard/tickets/**']) &&

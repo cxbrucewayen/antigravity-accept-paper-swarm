@@ -8,7 +8,8 @@
 #>
 param(
   [string]$Workspace = "",
-  [string]$Target = "antigravity"
+  [string]$Target = "antigravity",
+  [switch]$SkipTests = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,14 +48,24 @@ New-Item -ItemType Directory -Force -Path $DestBase | Out-Null
 if (Test-Path $PluginDest) { Remove-Item -Recurse -Force $PluginDest }
 Copy-Item -Recurse -Force $PluginSrc $PluginDest
 
-Write-Host "==> [3/3] Running automated hook & coexistence test suite..." -ForegroundColor Cyan
-Push-Location $RepoRoot
-try {
-  & node --test --test-concurrency=1 tests/*.test.mjs
-  if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
-} finally {
-  Pop-Location
+if (-not $Workspace) {
+  & node (Join-Path $RepoRoot "scripts\install.mjs") --write-antigravity-receipt $PluginDest
+  if ($LASTEXITCODE -ne 0) { throw "Failed to write Antigravity global install receipt." }
+}
+
+if (-not $SkipTests -and $env:APS_INSTALL_SKIP_TESTS -ne "1" -and -not $env:NODE_TEST_CONTEXT) {
+  Write-Host "==> [3/3] Running automated hook & coexistence test suite..." -ForegroundColor Cyan
+  Push-Location $RepoRoot
+  try {
+    & node --test --test-concurrency=1 tests/*.test.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
+  } finally {
+    Pop-Location
+  }
+} else {
+  Write-Host "==> [3/3] Skipping nested test suite (-SkipTests / APS_INSTALL_SKIP_TESTS / NODE_TEST_CONTEXT)." -ForegroundColor DarkGray
 }
 
 Write-Host "`nSUCCESS! Installed Antigravity Swarm plugin '$Slug' -> $PluginDest" -ForegroundColor Green
+Write-Host "Preserved ~/.accept-paper-swarm/styles and ~/.accept-paper-swarm/diagnostics across installs/upgrades." -ForegroundColor Cyan
 Write-Host "Tip: Antigravity loads plugins automatically on your next turn. Launch with: /swarm 启动 $Slug ..." -ForegroundColor Yellow

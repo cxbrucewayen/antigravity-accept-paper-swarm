@@ -16,6 +16,7 @@ description: >-
 > - 开工必先 `read_file` 阅读 `../accept-paper-swarm/references/rigor-and-writing-pitfalls.md`（五位面对齐、3–4 条独立贡献反拆条凑数、Intro 八步链）、`../accept-paper-swarm/references/figure-table-standards.md`（单句零括号零引文图表标题、表内零括号备注、复合格拆双纯数子列、封杀 `<6.2pt` 缩表、精简综述表）与 `../accept-paper-swarm/references/academic-prose-and-expression.md`、`../accept-paper-swarm/references/iclr-review-defect-catalog.md`（25 子方向防呆探针）。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守铁律（`prose` / `figure-table` / `structure-rigor`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须在大纲结构、段落开篇推进与图表规划中严格落实激活个人风格规则（与插件学术诚信及安全底线冲突时以底线为准；严禁写 TCB 风格/复盘账本）。
 
 ## 1. 输入隔离边界与独占输出
 

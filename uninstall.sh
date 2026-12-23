@@ -42,3 +42,4 @@ if [[ -d "$PLUGIN_DEST" ]]; then
 else
   echo "Plugin '$SLUG' not found at $PLUGIN_DEST (nothing to remove)."
 fi
+echo "Preserved ~/.accept-paper-swarm/styles and ~/.accept-paper-swarm/diagnostics (user style profiles & diagnostics are never deleted)."

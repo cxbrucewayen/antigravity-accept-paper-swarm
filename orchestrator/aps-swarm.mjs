@@ -21,6 +21,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline/promises';
 import { FORBIDDEN_OBJECT_KEYS, isPlainObject, parseSafeFlags } from '../plugin/hooks/lib-swarm-scope.mjs';
+import { inspectSelfUpdateCacheForDoctor } from '../plugin/hooks/lib-self-update.mjs';
+import { recordUnexpectedCliException } from '../plugin/hooks/lib-swarm-diagnostics.mjs';
 import { runBibAudit } from './lib/bib-audit.mjs';
 import { doctor, doctorReportFile } from './lib/doctor.mjs';
 import { WORKERS, getWorker } from './lib/workers.mjs';
@@ -139,6 +141,37 @@ async function confirm(question) {
   }
 }
 
+function formatOrchestratorUpdateCacheLine(pluginDir, env = process.env) {
+  try {
+    const info = inspectSelfUpdateCacheForDoctor({ env, pluginDir });
+    if (!info || typeof info !== 'object') return '';
+    const ver =
+      typeof info.installedVersion === 'string' && info.installedVersion.trim() ? info.installedVersion.trim() : '1.8.0';
+    const state = typeof info.state === 'string' && info.state.trim() ? info.state.trim() : 'UNCHECKED';
+    const localShort =
+      typeof info.installedCommitSha === 'string' && info.installedCommitSha.trim()
+        ? info.installedCommitSha.trim().slice(0, 7)
+        : '';
+    const remoteShort =
+      typeof info.remoteCommitSha === 'string' && info.remoteCommitSha.trim()
+        ? info.remoteCommitSha.trim().slice(0, 7)
+        : '';
+    if (state === 'UPDATE_CACHED') {
+      const shaSpan =
+        localShort && remoteShort ? ` (${localShort} -> ${remoteShort})` : remoteShort ? ` (${remoteShort})` : '';
+      const fixCmd =
+        typeof info.fix === 'string' && info.fix.trim()
+          ? info.fix.trim()
+          : 'node plugin/hooks/aps-runtime-cli.mjs update upgrade';
+      return `[aps-swarm v${ver}] update-cache: ${state}${shaSpan} — run "${fixCmd}" to update`;
+    }
+    const shaTag = localShort ? ` (${localShort})` : '';
+    return `[aps-swarm v${ver}] update-cache: ${state}${shaTag}`;
+  } catch {
+    return '';
+  }
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const flags = parseSafeFlags(argv);
   const [cmd] = flags._;
@@ -161,10 +194,15 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (cmd === 'doctor') {
     const ids = flags.worker === 'all' || !flags.worker ? Object.keys(WORKERS) : String(flags.worker).split(',');
-    let allOk = true;
-    for (const id of ids) {
+    const workers = ids.map((id) => {
       const w = getWorker(id);
       if (!w) throw new UsageError(`unknown worker "${id}" (expected ${Object.keys(WORKERS).join(', ')}, all)`);
+      return w;
+    });
+    const cacheLine = formatOrchestratorUpdateCacheLine(pluginRoot);
+    if (cacheLine) log(cacheLine);
+    let allOk = true;
+    for (const w of workers) {
       log(`doctor ${w.id} (${w.label})`);
       const report = await doctor({
         worker: w.id,
@@ -192,6 +230,8 @@ export async function main(argv = process.argv.slice(2)) {
     const route = loadRoute(flags.route ? String(flags.route) : '');
     const worker = String(flags.worker || route.default || 'claude-code');
     if (!getWorker(worker)) throw new UsageError(`unknown --worker "${worker}"`);
+    const cacheLine = formatOrchestratorUpdateCacheLine(pluginRoot);
+    if (cacheLine) log(cacheLine);
     for (const id of new Set([worker, ...Object.values(route.roles)])) {
       const f = doctorReportFile(getWorker(id).id);
       if (!fs.existsSync(f)) log(`note: no doctor report for ${getWorker(id).id}; run \`aps-swarm doctor --worker ${getWorker(id).id}\` to verify it first`);
@@ -234,13 +274,15 @@ export async function main(argv = process.argv.slice(2)) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
-  main().then(
-    (code) => {
+  main()
+    .then((code) => {
       process.exitCode = code;
-    },
-    (err) => {
+    })
+    .catch((err) => {
+      if (!(err instanceof UsageError)) {
+        recordUnexpectedCliException(process.cwd(), 'aps-swarm.mjs', err);
+      }
       process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
       process.exitCode = err instanceof UsageError ? 2 : 1;
-    }
-  );
+    });
 }

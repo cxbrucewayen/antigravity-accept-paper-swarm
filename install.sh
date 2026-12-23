@@ -8,6 +8,7 @@ set -euo pipefail
 
 WORKSPACE=""
 TARGET="antigravity"
+SKIP_TESTS=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --workspace)
@@ -18,9 +19,13 @@ while [[ $# -gt 0 ]]; do
       TARGET="$2"
       shift 2
       ;;
+    --skip-tests)
+      SKIP_TESTS=1
+      shift
+      ;;
     *)
       echo "Unknown option: $1" >&2
-      echo "Usage: bash ./install.sh [--host antigravity|claude-code|codex|gemini-cli|all] [--workspace /path/to/project]" >&2
+      echo "Usage: bash ./install.sh [--host antigravity|claude-code|codex|gemini-cli|all] [--workspace /path/to/project] [--skip-tests]" >&2
       exit 2
       ;;
   esac
@@ -58,9 +63,18 @@ rm -rf "$PLUGIN_DEST"
 cp -R "$PLUGIN_SRC" "$PLUGIN_DEST"
 chmod +x "$PLUGIN_DEST"/hooks/*.mjs 2>/dev/null || true
 
-echo "==> [3/3] Running automated hook & coexistence test suite..."
-(cd "$REPO_ROOT" && node --test --test-concurrency=1 tests/*.test.mjs)
+if [[ -z "$WORKSPACE" ]]; then
+  node "$REPO_ROOT/scripts/install.mjs" --write-antigravity-receipt "$PLUGIN_DEST"
+fi
+
+if [[ "$SKIP_TESTS" != "1" && "${APS_INSTALL_SKIP_TESTS:-}" != "1" && -z "${NODE_TEST_CONTEXT:-}" ]]; then
+  echo "==> [3/3] Running automated hook & coexistence test suite..."
+  (cd "$REPO_ROOT" && node --test --test-concurrency=1 tests/*.test.mjs)
+else
+  echo "==> [3/3] Skipping nested test suite (--skip-tests / APS_INSTALL_SKIP_TESTS / NODE_TEST_CONTEXT)."
+fi
 
 echo ""
 echo "SUCCESS! Installed Antigravity Swarm plugin '$SLUG' -> $PLUGIN_DEST"
+echo "Preserved ~/.accept-paper-swarm/styles and ~/.accept-paper-swarm/diagnostics across installs/upgrades."
 echo "Tip: Antigravity loads plugins automatically on your next turn. Launch with: /swarm 启动 $SLUG ..."

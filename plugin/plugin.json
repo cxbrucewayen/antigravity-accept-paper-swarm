@@ -1,8 +1,8 @@
 {
   "name": "accept-paper-swarm",
   "displayName": "Accept Paper Swarm",
-  "version": "1.6.0",
-  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and Wave 0-4 post-review or advisor LaTeX revision with dual-layer scope lock (anchor lock + consistency-lock.json), dual-format point-by-point response letters, and deterministic prose/caption/table/PDF-geometry gates across Google Antigravity 2.0 /swarm, Claude Code, OpenAI Codex CLI and Gemini CLI (1 coordinator + 18 specialist roles, 17 CLI subcommands, Modes A-E).",
+  "version": "1.8.0",
+  "description": "Clean-room academic paper writing, PDF-to-Markdown conversion, reusable writing-standard distillation, bibliography verification, and Wave 0-4 post-review or advisor LaTeX revision with dual-layer scope lock (anchor lock + consistency-lock.json), pre-use fast GitHub update check + 1-click safe self-upgrade & cross-host 0600 redacted task handoff auto-resume, hot-swappable personal style profiles (<=15 1-line rules), 3-layer silent architecture self-check (0-cycle DFS gate + <200ms doctor + D1-D8 blackbox), post-delivery dual-track retro, dual-format point-by-point response letters, and deterministic prose/caption/table/PDF-geometry gates across Google Antigravity 2.0 /swarm, Claude Code, OpenAI Codex CLI and Gemini CLI (1 coordinator + 18 specialist roles, 17 CLI subcommands, Modes A-E).",
   "logo": "assets/logo.svg",
   "author": {
     "name": "cxbrucewayen",

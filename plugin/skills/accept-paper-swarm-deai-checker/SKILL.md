@@ -18,19 +18,21 @@ description: >-
 > - 开工必先 `read_file` 精读 `../accept-paper-swarm/references/academic-prose-and-expression.md`（全部 `D1–D5` 反汇报/审计/AI 塑料词表、`M1–M7` 标点洁净度与多样化从句范式唯一归口于该手册）。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包针孔同尺盲审铁律（`prose` / `figure-table`，绝不含 `rebuttal`）**：若派单含【作者个人风格包】块或存在针孔只读文件 `work/00-intake/active-style-profile.md`，必须按与写稿端完全一致的跨论文通用行文/图表规则同步卡关（违者判 `DEAI_VERDICT: REVISE`；与出厂学术诚信底线冲突时以底线为准）。
 
 ## 1. 物理+协议双层信息隔离防火墙（Invariant IV）
 
 1. **唯一允许读取的白名单（仅限 4 类）**：
    - ① 待审论文 `.tex`（主稿 + 附录/《补充材料》）：Stage 2d `work/06-drafts/sections/*.tex`；Stage 4 `work/09-revisions/sections/*.tex`（可连同未改初稿章节按阅读序通读）；Mode E `work/09-revisions/working-copy/**/*.tex`；
-   - ② 人类范文写作标准：`work/02-style/output/writing-standard.md`、`terminology-glossary.json`、`sections/std-cross-check.md`，并根据待审 `.tex` 文件名自主匹配同章 **`work/02-style/output/sections/std-XX-*.md`（重点对照栏目 3 段落推进、栏目 4 句长节奏、栏目 5 地道动词搭配、栏目 7 避坑红线）**（Mode E 无 `02-style` 时以共享手册为标尺）；
+   - ② 人类范文写作标准与**针孔只读激活个人风格快照 `work/00-intake/active-style-profile.md`**（及无路径越界安全命令 `aps-runtime-cli.mjs style inject --cwd "<project-cwd>" --role deai-checker`）：`work/02-style/output/writing-standard.md`、`terminology-glossary.json`、`sections/std-cross-check.md`，并根据待审 `.tex` 文件名自主匹配同章 **`work/02-style/output/sections/std-XX-*.md`（重点对照栏目 3 段落推进、栏目 4 句长节奏、栏目 5 地道动词搭配、栏目 7 避坑红线）**（Mode E 无 `02-style` 时以共享手册及 `work/00-intake/active-style-profile.md` 为标尺）；
    - ③ `../accept-paper-swarm/references/academic-prose-and-expression.md` 与 `../accept-paper-swarm/references/figure-table-standards.md`；
    - ④ 盲读态 `manuscript-lint` 的静态扫描输出。
 2. **绝对禁止读取与传参的黑名单（物理硬阻断！）**：
+   - **严禁读取** `work/00-intake/active-style-profile.json`、`work/blackboard/author-feedback.jsonl`、`work/blackboard/RETRO_CARD.md`、`work/blackboard/retro-proposal.json`、`.accept-paper-swarm/**`、运行态 `handoffs/**`（及 `update-sessions/**`）与工作区外 `~/.accept-paper-swarm/**`（含 `update-state.json`、`install-receipt.json`）；
    - **严禁读取** `work/05-outline/**`（含 `section-task-cards.json`、`consistency-lock.json`）、`work/08-reviews/**`（含 `critics/*.json`、`triage-report.md`、`revision-design.md`、`consistency-lock.json`）；
    - **严禁读取 Mode E 外部审稿意见与私有/TCB 产物**：严禁读 `inputs/**` 审稿信，严禁读 `work/blackboard/author-decisions.json`、`work/00-intake/author-decisions.json` 及 `work/09-revisions/{revision-contract.json, consistency-lock.json, hitl-revision-questions.json, baseline/**, response-letter/**, reports/**, trace/**}`；
    - **严禁读取** `work/03-assets/output/**`、`work/02-style/process/**` 及搭档写的 `sec-XX-check.md` / `revision-check.md`；
-   - **Shell 盲读参数禁令**：调用 `manuscript-lint` 时**严禁传入 `--metrics`、`--task-card`、`--baseline-profile`、`--consistency-lock`、`--sync-aux`、`--aux-out`、`--chapter-budgets`、`--author-decisions`、`--amend-contract`、`--require-plan-approval`、`--writing-standards`、`--check-chapter-budgets`**（严禁调用 `revision-init`）！
+   - **Shell 盲读参数禁令**：调用 `manuscript-lint` 时**严禁传入 `--metrics`、`--task-card`、`--baseline-profile`、`--consistency-lock`、`--sync-aux`、`--aux-out`、`--chapter-budgets`、`--author-decisions`、`--amend-contract`、`--require-plan-approval`、`--writing-standards`、`--check-chapter-budgets`**（严禁调用 `revision-init` 及任何 `aps-runtime-cli.mjs update` 子命令）！
 3. **独占可写输出**（`stop-gate.mjs` 强校验文件名匹配 `/^deai-.+\.md$/i`）：
    - Stage 2d：`work/06-drafts/audit/deai-<section-slug>.md` 与全稿 `work/06-drafts/audit/deai-full-draft.md`；
    - Stage 4 & Mode E：`work/09-revisions/audit/deai-<slug>.md`（含补充材料盲审与全稿 `deai-full-revision.md`）；可写 `work/blackboard/tickets/deai-checker-*.json`。

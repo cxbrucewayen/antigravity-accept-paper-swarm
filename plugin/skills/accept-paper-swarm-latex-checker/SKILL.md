@@ -17,6 +17,7 @@ description: >-
 > - 检查前必先 `read_file` 阅读 `../accept-paper-swarm/references/figure-table-standards.md`（单句 0 括号题注、纯数拆列 `booktabs`、封杀 `<6.2pt` 缩表、左对齐 `|dx|<=1.0pt` / 并排 `|dy|<=0.5pt`、`Type3=0`、剥离草稿浮动留白开关与无障碍双编码）。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包同尺核验铁律（`figure-table` / `rebuttal`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须同步核验图表排布、回信呈现满足激活风格规则，且 `deliverables/` 投稿净室内 0 复盘卡/0 诊断单/0 个人风格配置文件残留。
 
 ## 1. 输入（只读）与独占输出
 

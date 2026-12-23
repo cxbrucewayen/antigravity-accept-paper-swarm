@@ -1,0 +1,1364 @@
+/* ==========================================================================
+   Accept Paper Swarm Showcase (v1.6)
+   Layers L1-L6: iOS 26 Liquid Jelly Glass Optical Materials & UI Components
+   ========================================================================== */
+
+/* 0. Inline SVG Filter Holder & Accessible Keyboard Focus Ring */
+
+#aps-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lg-skip-link,
+#skip-link {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: var(--on-primary);
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--lg-fresnel-shadow-sm);
+  transform: translate3d(0, -160%, 0);
+  opacity: 0;
+  transition:
+    transform var(--dur-spring) var(--ease-jelly-spring),
+    opacity var(--dur-short) ease-out;
+}
+
+.lg-skip-link:focus,
+.lg-skip-link:focus-visible,
+#skip-link:focus,
+#skip-link:focus-visible {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  color: var(--on-primary);
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[role="tab"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px var(--focus-halo);
+}
+
+/* ==========================================================================
+   Layer 1 (L1): Ambient Aurora Mesh Canvas (4 Slow-Breathing Optical Orbs)
+   ========================================================================== */
+
+.lg-aurora-canvas,
+#aurora-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--canvas-gradient);
+}
+
+.lg-aurora-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.lg-orb-1,
+.lg-aurora-orb:nth-child(1),
+.lg-aurora-orb[data-orb="1"] {
+  width: 52vw;
+  height: 52vw;
+  min-width: 340px;
+  min-height: 340px;
+  top: -14%;
+  left: -10%;
+  background: radial-gradient(circle, var(--orb-1-color) 0%, transparent 72%);
+  opacity: var(--orb-1-opacity);
+  animation: lg-aurora-drift-1 28s ease-in-out infinite alternate;
+}
+
+.lg-orb-2,
+.lg-aurora-orb:nth-child(2),
+.lg-aurora-orb[data-orb="2"] {
+  width: 56vw;
+  height: 56vw;
+  min-width: 360px;
+  min-height: 360px;
+  top: 6%;
+  right: -14%;
+  background: radial-gradient(circle, var(--orb-2-color) 0%, transparent 72%);
+  opacity: var(--orb-2-opacity);
+  animation: lg-aurora-drift-2 34s ease-in-out infinite alternate;
+}
+
+.lg-orb-3,
+.lg-aurora-orb:nth-child(3),
+.lg-aurora-orb[data-orb="3"] {
+  width: 48vw;
+  height: 48vw;
+  min-width: 320px;
+  min-height: 320px;
+  top: 44%;
+  left: -12%;
+  background: radial-gradient(circle, var(--orb-3-color) 0%, transparent 72%);
+  opacity: var(--orb-3-opacity);
+  animation: lg-aurora-drift-3 38s ease-in-out infinite alternate;
+}
+
+.lg-orb-4,
+.lg-aurora-orb:nth-child(4),
+.lg-aurora-orb[data-orb="4"] {
+  width: 44vw;
+  height: 44vw;
+  min-width: 300px;
+  min-height: 300px;
+  bottom: -12%;
+  right: -8%;
+  background: radial-gradient(circle, var(--orb-4-color) 0%, transparent 72%);
+  opacity: var(--orb-4-opacity);
+  animation: lg-aurora-drift-4 31s ease-in-out infinite alternate;
+}
+
+@keyframes lg-aurora-drift-1 {
+  0% {
+    transform: translate3d(-2.5%, -2%, 0) scale(0.96);
+  }
+  100% {
+    transform: translate3d(3.5%, 3%, 0) scale(1.05);
+  }
+}
+
+@keyframes lg-aurora-drift-2 {
+  0% {
+    transform: translate3d(3%, -2.5%, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-3.5%, 2.5%, 0) scale(0.95);
+  }
+}
+
+@keyframes lg-aurora-drift-3 {
+  0% {
+    transform: translate3d(-2%, 3%, 0) scale(0.97);
+  }
+  100% {
+    transform: translate3d(3%, -3%, 0) scale(1.05);
+  }
+}
+
+@keyframes lg-aurora-drift-4 {
+  0% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.03);
+  }
+  100% {
+    transform: translate3d(-3%, -2.5%, 0) scale(0.96);
+  }
+}
+
+/* ==========================================================================
+   Layer 2 (L2) & Layer 3 (L3): Optical Lens Refraction + Dual Fresnel Rim
+   ========================================================================== */
+
+.lg-surface,
+.lg-pod,
+.lg-card,
+.lg-pill-nav,
+.lg-toast {
+  background: var(--lg-shell-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+
+.lg-pill-nav {
+  background: var(--lg-nav-bg);
+}
+
+.lg-toast,
+#lg-toast {
+  background: var(--lg-toast-bg);
+}
+
+/* Chromium real-time iOS 26 SVG displacement lens refraction */
+@supports (backdrop-filter: url(#ios26-liquid-refract)) {
+  html[data-refract="svg"] .lg-refract,
+  html[data-refract="svg"] .lg-pod,
+  html[data-refract="svg"] .lg-pill-nav,
+  html[data-refract="svg"] .lg-segmented-thumb,
+  html[data-refract="svg"] .lg-toast,
+  html[data-refract="svg"] #lg-toast {
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: url(#ios26-liquid-refract) blur(22px) saturate(195%) brightness(1.06);
+  }
+}
+
+/* Safari WebKit & Firefox rock-solid optical fallback */
+html[data-refract="fallback"] .lg-refract,
+html[data-refract="fallback"] .lg-pod,
+html[data-refract="fallback"] .lg-pill-nav,
+html[data-refract="fallback"] .lg-segmented-thumb,
+html[data-refract="fallback"] .lg-toast,
+html[data-refract="fallback"] #lg-toast {
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+
+/* Prevent nested backdrop-filter cancellation when cards nest inside pods */
+.lg-pod .lg-card {
+  background: var(--lg-liner-bg-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* L3 Dual Fresnel Specular Lip & 1px Diagonal Specular Border Mask */
+.lg-fresnel-rim,
+.lg-pod,
+.lg-card,
+.lg-pill-nav,
+.lg-toast,
+#lg-toast {
+  position: relative;
+  box-shadow: var(--lg-fresnel-shadow);
+}
+
+.lg-fresnel-rim::before,
+.lg-pod::before,
+.lg-card::before,
+.lg-pill-nav::before,
+.lg-toast::before,
+#lg-toast::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--lg-border-gradient);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Concentric Curvature Shells */
+.lg-pod {
+  border-radius: var(--radius-pod);
+  padding: 28px;
+}
+
+.lg-card {
+  border-radius: var(--radius-card);
+  padding: 22px;
+}
+
+/* ==========================================================================
+   Layer 4 (L4): Pointer Specular Glint & Damped +-2deg 3D Micro-Tilt
+   ========================================================================== */
+
+[data-liquid-card] {
+  position: relative;
+  isolation: isolate;
+  transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(0);
+  transition:
+    transform var(--dur-tilt-reset) var(--ease-jelly-spring),
+    box-shadow 260ms ease-out,
+    background-color var(--dur-short) ease-out;
+}
+
+[data-liquid-card] > * {
+  position: relative;
+  z-index: 2;
+}
+
+[data-liquid-card]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    320px circle at var(--glint-x, 50%) var(--glint-y, 0%),
+    var(--lg-glint-color),
+    transparent 70%
+  );
+  opacity: var(--glint-opacity, 0);
+  transition: opacity 280ms ease-out;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-liquid-card]:hover {
+    transition:
+      transform 90ms linear,
+      box-shadow 220ms ease-out,
+      background-color var(--dur-short) ease-out;
+    box-shadow: var(--lg-fresnel-shadow-hover);
+  }
+}
+
+/* ==========================================================================
+   Layer 6 (L6): Stabilized Academic AAA Reading & Code Inner Liners
+   ========================================================================== */
+
+.lg-reading-liner {
+  background: var(--lg-liner-bg);
+  border: 1px solid var(--lg-liner-border);
+  border-radius: var(--radius-liner);
+  padding: 16px 18px;
+  color: var(--text-secondary);
+}
+
+.lg-reading-liner strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.lg-code-well {
+  position: relative;
+  margin: 0;
+  background: var(--lg-code-bg);
+  border: 1px solid var(--lg-code-border);
+  border-radius: var(--radius-liner);
+  padding: 16px 18px;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: var(--lh-code);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+  max-width: 100%;
+  transition:
+    border-color var(--dur-short) ease-out,
+    box-shadow var(--dur-short) ease-out;
+}
+
+.lg-code-well code {
+  display: block;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+/* Natural-language prompts wrap cleanly; shell lines scroll horizontally */
+#auto-install-code,
+#scenario-prompt-code,
+.lg-code-well[data-wrap="prompt"],
+.lg-prompt-pod .lg-code-well,
+.lg-scenario-prompt-bar .lg-code-well {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#auto-install-code,
+#auto-install-code code {
+  user-select: all;
+}
+
+/* Tier-3 Clipboard Manual Selection Fallback Highlight (Zero window.alert) */
+.lg-code-well[data-copy-fallback="true"],
+[data-copy-fallback="true"] .lg-code-well {
+  border-color: #F59E0B;
+  box-shadow:
+    0 0 0 2px rgba(245, 158, 11, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lg-manual-copy-hint,
+.lg-copy-fallback-hint,
+[data-manual-copy-hint] {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-badge);
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: var(--lh-caption);
+}
+
+.lg-inline-code {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: var(--radius-badge);
+  background: var(--lg-code-bg);
+  border: 1px solid var(--lg-code-border);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.lg-prompt-well {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.lg-index-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.lg-github-pill {
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   Act 0 Floating Liquid Pill Navbar Primitives
+   ========================================================================== */
+
+.lg-pill-nav {
+  border-radius: var(--radius-pill);
+  padding: 6px 10px 6px 14px;
+  min-height: 58px;
+}
+
+.lg-brand-link,
+#nav-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-min);
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.96875rem;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lg-brand-link .lg-icon,
+#nav-brand-link .lg-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--accent-primary);
+}
+
+.lg-version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-nav-utilities {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Layer 5 (L5): Elastic Segmented Jelly Controllers & Gel Flight Physics
+   ========================================================================== */
+
+.lg-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--lg-track-bg);
+  box-shadow:
+    inset 0 1px 2px rgba(2, 6, 23, 0.28),
+    inset 0 0 0 1px var(--lg-liner-border);
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.lg-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.lg-segmented-thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: var(--thumb-w, 0px);
+  border-radius: var(--radius-pill);
+  background: var(--lg-thumb-bg);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+  pointer-events: none;
+  z-index: 0;
+  transform: translate3d(var(--thumb-x, 0px), 0, 0) scaleX(1) scaleY(1);
+  transform-origin: center center;
+  transition:
+    transform var(--dur-spring) var(--ease-jelly-spring),
+    width 340ms var(--ease-jelly-spring),
+    opacity var(--dur-short) ease-out;
+  will-change: transform, width;
+}
+
+.lg-segmented-thumb.is-stretching {
+  animation: lg-gel-flight 380ms var(--ease-jelly-spring);
+}
+
+@keyframes lg-gel-flight {
+  0% {
+    transform: translate3d(var(--thumb-prev-x, var(--thumb-x, 0px)), 0, 0) scaleX(1) scaleY(1);
+  }
+  38% {
+    transform: translate3d(var(--thumb-mid-x, var(--thumb-x, 0px)), 0, 0) scaleX(1.08) scaleY(0.94);
+  }
+  100% {
+    transform: translate3d(var(--thumb-x, 0px), 0, 0) scaleX(1) scaleY(1);
+  }
+}
+
+.lg-segmented-btn,
+.lg-segmented > button,
+.lg-segmented > a {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: var(--lh-label);
+  letter-spacing: var(--tracking-label);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: center;
+  user-select: none;
+  transition:
+    color var(--dur-short) ease-out,
+    transform var(--dur-spring) var(--ease-jelly-spring),
+    background-color var(--dur-short) ease-out;
+}
+
+.lg-segmented-btn:hover,
+.lg-segmented > button:hover,
+.lg-segmented > a:hover {
+  color: var(--text-primary);
+}
+
+.lg-segmented-btn[aria-selected="true"],
+.lg-segmented-btn[aria-pressed="true"],
+.lg-segmented-btn.is-active,
+.lg-segmented > button[aria-selected="true"],
+.lg-segmented > button[aria-pressed="true"],
+.lg-segmented > button.is-active,
+.lg-segmented > a.is-active,
+.lg-segmented > a[aria-current="true"] {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+/* Fallback active highlight when no .lg-segmented-thumb child exists */
+.lg-segmented:not(:has(.lg-segmented-thumb)) .lg-segmented-btn[aria-selected="true"],
+.lg-segmented:not(:has(.lg-segmented-thumb)) .lg-segmented-btn[aria-pressed="true"],
+.lg-segmented:not(:has(.lg-segmented-thumb)) .lg-segmented-btn.is-active {
+  background: var(--lg-thumb-bg);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+}
+
+/* ==========================================================================
+   Layer 5 (L5): Tactile Gel Press Buttons, Optical SVG Icons & Status Chips
+   ========================================================================== */
+
+.lg-btn-primary,
+.lg-btn-secondary,
+.lg-pill-toggle,
+.lg-copy-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: var(--lh-label);
+  letter-spacing: var(--tracking-label);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transform: scale(1, 1);
+  transition:
+    transform 340ms var(--ease-jelly-spring),
+    background-color var(--dur-short) ease-out,
+    border-color var(--dur-short) ease-out,
+    color var(--dur-short) ease-out,
+    box-shadow var(--dur-short) ease-out;
+}
+
+.lg-btn-primary {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: var(--accent-primary);
+  color: var(--on-primary);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.44),
+    0 10px 24px -6px var(--accent-primary-shadow);
+}
+
+.lg-btn-primary:hover {
+  background: var(--accent-primary-hover);
+  color: var(--on-primary);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.54),
+    0 14px 28px -6px var(--accent-primary-shadow);
+}
+
+.lg-btn-secondary {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--lg-liner-border);
+  background: var(--lg-shell-bg);
+  color: var(--text-primary);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+}
+
+.lg-btn-secondary:hover {
+  background: var(--lg-shell-bg-hover);
+  color: var(--text-primary);
+}
+
+.lg-pill-toggle,
+.lg-copy-btn {
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--lg-liner-border);
+  background: var(--lg-shell-bg);
+  color: var(--text-secondary);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+  font-size: 0.875rem;
+}
+
+.lg-pill-toggle:hover,
+.lg-copy-btn:hover {
+  background: var(--lg-shell-bg-hover);
+  color: var(--text-primary);
+}
+
+.lg-pill-toggle[aria-pressed="true"],
+.lg-pill-toggle.is-active {
+  background: var(--accent-soft-bg);
+  border-color: var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+}
+
+/* Volume-conserving tactile gel squish on press */
+.lg-btn-primary:active:not(:disabled),
+.lg-btn-secondary:active:not(:disabled),
+.lg-pill-toggle:active:not(:disabled),
+.lg-copy-btn:active:not(:disabled),
+.lg-segmented-btn:active:not(:disabled),
+.lg-segmented > button:active:not(:disabled),
+.lg-segmented > a:active {
+  transform: scale(0.96, 1.02);
+  transition-duration: var(--dur-press);
+}
+
+/* Copied Emerald Confirmation State */
+.is-copied,
+.lg-btn-primary.is-copied,
+.lg-btn-secondary.is-copied,
+.lg-copy-btn.is-copied,
+[data-copied="true"] {
+  background: var(--status-solve-bg);
+  border-color: var(--status-solve-border);
+  color: var(--status-solve-fg);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+}
+
+/* Dual-Tone Optical SVG Icon Container (Zero Raw Emoji) */
+.lg-icon,
+.lg-btn-icon,
+.lg-toast-icon,
+.lg-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.lg-btn-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.lg-brand-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--accent-primary);
+}
+
+.lg-icon svg,
+.lg-btn-icon svg,
+.lg-toast-icon svg,
+.lg-brand-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Language Toggle Pill Options */
+.lg-lang-opt {
+  color: var(--text-muted);
+  font-weight: 500;
+  transition: color var(--dur-short) ease-out;
+}
+
+.lg-lang-opt.is-active {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.lg-lang-sep {
+  opacity: 0.42;
+  margin-inline: 1px;
+}
+
+/* Semantic Status Micro-Capsules & Chips */
+.lg-chip,
+.lg-badge-pain,
+.lg-badge-solve,
+.lg-badge-readonly,
+.lg-badge-output {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: var(--lh-caption);
+  letter-spacing: var(--tracking-caption);
+  white-space: nowrap;
+}
+
+.lg-chip {
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+}
+
+.lg-badge-pain {
+  background: var(--status-pain-bg);
+  border: 1px solid var(--status-pain-border);
+  color: var(--status-pain-fg);
+}
+
+.lg-badge-solve,
+.lg-badge-output {
+  background: var(--status-solve-bg);
+  border: 1px solid var(--status-solve-border);
+  color: var(--status-solve-fg);
+}
+
+.lg-badge-readonly {
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+}
+
+.lg-chip .lg-icon,
+.lg-badge-pain .lg-icon,
+.lg-badge-solve .lg-icon,
+.lg-badge-readonly .lg-icon,
+.lg-badge-output .lg-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* ==========================================================================
+   Scenario 2 Signature Centerpiece: 3-Pane Skeuomorphic PDF Previewer
+   ========================================================================== */
+
+.lg-pdf-triptych,
+#revision-pdf-triptych {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.lg-pdf-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--pdf-sheet);
+  color: var(--pdf-ink);
+  border-radius: var(--radius-liner);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    0 14px 30px -10px rgba(2, 6, 23, 0.34),
+    0 2px 6px rgba(2, 6, 23, 0.10);
+  overflow: hidden;
+  scroll-snap-align: start;
+}
+
+.lg-pdf-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  background: var(--pdf-header-bg);
+  border-bottom: 1px solid #E2E8F0;
+  font-family: var(--font-sans);
+  color: var(--pdf-ink);
+}
+
+.lg-pdf-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lg-pdf-file .lg-icon {
+  width: 17px;
+  height: 17px;
+  color: #334155;
+}
+
+.lg-pdf-header code,
+.lg-pdf-filename {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: #0F172A;
+  word-break: break-all;
+}
+
+.lg-pdf-header .lg-chip,
+.lg-pdf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-badge);
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #1E293B;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.lg-pdf-sheet[data-kind="clean"] .lg-pdf-header .lg-chip,
+.lg-pdf-sheet[data-kind="clean"] .lg-pdf-badge {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.28);
+  color: #047857;
+}
+
+.lg-pdf-sheet[data-kind="marked"] .lg-pdf-header .lg-chip,
+.lg-pdf-sheet[data-kind="marked"] .lg-pdf-badge {
+  background: rgba(0, 0, 255, 0.08);
+  border-color: rgba(0, 0, 255, 0.24);
+  color: #0000FF;
+}
+
+.lg-pdf-sheet[data-kind="response"] .lg-pdf-header .lg-chip,
+.lg-pdf-sheet[data-kind="response"] .lg-pdf-badge {
+  background: var(--pdf-xref-bg);
+  border-color: var(--pdf-xref-border);
+  color: var(--pdf-xref-fg);
+}
+
+.lg-pdf-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  font-family: var(--font-academic-serif);
+  font-size: 0.875rem;
+  line-height: 1.56;
+  color: var(--pdf-ink);
+}
+
+.lg-pdf-body h3,
+.lg-pdf-body h4,
+.lg-pdf-section-title {
+  font-family: var(--font-academic-serif);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--pdf-ink);
+  margin: 0;
+}
+
+.lg-pdf-body p {
+  font-family: var(--font-academic-serif);
+  font-size: 0.84375rem;
+  line-height: 1.58;
+  color: var(--pdf-ink);
+}
+
+.lg-pdf-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.lg-pdf-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 420px) {
+  .lg-pdf-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lg-pdf-equation,
+.pdf-equation {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  font-family: var(--font-academic-serif);
+  font-style: italic;
+  font-size: 0.84375rem;
+  color: #0F172A;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Authentic LaTeX Booktabs Three-Line Table inside PDF Specimen */
+.lg-pdf-body table,
+.lg-pdf-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1.5px solid #0F172A;
+  border-bottom: 1.5px solid #0F172A;
+  font-family: var(--font-academic-serif);
+  font-size: 0.78125rem;
+  font-variant-numeric: tabular-nums;
+  margin-block: 4px;
+}
+
+.lg-pdf-body caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 4px;
+}
+
+.lg-pdf-body th,
+.lg-pdf-body td {
+  padding: 4px 6px;
+  text-align: left;
+  color: #0F172A;
+}
+
+.lg-pdf-body thead th,
+.lg-pdf-body tr:first-child th {
+  border-bottom: 1px solid #334155;
+  font-weight: 700;
+}
+
+/* Marked Sheet Legend & Untouched Lock Excerpt */
+.lg-pdf-legend,
+.pdf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+}
+
+.lg-pdf-untouched,
+.pdf-untouched {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--pdf-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.lg-pdf-untouched p {
+  color: var(--pdf-ink-muted);
+}
+
+.lg-pdf-edited-line {
+  margin: 0;
+  line-height: 1.62;
+}
+
+.lg-pdf-reviewer-head {
+  font-family: var(--font-sans);
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.lg-pdf-reviewer-quote {
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 2px solid #94A3B8;
+  background: #F8FAFC;
+  border-radius: 0 6px 6px 0;
+  color: #475569;
+  font-style: italic;
+  font-size: 0.8125rem;
+  line-height: 1.52;
+}
+
+.lg-pdf-reply-copy {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.56;
+  color: var(--pdf-ink);
+}
+
+.lg-pdf-verbatim-label {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: #475569;
+  margin-top: 2px;
+}
+
+/* Pure Blue #0000FF Surgical Revision Highlight */
+.pdf-mark-blue {
+  color: var(--pdf-mark-blue);
+  background: var(--pdf-mark-blue-bg);
+  border-bottom: 1.5px solid #0000FF;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 500;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Okabe-Ito Deep Orange #E66100 Author Confirmation Callout */
+.pdf-mark-orange {
+  display: block;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border-radius: var(--radius-badge);
+  background: var(--pdf-mark-orange-bg);
+  border: 1px dashed #E66100;
+  color: var(--pdf-mark-orange-text);
+  font-family: var(--font-sans);
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+span.pdf-mark-orange {
+  display: inline-block;
+}
+
+/* Auto-Synced Cross-Reference Badges (Fig. 4 / Table 2 / Page 6) */
+.pdf-xref-row,
+.lg-pdf-xrefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pdf-xref-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-badge);
+  background: var(--pdf-xref-bg);
+  border: 1px solid var(--pdf-xref-border);
+  color: var(--pdf-xref-fg);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Verbatim Excerpt Rule in Response Letter Sheet 3 */
+.pdf-verbatim-quote {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-left: 2.5px solid #0000FF;
+  background: rgba(0, 0, 255, 0.045);
+  border-radius: 0 var(--radius-badge) var(--radius-badge) 0;
+  color: var(--pdf-ink);
+  font-family: var(--font-academic-serif);
+  font-size: 0.8125rem;
+  font-style: italic;
+  line-height: 1.52;
+}
+
+/* ==========================================================================
+   Act 5 Default-Collapsed Geek Drawer (<details id="geek-drawer">)
+   ========================================================================== */
+
+.lg-geek-drawer,
+#geek-drawer {
+  border-radius: var(--radius-card);
+  background: var(--lg-shell-bg);
+  border: 1px solid var(--lg-liner-border);
+  box-shadow: var(--lg-fresnel-shadow-sm);
+  overflow: hidden;
+}
+
+.lg-geek-summary,
+.lg-geek-drawer > summary,
+#geek-drawer > summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 14px 20px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  font-weight: 600;
+  transition:
+    background-color var(--dur-short) ease-out,
+    color var(--dur-short) ease-out;
+}
+
+.lg-geek-summary::-webkit-details-marker,
+.lg-geek-drawer > summary::-webkit-details-marker,
+#geek-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lg-geek-summary:hover,
+.lg-geek-drawer > summary:hover {
+  background: var(--lg-shell-bg-hover);
+  color: var(--text-primary);
+}
+
+.lg-geek-summary::after,
+.lg-geek-drawer > summary::after {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: transform var(--dur-spring) var(--ease-jelly-spring);
+}
+
+.lg-geek-drawer[open] > summary::after,
+#geek-drawer[open] > summary::after {
+  content: "-";
+  transform: rotate(180deg);
+}
+
+.lg-geek-body {
+  padding: 0 20px 20px;
+  border-top: 1px solid var(--lg-divider);
+}
+
+.lg-geek-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.lg-geek-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-liner);
+  background: var(--lg-liner-bg);
+  border: 1px solid var(--lg-liner-border);
+}
+
+.lg-geek-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-geek-item code,
+.lg-geek-cmd {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-soft-fg);
+}
+
+.lg-geek-item p,
+.lg-geek-item span:not(.lg-index-pill),
+.lg-geek-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.52;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Dynamic-Island Top Gel Toast (#lg-toast / .lg-toast)
+   ========================================================================== */
+
+.lg-toast,
+#lg-toast {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 1050;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.35;
+  transform: translate3d(-50%, -14px, 0) scale(0.94);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dur-spring) var(--ease-jelly-spring),
+    opacity var(--dur-short) ease-out,
+    visibility var(--dur-short) ease-out;
+}
+
+.lg-toast[data-state="success"],
+.lg-toast[data-state="fallback"],
+.lg-toast[data-state="info"],
+.lg-toast.is-visible,
+#lg-toast[data-state="success"],
+#lg-toast[data-state="fallback"],
+#lg-toast[data-state="info"],
+#lg-toast.is-visible {
+  transform: translate3d(-50%, 0, 0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.lg-toast[data-state="idle"],
+.lg-toast:empty,
+#lg-toast[data-state="idle"],
+#lg-toast:empty {
+  transform: translate3d(-50%, -14px, 0) scale(0.94);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lg-toast[data-state="success"] .lg-icon,
+.lg-toast[data-state="success"] .lg-toast-icon,
+#lg-toast[data-state="success"] .lg-icon,
+#lg-toast[data-state="success"] .lg-toast-icon {
+  color: var(--status-solve-fg);
+}
+
+.lg-toast[data-state="fallback"] .lg-icon,
+.lg-toast[data-state="fallback"] .lg-toast-icon,
+#lg-toast[data-state="fallback"] .lg-icon,
+#lg-toast[data-state="fallback"] .lg-toast-icon {
+  color: var(--status-warn-fg);
+}
+
+.lg-toast-text {
+  line-height: 1.35;
+}
+
+.lg-toast[data-state="info"] .lg-icon,
+.lg-toast[data-state="info"] .lg-toast-icon,
+#lg-toast[data-state="info"] .lg-icon,
+#lg-toast[data-state="info"] .lg-toast-icon {
+  color: var(--accent-soft-fg);
+}

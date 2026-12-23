@@ -19,8 +19,10 @@
  * directives), injects a short host preface pointing at `runtime/<host>.md`, and uses curated `ROLE_SUMMARIES`
  * so every host's agent metadata is crisp and unmangled.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PAPER_SWARM_ROLES, parseSafeFlags } from '../plugin/hooks/lib-swarm-scope.mjs';
 import { ROLE_CONTRACTS } from '../plugin/hooks/stop-gate.mjs';
 import { HOST_PROFILES, agentNameForRole, normalizeHost } from '../plugin/hooks/core/host-profile.mjs';
@@ -243,7 +245,7 @@ export function rewriteSkillForHost(content, hostOrOpts, maybeMeta = {}) {
   if (!host || host === 'antigravity') return String(content);
 
   const role = opts.role ? String(opts.role) : '';
-  const version = opts.version ? String(opts.version).replace(/^v/i, '') : '1.6.0';
+  const version = opts.version ? String(opts.version).replace(/^v/i, '') : '1.8.0';
   const hostLabel = HOST_PROFILES[host]?.label || host;
   const scratchDir = role ? `work/.scratch/${role}` : 'work/.scratch/<your-role>';
   const editTool = host === 'claude-code' ? 'Edit' : host === 'codex' ? 'apply_patch' : 'replace';
@@ -407,16 +409,130 @@ export function rewriteSkillForHost(content, hostOrOpts, maybeMeta = {}) {
 // Source metadata
 // ---------------------------------------------------------------------------------------------
 
+function isSafeGitRemoteUrlForMeta(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048 || trimmed.startsWith('-')) return false;
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) return false;
+  if (/^[a-z][a-z0-9+.-]*::/i.test(trimmed)) return false;
+
+  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._/~-]+$/.test(trimmed)) {
+    return !/\s/.test(trimmed);
+  }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    if (/\s/.test(trimmed)) return false;
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+      const decoded = decodeURIComponent(`${parsed.username}${parsed.password}${parsed.hostname}${parsed.pathname}`);
+      if (/[\x00-\x1f\x7f]/.test(decoded)) return false;
+    } catch {
+      return false;
+    }
+    if (parsed.protocol === 'https:') {
+      if (parsed.username || parsed.password) return false;
+      return Boolean(parsed.hostname) && parsed.pathname.length > 1;
+    }
+    if (parsed.protocol === 'ssh:') {
+      if (parsed.password) return false;
+      if (parsed.username && !/^[A-Za-z0-9._-]+$/.test(parsed.username)) return false;
+      return Boolean(parsed.hostname) && parsed.pathname.length > 1;
+    }
+    if (parsed.protocol === 'file:') {
+      if (parsed.hostname && parsed.hostname.toLowerCase() !== 'localhost') return false;
+      try {
+        const localPath = fileURLToPath(parsed);
+        const st = fs.lstatSync(localPath);
+        return !st.isSymbolicLink() && st.isDirectory();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+  if (/^\\\\/.test(trimmed) || /^\/\//.test(trimmed)) return false;
+  try {
+    const st = fs.lstatSync(path.resolve(trimmed));
+    return !st.isSymbolicLink() && st.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Resolves short git commit SHA for `repoRoot`, returning `'unknown'` when unavailable. */
+export function resolveRepoGitCommit(repoRoot = REPO_ROOT) {
+  try {
+    const r = spawnSync('git', ['-C', path.resolve(repoRoot), 'rev-parse', '--short', 'HEAD'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    const sha = !r.error && r.status === 0 ? String(r.stdout || '').trim() : '';
+    return /^[0-9a-f]{4,40}$/i.test(sha) ? sha.toLowerCase() : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Resolves full 40-char lowercase hex git commit SHA for `repoRoot`, returning `''` when unavailable. */
+export function resolveRepoGitCommitSha(repoRoot = REPO_ROOT) {
+  try {
+    const r = spawnSync('git', ['-C', path.resolve(repoRoot), 'rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    const sha = !r.error && r.status === 0 ? String(r.stdout || '').trim().toLowerCase() : '';
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Resolves safe `remote.origin.url` for `repoRoot`, falling back to `fallbackUrl` / `package.json` `repository.url`. */
+export function resolveRepoRemoteUrl(repoRoot = REPO_ROOT, fallbackUrl = '') {
+  let effectiveFallback = typeof fallbackUrl === 'string' ? fallbackUrl.trim() : '';
+  if (!effectiveFallback) {
+    try {
+      const pkg = readJson(path.join(path.resolve(repoRoot), 'package.json'));
+      effectiveFallback = typeof pkg?.repository === 'string' ? pkg.repository.trim() : String(pkg?.repository?.url || '').trim();
+    } catch {
+      effectiveFallback = '';
+    }
+  }
+  try {
+    const r = spawnSync('git', ['-C', path.resolve(repoRoot), 'config', '--get', 'remote.origin.url'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    const candidate = !r.error && r.status === 0 ? String(r.stdout || '').trim() : '';
+    if (isSafeGitRemoteUrlForMeta(candidate)) return candidate;
+  } catch {
+    /* ignore and fall back */
+  }
+  return isSafeGitRemoteUrlForMeta(effectiveFallback) ? effectiveFallback : '';
+}
+
 export function sourceMeta() {
   const pkg = readJson(path.join(REPO_ROOT, 'package.json'));
   const manifest = readJson(path.join(PLUGIN_DIR, 'plugin.json'));
+  const pkgRepoUrl = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url || '';
+  const manifestRepoUrl = typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url || '';
+  const gitCommitSha = resolveRepoGitCommitSha(REPO_ROOT);
+  const shortCommit = resolveRepoGitCommit(REPO_ROOT);
+  const gitCommit = shortCommit !== 'unknown' ? shortCommit : gitCommitSha ? gitCommitSha.slice(0, 7) : 'unknown';
   return {
     slug: manifest.name,
     displayName: manifest.displayName || manifest.name,
     version: pkg.version,
+    gitCommit,
+    gitCommitSha,
+    remoteUrl: resolveRepoRemoteUrl(REPO_ROOT, pkgRepoUrl || manifestRepoUrl),
+    sourceRepoDir: REPO_ROOT,
     author: manifest.author || {},
     homepage: manifest.homepage || pkg.homepage || '',
-    repository: typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url || '',
+    repository: manifestRepoUrl,
     license: pkg.license || 'MIT',
     keywords: ['academic-writing', 'latex', 'bibtex', 'multi-agent', 'swarm', 'paper-revision'],
     description:
@@ -496,6 +612,8 @@ function buildCommon(host, bundleRoot, meta) {
     slug: meta.slug,
     host,
     version: meta.version,
+    gitCommit: meta.gitCommit || 'unknown',
+    gitCommitSha: meta.gitCommitSha || '',
     source: 'plugin/ + hosts/' + host + '/ (generated by scripts/build-targets.mjs; do not edit)',
     roles: [...PAPER_SWARM_ROLES],
   });
@@ -568,9 +686,21 @@ function buildClaudeCode(outRoot, meta) {
   writeText(path.join(bundleRoot, 'commands', 'start.md'), render(readText(path.join(HOSTS_DIR, host, 'command-start.md')), hostVars(host, meta)));
   writeJson(path.join(bundleRoot, 'hooks', 'hooks.json'), {
     description:
-      'accept-paper-swarm zero-trust guards for Claude Code: file/shell/read ownership locks, shard identity tracking, and SubagentStop/Stop/Agent Teams delivery gates',
+      'accept-paper-swarm zero-trust guards for Claude Code: file/shell/read ownership locks, shard identity tracking, pre-prompt update checks, and SubagentStop/Stop/Agent Teams delivery gates',
     hooks: {
       PreToolUse: [{ matcher: CLAUDE_PRE_TOOL_MATCHER, hooks: [claudeHookCommand('pre-tool')] }],
+      UserPromptSubmit: [
+        {
+          hooks: [
+            {
+              type: 'command',
+              command: 'node',
+              args: ['${CLAUDE_PLUGIN_ROOT}/hooks/pre-prompt-update.mjs', '--host', 'claude-code'],
+              timeout: 5,
+            },
+          ],
+        },
+      ],
       SubagentStart: [{ hooks: [claudeHookCommand('subagent-start')] }],
       SubagentStop: [{ hooks: [claudeHookCommand('subagent-stop')] }],
       Stop: [{ hooks: [claudeHookCommand('stop')] }],
@@ -703,6 +833,18 @@ function buildGeminiCli(outRoot, meta) {
   writeText(path.join(bundleRoot, 'commands', `${meta.slug}.toml`), render(readText(path.join(HOSTS_DIR, host, 'command-start.toml')), hostVars(host, meta)));
   writeJson(path.join(bundleRoot, 'hooks', 'hooks.json'), {
     hooks: {
+      BeforeAgent: [
+        {
+          hooks: [
+            {
+              name: 'aps-pre-prompt-update',
+              type: 'command',
+              command: 'node "${extensionPath}${/}hooks${/}pre-prompt-update.mjs" --host gemini-cli',
+              timeout: 5000,
+            },
+          ],
+        },
+      ],
       BeforeTool: [{ matcher: GEMINI_BEFORE_TOOL_MATCHER, hooks: [geminiHookCommand('pre-tool', 'aps-ownership-guard')] }],
       AfterAgent: [{ hooks: [geminiHookCommand('stop', 'aps-delivery-gate')] }],
     },

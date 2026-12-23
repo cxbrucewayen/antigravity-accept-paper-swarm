@@ -21,6 +21,7 @@ description: >-
 > - 开工必先 `read_file` 阅读 `../accept-paper-swarm/references/iclr-review-defect-catalog.md`、`../accept-paper-swarm/references/figure-table-standards.md` 与 `../accept-paper-swarm/references/academic-prose-and-expression.md`；**Mode E 下必额外精读 `../accept-paper-swarm/references/reviewer-response-playbook.md`**。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守与收官只读浓缩职责（`structure-rigor` / `rebuttal`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，在审稿分诊、返修策略与回信语气规划中同步对齐激活风格；收官复盘阶段若被 `@coordinator` 唤醒合并多条作者文风反馈，仅可输出 `<= 90` 字单句只读草案至 `work/08-reviews/audit/retro-draft.json`（严禁写全局风格库或 TCB 账本）。
 
 ## 1. 输入（只读）与独占输出
 

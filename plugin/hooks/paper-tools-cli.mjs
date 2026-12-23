@@ -53,6 +53,7 @@ import {
   safeOwnGet,
 } from './lib-swarm-scope.mjs';
 import { neutralStateRoot } from './core/host-profile.mjs';
+import { observePaperToolsRun } from './lib-swarm-diagnostics.mjs';
 import {
   CANONICAL_CHAPTER_KEYS,
   DEFAULT_CHAPTER_BUDGETS,
@@ -19395,13 +19396,17 @@ export function runCli(argv) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
+  const argv = process.argv.slice(2);
+  let caughtErr = null;
   Promise.resolve()
-    .then(() => runCli(process.argv.slice(2)))
+    .then(() => runCli(argv))
     .catch((err) => {
+      caughtErr = err;
       const code = err instanceof PaperToolsError ? err.exitCode : 2;
       return { exitCode: code, output: { ok: false, error: err instanceof Error ? err.message : String(err) } };
     })
     .then((res) => {
+      observePaperToolsRun({ argv, output: res.output, exitCode: res.exitCode, err: caughtErr });
       if (res.raw) process.stdout.write(`${res.output}\n`);
       else process.stdout.write(`${JSON.stringify(res.output, null, res.pretty ? 2 : 0)}\n`);
       process.exitCode = res.exitCode;

@@ -20,6 +20,7 @@ description: >-
 >   3. `../accept-paper-swarm/references/figure-table-standards.md`（单句零括号零引文 `\caption`、表内零括号备注、复合格拆双纯数子列、表头 `/ A` 去括号单位、封杀 `<6.2pt` 缩表）。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守铁律（`prose` / `figure-table` / `structure-rigor`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，必须在出厂学术真实性与确定性门禁底线之上 100% 照此执笔行文、图表与论证（审核组与盲读 `deai-checker` 持同一把尺子卡关；严禁写 TCB 风格/复盘账本）。
 
 ## 1. 按章最小上下文输入与独占输出
 

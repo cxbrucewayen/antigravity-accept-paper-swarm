@@ -34,3 +34,4 @@ if (Test-Path $PluginDest) {
 } else {
   Write-Host "Plugin '$Slug' not found at $PluginDest (nothing to remove)." -ForegroundColor Yellow
 }
+Write-Host "Preserved ~/.accept-paper-swarm/styles and ~/.accept-paper-swarm/diagnostics (user style profiles & diagnostics are never deleted)." -ForegroundColor Cyan

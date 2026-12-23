@@ -23,5 +23,15 @@
         "timeout": 8
       }
     ]
+  },
+  "accept-paper-swarm-update-check": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/pre-prompt-update.mjs",
+        "timeout": 5
+      }
+    ]
   }
 }

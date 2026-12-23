@@ -17,6 +17,7 @@ description: >-
 > - 开工必先 `read_file` 精读 `../accept-paper-swarm/references/iclr-review-defect-catalog.md`（12 大拒稿死穴、25 细分研究方向漏项探针表与动笔前 8 项预审核查表）；Mode E Wave 3 同步参考 `../accept-paper-swarm/references/rigor-and-writing-pitfalls.md`。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包同尺盲审铁律（`structure-rigor`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须同步核查段落开篇推进、论证严密性与折中代价披露是否契合激活风格规则（Mode E Wave 3 仍严守仅审新增表与 `REQ` 修改区间防球门移动）。
 
 ## 1. Mode A 正交分片职责矩阵（严禁跨分片读取 `critic-*.json` 串供）
 

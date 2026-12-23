@@ -1,7 +1,7 @@
-# Architecture / 架构说明（`accept-paper-swarm` v1.6.0）
+# Architecture / 架构说明（`accept-paper-swarm` v1.8.0）
 
-This document describes how the `1 + 18` role academic paper writing, 300 DPI PDF-to-Markdown conversion, per-chapter `0—7` writing-standard distillation, BibTeX verification, and Wave `0 → 4` dual-layer contract-scoped LaTeX revision & dual-format true-numbering response-letter swarm is layered on Google Antigravity 2.0's native `/swarm` (and compiled across Claude Code, OpenAI Codex CLI, and Gemini CLI), which invariants the hooks enforce (including the `PreToolUse` non-coordinator `swarm{action:"model"}` physical lock), how the Stop gate settles sharded vs. main worker turns, how the **17-subcommand** deterministic `paper-tools-cli.mjs` facade orchestrates its **4 zero-dependency domain submodules** (`lib-{prose-table-lint,revision-baseline,aux-bridge,pdf-geometry}.mjs`), how 3-zone clean-room isolation works across Modes A / B / C / D / E (`paper-revision`), and how this plugin coexists with other swarm plugins.
-本文档说明 `1 + 18` 角色学术论文写作、300 DPI 高保真 PDF 转 Markdown、按章 `0—7` 写作标准包提炼、全库文献防撤稿核查与 `Wave 0 → Wave 4` 双层限域返修及双格式真编号审稿回信集群如何分层构建在 Antigravity 2.0 原生 `/swarm`（及多宿主 CLI）之上、钩子强制执行哪些硬不变量、Stop 门禁如何结算分片与主实例回合、17 子命令确定性 CLI 门面与 4 大高内聚纯函数领域子模块如何分工、五大同源模式的三区物理隔离如何运作，以及如何与其它 Swarm 插件共存。完整契约见 [docs/specs/accept-paper-swarm-arch.md](./docs/specs/accept-paper-swarm-arch.md)、[docs/specs/flow5-paper-revision-arch.md](./docs/specs/flow5-paper-revision-arch.md) 与 [docs/specs/v1.6.0-optimization-arch.md](./docs/specs/v1.6.0-optimization-arch.md)。
+This document describes how the `1 + 18` role academic paper writing, 300 DPI PDF-to-Markdown conversion, per-chapter `0—7` writing-standard distillation, BibTeX verification, and Wave `0 → 4` dual-layer contract-scoped LaTeX revision & dual-format true-numbering response-letter swarm is layered on Google Antigravity 2.0's native `/swarm` (and compiled across Claude Code, OpenAI Codex CLI, and Gemini CLI), which invariants the hooks enforce (including the 4-host Fail-Open `pre-prompt-update.mjs` `< 0.5 ms` update/handoff hook, the `PreToolUse` non-coordinator `swarm{action:"model"}` & `FORBIDDEN_WORKER_SELF_UPDATE_ACTION` physical locks, coordinator-sealed style/retro TCB ledgers, and the blind `deai-checker` read-only pinhole for `work/00-intake/active-style-profile.md`), how the Stop gate settles sharded vs. main worker turns, how the **17-subcommand** deterministic `paper-tools-cli.mjs` facade orchestrates its **4 academic domain submodules** (`lib-{prose-table-lint,revision-baseline,aux-bridge,pdf-geometry}.mjs`) alongside the **4 `v1.7.0–v1.8.0` governance submodules** (`lib-{self-update,swarm-diagnostics,style-profiles,retro-audit}.mjs`) mounted under `aps-runtime-cli.mjs` (`update / style / doctor / diagnose / retro`), how 3-zone clean-room isolation works across Modes A / B / C / D / E (`paper-revision`), and how this plugin coexists with other swarm plugins.
+本文档说明 `1 + 18` 角色学术论文写作、300 DPI 高保真 PDF 转 Markdown、按章 `0—7` 写作标准包提炼、全库文献防撤稿核查与 `Wave 0 → Wave 4` 双层限域返修及双格式真编号审稿回信集群如何分层构建在 Antigravity 2.0 原生 `/swarm`（及多宿主 CLI）之上、钩子强制执行哪些硬不变量、Stop 门禁如何结算分片与主实例回合、17 子命令学术确定性 CLI 门面与 `aps-runtime-cli.mjs` 五大治理子命令（提问前极速查更/一键定向自升级与 `0600` 脱敏交接单 `update`、个人风格包 `style`、`< 200 ms` 四平台 7 项 `doctor`、`D1..D8` 静默诊断黑匣子 `diagnose` 与收官双轨复盘 `retro`）如何在零循环有向无环图（DAG，`CYCLES: []`）下高内聚分工、五大同源模式的三区物理隔离如何运作，以及如何与其它 Swarm 插件共存。完整契约见 [docs/specs/accept-paper-swarm-arch.md](./docs/specs/accept-paper-swarm-arch.md)、[docs/specs/flow5-paper-revision-arch.md](./docs/specs/flow5-paper-revision-arch.md)、[docs/specs/v1.6.0-optimization-arch.md](./docs/specs/v1.6.0-optimization-arch.md)、[docs/specs/v1.7.0-style-and-diagnostics-arch.md](./docs/specs/v1.7.0-style-and-diagnostics-arch.md) 与 [docs/specs/v1.8.0-github-update-check-arch.md](./docs/specs/v1.8.0-github-update-check-arch.md)。
 
 ---
 
@@ -10,9 +10,10 @@ This document describes how the `1 + 18` role academic paper writing, 300 DPI PD
 | Layer / 层级 | Owner / 负责方 | Responsibility / 职责 |
 | :--- | :--- | :--- |
 | Scheduling and board / 调度与看板 | **Antigravity native `/swarm`** | `swarm{add,status,model,kill,title}`, `@mention`, `post_message`, `read_board`, `swarm_wait` (0 tokens while parked), `tasks[]` shards, workspace isolation, overview pane, monitor |
-| Organization, 5 Modes & Manuals / 编制、五模式路由与规范库 | `plugin/skills/` + `plugin/rules/AGENTS.md` + `plugin/assets/templates/response-letter/` | coordinator skill (**Mode A** full paper + `inputs/writing-standards/` hot reuse · **Mode B** batch PDF → MD · **Mode C** writing-standards pack · **Mode D** standalone `.bib` audit · **Mode E** `paper-revision`: `Wave 0 → Wave 4` dual-layer scoped revision + `manuscript-aux-labels.tex` true-numbering dual-format `.tex`/`.pdf`/`.md` response letter), 18 deduplicated specialist skills, brief templates (incl. `#14E` Wave 3 read-only Round-2 `sim-critic`), collaboration playbooks, `scholarly-sources-playbook.md`, **5 shared reference manuals** (incl. `reviewer-response-playbook.md`), built-in XeLaTeX `response-template.sty` (0-byte untouched `stySha256`-locked), 4-class Option-HITL nodes |
-| Deterministic engine & 4 pure domain libs / 确定性引擎门面与 4 大领域子模块 | `plugin/hooks/paper-tools-cli.mjs` + `lib-{prose-table-lint,revision-baseline,aux-bridge,pdf-geometry}.mjs` | **17 subcommands**: `init-workspace`, `bib-canonicalize`, `bib-audit`, `citation-map`, `lit-lookup`, `template-probe`, `log-audit` (incl. `--pdf` physical geometry probe), `manuscript-lint`, `stage-deliverable` (`--mode paper \| pdf-markdown \| writing-standards \| paper-revision` + Windows `EBUSY/EPERM` `.latest.pdf` lock rescue), `pdf-probe`, `pdf-render-pages`, `pdf-md-lint`, `style-lint`, `revision-init` (auto `writing-standards/`, `companionTargets[]`, `baseline-profile.json`, sealed `consistency-lock.json`), `revision-scope-audit` (dual-layer consistency reduction), `marked-manuscript`, and `response-letter-lint` |
-| Zero-trust and gates / 零信任与门禁 | `plugin/hooks.json` + `lib-swarm-scope.mjs`, `pre-tool-write.mjs`, `hook-entry.mjs`, `stop-gate.mjs` | per-role & per-shard write locks (`PreToolUse` matching `write_file\|edit_file\|swarm`), non-coordinator worker `swarm{action:"model"}` physical lock (Invariant V), Mode E TCB (`baseline/**`, `revision-contract.json`, `work/09-revisions/consistency-lock.json`, `<source_paper_dir>/**`) read-only guards, `work/02-style/process/**` & blind `deai-checker` isolation, 3-zone clean-room guards, and 18-role delivery contracts (`Stop`) |
+| Organization, 5 Modes & Manuals / 编制、五模式路由与规范库 | `plugin/skills/` + `plugin/rules/AGENTS.md` + `plugin/assets/templates/response-letter/` | coordinator skill (Step 0.0 pre-init update A/B/C & post-upgrade handoff auto-resume · **Mode A** full paper + `inputs/writing-standards/` hot reuse · **Mode B** batch PDF → MD · **Mode C** writing-standards pack · **Mode D** standalone `.bib` audit · **Mode E** `paper-revision`: `Wave 0 → Wave 4` dual-layer scoped revision + `manuscript-aux-labels.tex` true-numbering dual-format `.tex`/`.pdf`/`.md` response letter), 18 deduplicated specialist skills, brief templates (incl. `#14E` Wave 3 read-only Round-2 `sim-critic`), collaboration playbooks, `scholarly-sources-playbook.md`, **5 shared reference manuals** (incl. `reviewer-response-playbook.md`), built-in XeLaTeX `response-template.sty` (0-byte untouched `stySha256`-locked), 5-class Option-HITL nodes |
+| Deterministic engine & 4 pure domain libs / 确定性引擎门面与 4 大领域子模块 | `plugin/hooks/paper-tools-cli.mjs` + `lib-{prose-table-lint,revision-baseline,aux-bridge,pdf-geometry}.mjs` | **17 subcommands** (0 bloat in `v1.7.0–v1.8.0`): `init-workspace`, `bib-canonicalize`, `bib-audit`, `citation-map`, `lit-lookup`, `template-probe`, `log-audit` (incl. `--pdf` physical geometry probe), `manuscript-lint`, `stage-deliverable` (`--mode paper \| pdf-markdown \| writing-standards \| paper-revision` + Windows `EBUSY/EPERM` `.latest.pdf` lock rescue + 0 handoff/style/retro/diagnostic leakage guarantee), `pdf-probe`, `pdf-render-pages`, `pdf-md-lint`, `style-lint`, `revision-init` (auto `writing-standards/`, `companionTargets[]`, `baseline-profile.json`, sealed `consistency-lock.json`), `revision-scope-audit` (dual-layer consistency reduction), `marked-manuscript`, and `response-letter-lint` |
+| Runtime governance CLI & 4 `v1.7.0–v1.8.0` domain libs / 多宿主运行期治理门面与 4 大子模块 | `plugin/hooks/aps-runtime-cli.mjs` + `lib-{self-update,swarm-diagnostics,style-profiles,retro-audit}.mjs` | **`update`** (5 actions: `check`, `upgrade`, `snooze`, `handoff-status`, `handoff-consume`; 15m/3m dual cache, `1200ms` Fail-Open `git ls-remote`, `aheadOfRemote` guard, `DIRTY_DEV_REPO_PROTECTED`, receipt-targeted multi-host sync, 15m `0600` redacted handoff store & SSRF-safe Antigravity loopback RPC), **`style`** (11 actions, 5 anti-bloat locks, 12-role `style inject`, 1s `gen-XXX` `rollback`), **`doctor`** (`< 200 ms` 0-Token 7-check 4-host `HOST_VERSION_TEAR`, `SELF_UPDATE_CACHE` & toolchain check), **`diagnose`** (`D1..D8` silent-until-broken blackbox + 3-stage manuscript/secret redaction), and **`retro`** (5-source `harvest`, `<= 45`-line `RETRO_CARD.md`, turn-yield `SELF_APPROVAL_SAME_TURN_BLOCKED` lock, cross-paper `optimization-backlog.md`), alongside `board`, `role-gate`, `snapshot`, `ownership-audit`, `run`, `workspace-hooks` |
+| Zero-trust, pre-prompt & delivery gates / 零信任、提问前查更与交付门禁 | `plugin/hooks.json` + `lib-swarm-scope.mjs`, `pre-prompt-update.mjs`, `pre-tool-write.mjs`, `hook-entry.mjs`, `stop-gate.mjs` | 4-host Fail-Open pre-prompt hook `pre-prompt-update.mjs` (`PreInvocation` / `UserPromptSubmit` / `BeforeAgent`, `< 0.5 ms` 4-gate filter + session dedup + `0600` handoff auto-claim), per-role & per-shard write locks (`PreToolUse` matching `write_file\|edit_file\|swarm`), non-coordinator worker `swarm{action:"model"}` physical lock (Invariant V) & dual-layer `FORBIDDEN_WORKER_SELF_UPDATE_ACTION` guard, Mode E & `v1.7.0` TCB (`baseline/**`, `revision-contract.json`, `work/09-revisions/consistency-lock.json`, `author-decisions.json`, `active-style-profile.*`, `author-feedback.jsonl`, `retro-proposal.json`, `RETRO_CARD.md`, `<source_paper_dir>/**`) read-only guards, `work/02-style/process/**` & blind `deai-checker` isolation (blocking `handoffs/**`, `update-state.json`, `install-receipt.json`, `update-sessions/**`, with read-only pinhole solely for `work/00-intake/active-style-profile.md`), 3-zone clean-room guards, and 18-role delivery contracts (`Stop`) |
 | Optional tools / 可选工具 | `plugin/mcp_config.example.json` | academic search MCP servers, always prefixed `accept-paper-swarm-` |
 
 We never rebuild messaging or scheduling. Groups that finished their main task park in `swarm_wait(mentions_only: true)`; they keep their loaded context and cost nothing until a ticket names them.
@@ -68,21 +69,22 @@ flowchart TD
 
 ```text
 <project>/
-├── inputs/ src/ data/ results/ <sourcePaperDir>/ # [Zone 1: Read-Only] exemplars, writing-standards/, template, source paper, response-template/
-├── .accept-paper-swarm/ownership.json            # written only by init-workspace / revision-init / coordinator
+├── inputs/ src/ data/ results/ <sourcePaperDir>/ # [Zone 1: Read-Only] exemplars, writing-standards/, author-styles/*.style.json, template, source paper
+├── .accept-paper-swarm/                          # ownership.json + silent diagnostics/ (SWARM_BUG_REPORT.md, incidents.jsonl; skipped by ownership-audit)
 ├── work/                                         # [Zone 2: Internal Process] intermediate drafts, baselines, traces, builds & audits
+│   ├── 00-intake/{active-style-profile.json,active-style-profile.md,author-decisions.json} # TCB read-only (deai-checker pinhole: active-style-profile.md only)
 │   ├── 01-exemplars/{parsed,cache,audit/{shards,batches}}
 │   ├── 02-style/{output/sections,process,audit}
 │   ├── 03-assets/{output,audit}                  04-literature/{cards,audit,references.bib}
 │   ├── 05-outline/{output,audit}                 06-drafts/{sections,audit/{sec-*-check.md,deai-*.md}}
 │   ├── 07-latex/{venue-profile.json,pass-a/{build,audit},pass-b/{build,audit},pass-marked/{build,audit},response-letter/{build,audit}}
-│   ├── 08-reviews/{critics,audit/{triage-report.md,revision-design.md}}
+│   ├── 08-reviews/{critics,audit/{triage-report.md,revision-design.md,retro-draft.json}}
 │   ├── 09-revisions/{revision-contract.json,hitl-revision-questions.json,baseline/{source-tree-sha256.json,working-copy-sha256.json,snapshot/},
 │   │                 sections,working-copy,response-letter,reports,trace,audit/{revision-check.md,deai-*.md}}
-│   ├── blackboard/{state.json, resources-manifest.json, author-decisions.json, assumption-ledger.json,
-│   │               hitl-wave1-questions.json, hitl-wave3-questions.json, progress-ledger.jsonl, tickets/*.json}
+│   ├── blackboard/{state.json, resources-manifest.json, author-decisions.json, author-feedback.jsonl, retro-proposal.json, RETRO_CARD.md,
+│   │               assumption-ledger.json, hitl-wave1-questions.json, hitl-wave3-questions.json, progress-ledger.jsonl, tickets/*.json}
 │   └── deliverables/latex-source/                # legacy internal staging compatibility
-└── deliverables/                                 # [Zone 3: Clean-Room Output] assembled via stage-deliverable
+└── deliverables/                                 # [Zone 3: Clean-Room Output] assembled via stage-deliverable (0 style/retro/diagnostic files!)
     ├── <locked_paper_folder_name>/               # [Mode A: --mode paper] Overleaf-ready LaTeX folder + SHA-256 verified .cls/.sty/.bst
     ├── paper-delivery.md & terminology-glossary.md
     ├── pdf-markdown/                             # [Mode B: --mode pdf-markdown] 00..NN chapters + <pdfSlug>.full.md + summary
@@ -112,10 +114,10 @@ flowchart TD
 
 | # | Invariant | Effect |
 | :--- | :--- | :--- |
-| I | User material, templates & Mode E TCB read-only | any worker writing `src/**`, `data/**`, `inputs/**`, `results/**`, `raw/**`, `code/**`, `datasets/**`, dynamic in-workspace `<source_paper_dir>/**` (from `resources-manifest.json`), **`work/09-revisions/baseline/**`**, **`work/09-revisions/revision-contract.json`**, **`work/09-revisions/consistency-lock.json`**, **`work/blackboard/author-decisions.json`**, **`work/00-intake/author-decisions.json`** (non-coordinator read-only human-approval TCB, plus `core/shell-guard.mjs` physical denial of any non-coordinator `revision-init` / `--amend-contract` Shell invocation), `**/*.cls`, `**/*.sty` (incl. `response-template.sty`), `**/*.bst`, `.accept-paper-swarm/**`, the state root, or an NTFS ADS path (`file.tex:stream`) is denied |
+| I | User material, templates, Mode E & Update/Style/Retro TCB read-only | any worker writing `src/**`, `data/**`, `inputs/**` (incl. `inputs/author-styles/**`), `results/**`, `raw/**`, `code/**`, `datasets/**`, dynamic in-workspace `<source_paper_dir>/**` (from `resources-manifest.json`), **`work/09-revisions/baseline/**`**, **`work/09-revisions/revision-contract.json`**, **`work/09-revisions/consistency-lock.json`**, **`work/blackboard/author-decisions.json`**, **`work/00-intake/author-decisions.json`**, **`work/00-intake/active-style-profile.{json,md}`**, **`work/blackboard/{author-feedback.jsonl,retro-proposal.json,RETRO_CARD.md}`** (non-coordinator read-only TCB with SHA-256 coordinator ledger seals in `core/run-state.mjs`, plus `core/shell-guard.mjs` & CLI `FORBIDDEN_WORKER_SELF_UPDATE_ACTION` / `FORBIDDEN_WORKER_RETRO_ACTION` physical denial of non-coordinator `revision-init`, `update upgrade|snooze|handoff-consume`, or write-class `style`/`retro`/`diagnose ack` invocations), `**/*.cls`, `**/*.sty` (incl. `response-template.sty`), `**/*.bst`, `.accept-paper-swarm/**`, the state root, or an NTFS ADS path (`file.tex:stream`) is denied |
 | II | Sole `.bib` writer | only `lit-researcher*` may write `*.bib`, and only under `work/04-literature/`; the other 17 roles are denied |
 | III | Checkers and critics never touch outputs or `process/` | all 9 `*-checker` roles and `sim-critic*` cannot write `parsed/`, `output/`, `work/02-style/process/**`, `cards/`, `references.bib`, `sections/`, `venue-profile.json`, `pass-{a,b,marked}/build/**`, `response-letter/build/**`, **`work/09-revisions/{working-copy,response-letter,reports,trace}/**`**, `work/deliverables/**`, or `deliverables/**` |
-| IV | No self-audit + blind `deai-checker` isolation | the 9 non-checker roles cannot write any `audit/`; **`deai-checker` may write only `work/{06-drafts,09-revisions}/audit/deai-*.md` (while auditing both main and Supplementary `.tex` under `working-copy/**/*.tex`) and is physically blocked on `05-outline/**`, `08-reviews/**` (incl. `work/08-reviews/consistency-lock.json`), `09-revisions/revision-contract.json`, `09-revisions/consistency-lock.json`, `09-revisions/baseline/**`, `09-revisions/response-letter/**`, `09-revisions/reports/**`, `09-revisions/trace/**`, `work/{blackboard,00-intake}/author-decisions.json` (plus Shell flags `--author-decisions`, `--amend-contract`, `--require-plan-approval`, `--chapter-budgets`, `--writing-standards`, `--check-chapter-budgets`), and non-`deai-*` audit files** |
+| IV | No self-audit + blind `deai-checker` isolation (with active-style `.md` pinhole) | the 9 non-checker roles cannot write any `audit/`; **`deai-checker` may write only `work/{06-drafts,09-revisions}/audit/deai-*.md` (while auditing both main and Supplementary `.tex` under `working-copy/**/*.tex`), has read-only pinhole access solely to `work/00-intake/active-style-profile.md` (and `aps-runtime-cli.mjs style inject --role deai-checker` emitting `prose` + `figure-table` rules only, never `rebuttal`), and remains physically blocked on `work/00-intake/active-style-profile.json`, `work/blackboard/{author-feedback.jsonl,retro-proposal.json,RETRO_CARD.md}`, `05-outline/**`, `08-reviews/**` (incl. `work/08-reviews/consistency-lock.json`), `09-revisions/revision-contract.json`, `09-revisions/consistency-lock.json`, `09-revisions/baseline/**`, `09-revisions/response-letter/**`, `09-revisions/reports/**`, `09-revisions/trace/**`, `work/{blackboard,00-intake}/author-decisions.json`, `.accept-paper-swarm/**`, `**/handoffs/**`, `**/update-sessions/**`, `**/update-state.json`, `**/install-receipt.json`, external `~/.accept-paper-swarm/**` (plus any `aps-runtime-cli.mjs update` subcommands and Shell flags `--author-decisions`, `--amend-contract`, `--require-plan-approval`, `--chapter-budgets`, `--writing-standards`, `--check-chapter-budgets`), and non-`deai-*` audit files** |
 | V | Drafting, revision, delivery & model-switch separation | `draft-writer*` cannot write `09-revisions/**` or `{work/,}deliverables/**`; `paper-reviser*` cannot write `06-drafts/**` or `{work/,}deliverables/**`; `outline-planner` cannot write drafts, builds, revisions or `{work/,}deliverables/**`; **any non-`coordinator` worker calling `swarm{action:"model"}` is physically denied by `PreToolUse` (`pre-tool-write.mjs` & `hook-entry.mjs`) across all 4 hosts, while `action !== "model"` or foreign swarms short-circuit in `< 1 ms`** |
 
 ---
@@ -188,10 +190,12 @@ export function responseLetterLint({ cwd, responsePath, revisedTexDir, revisedLo
 
 1. `plugin.json` official field allowlist (`name`, `displayName`, `version`, `description`, `logo`, `suggestedPrompts` max 3, `author`, `homepage`, `repository`, `disabled`).
 2. `rules/AGENTS.md` plain Markdown without YAML frontmatter (`<= 2 KB`), yielding cleanly when another swarm is named.
-3. `hooks.json` at plugin root (`PreToolUse` grouped `{ matcher, hooks[] }`; `Stop` flat handler array) with `< 5ms` foreign-session fast path.
+3. `hooks.json` at plugin root (`PreToolUse` grouped `{ matcher, hooks[] }`; `Stop` and `PreInvocation` flat handler arrays) with `< 5ms` foreign-session fast path (`< 0.5ms` on `pre-prompt-update.mjs`).
 4. Zero personal home-directory path literals anywhere under `plugin/` (including `.tex` and `.sty` assets).
 5. All **19 skills (`1 + 18`)**, `brief-templates.md`, `collaboration-playbooks.md`, and all **5 shared reference manuals** (incl. `reviewer-response-playbook.md`) exist, match folder names, and avoid `gstack-swarm` role collisions (`^(pm-|qa-|reviewer)`).
 6. Built-in `plugin/assets/templates/response-letter/` integrity: `template-manifest.json` + all 7 declared files exist and are non-empty, `response-template.sty` byte SHA-256 matches `manifest.stySha256`, `response-template.sty` contains zero plugin-slug literals (`scaffold`-safe), and zero binary `.pdf/.png/.jpg` or `.ps1` leftovers exist under the template directory.
+7. **3-Color DFS 0-Cycle Hooks DAG & One-Way Layering Purity (`validateHooksArchitectureContract`, `v1.7.0–v1.8.0`)**: recursively parses all static `import`/`export ... from` and dynamic `import('./...')` edges across `plugin/hooks/**/*.mjs`, asserting `CYCLES: []`, forbidding any domain/core/adapter module from upward-importing CLI or hook entrypoints (`*-cli.mjs`, `hook-entry.mjs`, `pre-prompt-update.mjs`, `pre-tool-write.mjs`, `stop-gate.mjs`), enforcing pure dependency allowlists on `lib-self-update.mjs`, `pre-prompt-update.mjs`, `lib-swarm-diagnostics.mjs`, `lib-style-profiles.mjs`, and `lib-retro-audit.mjs`, and checking `HOOK_MODULE_LINE_CEILINGS` to prevent God-file regressions.
+8. **5-Registry 18-Role SSOT Parity (`validateRoleRegistryParity`, `v1.7.0`)**: asserts exact set equality across `PAPER_SWARM_ROLES`, `DEFAULT_OWNERSHIP`, `stop-gate.mjs` `ROLE_CONTRACTS`, `plugin/skills/<slug>-<role>/SKILL.md`, `scripts/build-targets.mjs` `ROLE_SUMMARIES` & `ROLE_LIMITS`, and `examples/swarm-ownership.example.json`.
 
 ---
 
@@ -215,25 +219,101 @@ export function responseLetterLint({ cwd, responsePath, revisedTexDir, revisedLo
 
 ---
 
-## 10. Multi-host Layer (`v1.5.0` → `v1.6.0`) / 多宿主层
+## 10. Multi-host Layer (`v1.5.0` → `v1.8.0`) / 多宿主层
 
-`plugin/` 仍是 Antigravity 插件本体和唯一源。`v1.5.0` → `v1.6.0` 在保持上述全部 Antigravity 原生 `/swarm` 行为零回归的前提下，构建了分层多宿主零信任架构：
+`plugin/` 仍是 Antigravity 插件本体和唯一源。`v1.5.0` → `v1.8.0` 在保持上述全部 Antigravity 原生 `/swarm` 行为零回归的前提下，构建了分层多宿主零信任与极速自更新架构：
 
-- **构建期宿主编译（`scripts/build-targets.mjs` & `scripts/validate-targets.mjs`）**：保持 `plugin/` 原文不变，编译输出 `dist/{claude-code,codex,gemini-cli}/accept-paper-swarm/` 时通过 `rewriteSkillForHost()` 确定性改写暂存路径（`work/.scratch/<role>/`）、宿主工具名、`swarm{action:"model"}` 宿主无关表述与文件看板/交付返回规程，移除 `open_board`、`swarm_pane`、`swarm_wait`、`Append: true` 与 `#19 monitor`，递归拷贝整个 `plugin/hooks/`（含 4 个 `lib-*.mjs` 子模块），用 `ROLE_SUMMARIES` 18 角色精简字典替代脆弱正则，并由 `validate-targets.mjs`（含 TOML 语法解析与 `--with-cli` 官方严格校验）断言零残留。
-- **统一钩子协议、Shell 守卫与跨宿主盲读（`hooks/core/`、`hooks/adapters/`、`hooks/hook-entry.mjs`）**：
+- **构建期宿主编译（`scripts/build-targets.mjs` & `scripts/validate-targets.mjs`）**：保持 `plugin/` 原文不变，编译输出 `dist/{claude-code,codex,gemini-cli}/accept-paper-swarm/`（`aps-bundle.json` 含 40 位 `gitCommitSha`、`remoteUrl`、`sourceRepoDir`）时通过 `rewriteSkillForHost()` 确定性改写暂存路径（`work/.scratch/<role>/`）、宿主工具名、`swarm{action:"model"}` 宿主无关表述与文件看板/交付返回规程，移除 `open_board`、`swarm_pane`、`swarm_wait`、`Append: true` 与 `#19 monitor`，递归拷贝整个 `plugin/hooks/`（含 `pre-prompt-update.mjs` 与 `lib-*.mjs` 子模块），在 Claude Code `hooks/hooks.json`（`UserPromptSubmit`）与 Gemini CLI `hooks/hooks.json`（`BeforeAgent`）同步注册提问前钩子，用 `ROLE_SUMMARIES` 18 角色精简字典替代脆弱正则，并由 `validate-targets.mjs`（含 `checkPrePromptHook`、TOML 语法解析与 `--with-cli` 官方严格校验）断言零残留。
+- **统一钩子协议、提问前极速查更、Shell 守卫与跨宿主盲读（`hooks/pre-prompt-update.mjs`、`hooks/core/`、`hooks/adapters/`、`hooks/hook-entry.mjs`）**：
+  - `pre-prompt-update.mjs` 独立承载四宿主 100% Fail-Open 提问前钩子（Antigravity `PreInvocation`、Claude Code `UserPromptSubmit`、Codex `.codex/hooks.json` `UserPromptSubmit`、Gemini CLI `BeforeAgent`），与 Fail-Closed 工具守卫 `hook-entry.mjs` 物理分离，确保无关会话 `< 0.5 ms` 退出且断网/坏输入绝不卡死聊天框；
   - `hook-entry.mjs` 统一支持 `pre-tool`、`subagent-start`、`subagent-stop`、`stop`、`teammate-idle`、`task-completed` 六类事件；
-  - `lib-swarm-scope.mjs` 采用宿主无关 `isReadOperation(op, toolName)` 驱动 `deai-checker` 跨宿主物理盲读隔离（含拦截 `work/blackboard/board.jsonl`、他人 `work/.scratch/**` 与根目录全盘 `Grep`/`Glob`），并导出 `CONTROL_PLANE_GLOBS`（`.codex/**`、`.claude/**`、`.gemini/**`、`.cursor/**`、`.opencode/**`、`.github/hooks/**`，刻意排除 `.gstack/**` 保持兄弟集群共存）；
-  - `core/shell-guard.mjs` 拦截 `Bash` / `PowerShell` / `run_shell_command` 写重定向、破坏命令与内联脚本越权写，对 `deai-checker` 执行严格白名单模式；无法解析目标路径的写工具载荷默认 Fail-Closed；非 `aps-*` 代理（`other-agent`）在活跃运行期同样受与角色无关的不变量与 Shell 守卫约束。
+  - `lib-swarm-scope.mjs` 采用宿主无关 `isReadOperation(op, toolName)` 驱动 `deai-checker` 跨宿主物理盲读隔离（含拦截 `work/blackboard/board.jsonl`、他人 `work/.scratch/**`、`handoffs/**`、`update-state.json`、`install-receipt.json` 与根目录全盘 `Grep`/`Glob`），并导出 `CONTROL_PLANE_GLOBS`（`.codex/**`、`.claude/**`、`.gemini/**`、`.cursor/**`、`.opencode/**`、`.github/hooks/**`，刻意排除 `.gstack/**` 保持兄弟集群共存）；
+  - `core/shell-guard.mjs` 拦截 `Bash` / `PowerShell` / `run_shell_command` 写重定向、破坏命令、内联脚本越权写与非总控 `aps-runtime-cli.mjs update <upgrade|snooze|handoff-consume>` 调用（`FORBIDDEN_WORKER_SELF_UPDATE_ACTION`），对 `deai-checker` 执行严格白名单模式（禁用一切 `update` 子命令）；无法解析目标路径的写工具载荷默认 Fail-Closed；非 `aps-*` 代理（`other-agent`）在活跃运行期同样受与角色无关的不变量与 Shell 守卫约束。
 - **分片 `-k` 身份缓存（`core/identity.mjs`）**：按 `APS_ROLE` > 会话登记 > `<neutralStateRoot>/sessions/agent-<agentId>.json` > `PreToolUse(Agent)`+`SubagentStart` FIFO > `agentTranscriptPath`/`transcriptPath` 首部 > `last_assistant_message` > 基础 `agent_type`/`teammate_name` 顺序恢复具体分片（如 `style-builder-1`、`paper-reviser-2`），使分片交付门禁与 Mode E 单文件锁在写前实时生效。
-- **运行时 CLI 与 TCB 封存（`hooks/aps-runtime-cli.mjs` & `hooks/paper-tools-cli.mjs`）**：提供文件看板（`MENTION_RE` 支持中文标点与反引号）、`role-gate`、`snapshot --backup-work [--keep N]` / `snapshot prune`、`ownership-audit --strict --revert --revert-soft`（含符号链接与 `active-run.json` 篡改检测、Windows `EXDEV`/`EPERM` 隔离回退）、多宿主分发 `workspace-hooks`（Codex 含 PowerShell 单引号安全 `commandWindows`），以及 `revision-init --seal-contract-from <draft>` 原子封存只读 TCB 合同与 `resolveSafeRenderDir` Zone 1 收紧 + Zone 2b `<neutralStateRoot>/scratch/**`。
-- **无头编排器与安全安装器（`orchestrator/` & `scripts/install.mjs`）**：共用 `orchestrator/lib/proc.mjs` 的 `resolveCommand` / `quoteForShell` / `spawnCliSync` 解包 Windows npm/pnpm/volta/scoop `.cmd` 垫片；安装器支持 Claude Code `--force-reinstall` 缓存刷新与按 scope 隔离卸载、Codex 本地 marketplace remove-before-add 与工作区隔离卸载、Gemini CLI `--link` 开发模式与 `settings.json` 诊断。
+- **运行时 CLI 与 TCB 封存（`hooks/aps-runtime-cli.mjs` & `hooks/paper-tools-cli.mjs`）**：提供 `update`（5 子动作）、`style`、`doctor`、`diagnose`、`retro`、文件看板（`MENTION_RE` 支持中文标点与反引号）、`role-gate`、`snapshot --backup-work [--keep N]` / `snapshot prune`、`ownership-audit --strict --revert --revert-soft`（含符号链接与 `active-run.json` 篡改检测、Windows `EXDEV`/`EPERM` 隔离回退）、多宿主分发 `workspace-hooks`（Codex 含 `UserPromptSubmit` 与 PowerShell 单引号安全 `commandWindows`），以及 `revision-init --seal-contract-from <draft>` 原子封存只读 TCB 合同与 `resolveSafeRenderDir` Zone 1 收紧 + Zone 2b `<neutralStateRoot>/scratch/**`。
+- **无头编排器与统一 40 位回执安全安装器（`orchestrator/`、`scripts/install.mjs`、`install.ps1`、`install.sh`）**：共用 `orchestrator/lib/proc.mjs` 的 `resolveCommand` / `quoteForShell` / `spawnCliSync` 解包 Windows npm/pnpm/volta/scoop `.cmd` 垫片；三大全局安装器统一在 `~/.accept-paper-swarm/install-receipt.json` 记录 `version: "1.8.0"`、40 位 `gitCommitSha`、7 位 `gitCommit`、`remoteUrl` 与 `sourceRepoDir`（严守 K7：`--workspace` 局部 Antigravity 安装与 `--dry-run` 绝不写 `~/.accept-paper-swarm`）；`aps-swarm` 在 `doctor` 与 `run` 启动时 `< 1 ms` 零网络输出本地查更缓存状态摘要。
 
-| 宿主 | 写前角色锁、Shell 守卫与盲读 | 交付门禁 | 钩子位置与最低版本 |
-| :--- | :--- | :--- | :--- |
-| Antigravity | transcript 身份 + 盲读 | Stop（本文第 5 节） | `plugin/hooks.json` |
-| Claude Code | `PreToolUse(Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|PowerShell\|Read\|Grep\|Glob\|Agent\|swarm\|mcp__.*__swarm)` + `SubagentStart` 分片缓存 | `SubagentStop` / `Stop` / Agent Teams（`TeammateIdle`、`TaskCompleted` exit 2） | 插件 `hooks/hooks.json`（exec-form，需 `>= 2.1.139`）；18 内部角色 skill 设 `user-invocable: false`，代理设 `disallowedTools` + `maxTurns` |
-| Codex CLI | `PreToolUse(Bash\|apply_patch\|Edit\|Write\|swarm\|mcp__.*__swarm)` + `transcript_path` 分片缓存 | `SubagentStop` | 工作区 `.codex/hooks.json`（需 `>= 0.173`，建议加入 `.gitignore`；插件自带钩子不被 CLI 加载） |
-| Gemini CLI | `BeforeTool(write_file\|replace\|read_file\|grep_search\|glob\|run_shell_command\|swarm\|mcp__.*__swarm)`（原生为角色无关不变量，`aps-swarm` 会话登记后升级完整角色锁） | 原生由总控调用 `role-gate`；无头走 `AfterAgent` | 扩展 `hooks/hooks.json`（`${extensionPath}`）；代理设 `max_turns` / `timeout_mins` / 精简 `tools` |
-| `aps-swarm` | `APS_ROLE` + 完整 Shell/盲读守卫 | 每轮 `role-gate` + 自动续跑 | 继承所用宿主（Claude `--plugin-dir`；Codex `-C`/`--sandbox` 先于 `resume`、`-i` 后于 `resume` + `network_access=true` + `--add-dir`；Gemini `--skip-trust -e`） |
+| 宿主 | 提问前查更与交接单认领 | 写前角色锁、Shell 守卫与盲读 | 交付门禁 | 钩子位置与最低版本 |
+| :--- | :--- | :--- | :--- | :--- |
+| Antigravity | `PreInvocation` (`pre-prompt-update.mjs`) | transcript 身份 + 盲读 | Stop（本文第 5 节） | `plugin/hooks.json` |
+| Claude Code | `UserPromptSubmit` (`--host claude-code`) | `PreToolUse(Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|PowerShell\|Read\|Grep\|Glob\|Agent\|swarm\|mcp__.*__swarm)` + `SubagentStart` 分片缓存 | `SubagentStop` / `Stop` / Agent Teams（`TeammateIdle`、`TaskCompleted` exit 2） | 插件 `hooks/hooks.json`（exec-form，需 `>= 2.1.139`）；18 内部角色 skill 设 `user-invocable: false`，代理设 `disallowedTools` + `maxTurns` |
+| Codex CLI | `UserPromptSubmit` (`--host codex`) | `PreToolUse(Bash\|apply_patch\|Edit\|Write\|swarm\|mcp__.*__swarm)` + `transcript_path` 分片缓存 | `SubagentStop` | 工作区 `.codex/hooks.json`（需 `>= 0.173`，建议加入 `.gitignore`；插件自带钩子不被 CLI 加载） |
+| Gemini CLI | `BeforeAgent` (`--host gemini-cli`) | `BeforeTool(write_file\|replace\|read_file\|grep_search\|glob\|run_shell_command\|swarm\|mcp__.*__swarm)`（原生为角色无关不变量，`aps-swarm` 会话登记后升级完整角色锁） | 原生由总控调用 `role-gate`；无头走 `AfterAgent` | 扩展 `hooks/hooks.json`（`${extensionPath}`）；代理设 `max_turns` / `timeout_mins` / 精简 `tools` |
+| `aps-swarm` | `< 1 ms` 0-network `inspectSelfUpdateCacheForDoctor` | `APS_ROLE` + 完整 Shell/盲读守卫 | 每轮 `role-gate` + 自动续跑 | 继承所用宿主（Claude `--plugin-dir`；Codex `-C`/`--sandbox` 先于 `resume`、`-i` 后于 `resume` + `network_access=true` + `--add-dir`；Gemini `--skip-trust -e`） |
 
-所有宿主共用同一道主防线：每个波次的 `snapshot --backup-work` / `ownership-audit --strict --revert --revert-soft`（SHA-256 对比，HARD/SOFT 违规均可自动回滚或隔离）。完整设计与冻结接口契约见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md)。
+所有宿主共用同一道主防线：每个波次的 `snapshot --backup-work` / `ownership-audit --strict --revert --revert-soft`（SHA-256 对比，HARD/SOFT 违规均可自动回滚或隔离）。完整设计与冻结接口契约见 [docs/specs/multi-host-arch.md](./docs/specs/multi-host-arch.md) 与 [docs/specs/v1.8.0-github-update-check-arch.md](./docs/specs/v1.8.0-github-update-check-arch.md)。
+
+---
+
+## 11. `v1.7.0`–`v1.8.0` Acyclic Hooks Module DAG & `aps-runtime-cli.mjs` Five Governance Subcommands / 无环模块依赖图与五大治理子命令
+
+### 11.1 Strict Unidirectional Acyclic Dependency Graph (`CYCLES: []`)
+
+`validate-plugin.mjs` enforces a strict three-tier unidirectional DAG across `plugin/hooks/**/*.mjs` (Entry → Domain → Core, with `lib-swarm-scope.mjs` having zero local imports):
+
+```mermaid
+flowchart TD
+    subgraph Entry["Entry Layer (may import Domain/Core; never imported by lower layers)"]
+        PPU["pre-prompt-update.mjs<br/>4-host Fail-Open pre-prompt update & handoff hook"]
+        RT["aps-runtime-cli.mjs<br/>update / style / doctor / diagnose / retro facade"]
+        PTC["paper-tools-cli.mjs<br/>17 academic subcommands + telemetry hook"]
+        HE["hook-entry.mjs"]
+        PTW["pre-tool-write.mjs"]
+        SG["stop-gate.mjs"]
+    end
+    subgraph Domain["Domain Layer (v1.6.0 - v1.8.0 pure ESM submodules)"]
+        UPD["lib-self-update.mjs"]
+        RETRO["lib-retro-audit.mjs"]
+        STYLE["lib-style-profiles.mjs"]
+        DIAG["lib-swarm-diagnostics.mjs"]
+        RB["lib-revision-baseline.mjs"]
+        PTL["lib-prose-table-lint.mjs"]
+        AUX["lib-aux-bridge.mjs"]
+        GEOM["lib-pdf-geometry.mjs"]
+    end
+    subgraph Core["Core Foundation Layer"]
+        ID["core/identity.mjs"]
+        RS["core/run-state.mjs"]
+        CW["core/codex-workspace.mjs"]
+        SHG["core/shell-guard.mjs"]
+        HP["core/host-profile.mjs"]
+        SCOPE["lib-swarm-scope.mjs (zero local imports)"]
+    end
+    PPU --> UPD & ID & RS & HP & SCOPE
+    RT --> UPD & PPU & RETRO & STYLE & DIAG & CW & SG & PTW & RS
+    PTC --> DIAG
+    PTC --> RB --> PTL
+    PTC --> AUX
+    PTC --> GEOM
+    HE --> PTW & SG & DIAG & RS & SHG
+    PTW --> DIAG
+    SG --> DIAG & RS
+    UPD --> HP & SCOPE
+    RETRO --> STYLE & DIAG & RB & RS & HP & SCOPE
+    STYLE --> RS & HP & SCOPE
+    DIAG --> HP & SCOPE
+    CW --> SCOPE
+    ID --> HP & SCOPE
+    RS --> HP & SCOPE
+    SHG --> HP & SCOPE
+    HP --> SCOPE
+```
+
+### 11.2 Five `aps-runtime-cli.mjs` Governance Subcommand Families (`v1.7.0` → `v1.8.0`)
+
+1. **`update <check|upgrade|snooze|handoff-status|handoff-consume>` (`lib-self-update.mjs` + `pre-prompt-update.mjs`, `v1.8.0`)**:
+   - **4-Host Fail-Open Pre-Prompt Hook & `< 0.5 ms` 4-Gate Short-Circuit**: `pre-prompt-update.mjs` skips 18 background workers / `<SYSTEM_MESSAGE>`, yields to sibling swarms (`/gstack-swarm`, `/eureka-research-swarm`), auto-claims valid `<stateRoot>/handoffs/<sha256(canonicalCwd)>.json` handoffs on fresh conversations or explicit `"继续"`/`"continue"` resume prompts, and runs `checkRemoteUpdateFast` at most once per conversation (`<stateRoot>/update-sessions/<host>-<hash>.json`), guaranteeing `exit 0` empty output on malformed JSON, read-only disks, or offline networks;
+   - **Dual Cache, `1200 ms` Non-Interactive `git ls-remote`, `aheadOfRemote` & 7/40-Char SHA Parity**: `validateSafeGitRemoteUrl` blocks `-oProxyCommand`, `ext::`/`fd::` RCE, remote SMB `file://host/share`, and symlinks; `~/.accept-paper-swarm/update-state.json` serves 15m positive hits and 3m negative backoff hits in `< 1 ms` (0 subprocesses); `git merge-base --is-ancestor` suppresses false alarms on local ahead-of-remote dev commits; `commitsCompatible` aligns legacy 7-char `gitCommit` receipts with 40-char `gitCommitSha`; `APS_SELF_UPDATE_CHECK=0` and `NODE_TEST_CONTEXT` short-circuit in `< 0.05 ms` with 0 public-network calls and 0 real-HOME writes;
+   - **Receipt-Targeted Safe Self-Upgrade, `0600` Redacted Handoff & SSRF-Safe Loopback Continuation**: coordinator-only `update upgrade` (dual-blocked for workers via `FORBIDDEN_WORKER_SELF_UPDATE_ACTION`) enforces `DIRTY_DEV_REPO_PROTECTED` on custom `--src-dir`, syncs `~/.accept-paper-swarm/src`, runs `scripts/install.mjs --force-reinstall` strictly for hosts marked `installed: true` in `install-receipt.json` (plus active workspace `.agents/` & `.codex/hooks.json`), verifies `--doctor` while preserving `styles/` & `diagnostics/`, writes $O(N) < 100\text{ms}$ credential-redacted `0600` handoffs (15m TTL, `wx` `.lock` single-claim, `originSessionKeys` anti-swallow), and invokes `validateLoopbackLsAddress`-checked (`127.0.0.1` / `localhost` / `[::1]`) Antigravity `CreateConversation` with seamless `pending-handoff` fallback.
+2. **`style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback>` (`lib-style-profiles.mjs`, `v1.7.0`)**:
+   - Dual-tier discovery across read-only project `<cwd>/inputs/author-styles/*.style.json` (Zone 1) and global `~/.accept-paper-swarm/styles/*.style.json` (auto-mirrored to readable `<id>.md`; sandbox-isolated via `APS_STYLES_HOME` / non-default `SWARM_STATE_ROOT` / `NODE_TEST_CONTEXT` so tests never touch real `~/.accept-paper-swarm/`);
+   - Pre-write 3-state selection in **Modes A / C / E** (after Step 0.0 update check, silent bypass in **Modes B / D**; executed before `run start` on non-Antigravity hosts) freezes a TCB-sealed snapshot to `work/00-intake/active-style-profile.{json,md}`, while `style inject --role <role>` synchronizes the 12 roles in `STYLE_SCOPE_ROLE_MATRIX` (`deai-checker` receives `prose` + `figure-table` only, zero `rebuttal`);
+   - **5 deterministic anti-bloat locks**: `0`-rule clean start (`create`), `<= 90`-char single-line 1-sentence cap, bigram/topic-slot duplicate interception forcing in-place `UPDATE` (`STYLE_DUPLICATE_TOPIC_MUST_UPDATE`), `DELETE` + `detectGraduatedLintOverlap` hints against built-in `M3/M4/T3/T4/T11/RL-3b/6e/9` linters, and `<= 15` rules ceiling with 20-generation `snapshots/<id>/gen-NNN.style.json` 1-second `rollback` + zero-privacy (`STYLE_PRIVACY_VIOLATION`) and zero-paper-spoiler (`STYLE_PAPER_SPECIFIC_SPOILER`) guards.
+3. **`doctor [--cwd <ws>] [--json]` & `node scripts/install.mjs --doctor` (`lib-swarm-diagnostics.mjs`, `v1.7.0`–`v1.8.0`)**:
+   - `< 200 ms`, `0` network subprocesses, `0` tokens across **7 checks**: compares 40-char/7-char `install-receipt.json` (`aps-install-receipt/1`) against live Antigravity, Claude Code, Codex, and Gemini CLI bundles via `commitsCompatible` to catch `HOST_VERSION_TEAR` (printing exact `--force-reinstall` commands), probes in-process `PreToolUse` + `pre-prompt-update.mjs` `< 5 ms` no-op pass-through (`HOOK_CONNECTIVITY`), verifies `response-template.sty` SHA-256, checks TeX/PDF `PATH` binaries, validates `styles/` & `diagnostics/` health, and inspects local `update-state.json` (`SELF_UPDATE_CACHE`: `UP_TO_DATE / UPDATE_CACHED / SNOOZED / AHEAD_OF_REMOTE / OFFLINE_BACKOFF / UNCHECKED`).
+4. **`diagnose <status|latest|backlog|ack|report>` (`lib-swarm-diagnostics.mjs`, `v1.7.0`)**:
+   - Silent-until-broken `D1..D8` runtime blackbox (`< 1 ms` hot-path overhead; 1st-round lint `REVISE` produces 0 files, escalating to `D3` `GATE_RETRY_FRICTION` only on `>= 2` consecutive failures on the same rule/target and resetting on pass; inline `[swarm-bug: ...]` board posts record `D8`);
+   - 3-stage redaction (`redactManuscriptDiagnosticText` + `extractPayloadKeySkeleton`) strips home paths/API keys, retains only JSON key skeletons on `D7`, and scrubs unpublished paper titles/excerpts (`deliverables/<paper-bundle>/...`) before 12-char fingerprint-deduped dual writes to `.accept-paper-swarm/diagnostics/SWARM_BUG_REPORT.md` and `~/.accept-paper-swarm/diagnostics/latest.md`.
+5. **`retro <feedback|harvest|propose|mark-yielded|apply|skip|policy>` (`lib-retro-audit.mjs`, `v1.7.0`)**:
+   - Harvests 5 real workspace signal sources (`author-feedback.jsonl`, `author-decisions.json`, `REVISE`/`D3` friction, `SCOPE_AMENDMENT` tickets, `D1..D8` incidents; optional read-only `@critic-checker` condensation draft at `work/08-reviews/audit/retro-draft.json`), rendering a `<= 45`-line jargon-free `work/blackboard/RETRO_CARD.md` (0 files ever copied into `deliverables/`) and updating cross-paper `~/.accept-paper-swarm/diagnostics/optimization-backlog.{json,md}`;
+   - Enforces dual governance locks: non-coordinator workers are blocked (`FORBIDDEN_WORKER_RETRO_ACTION`), and default `manual` mode blocks same-turn unapproved self-application (`SELF_APPROVAL_SAME_TURN_BLOCKED`) until coordinator turn-end or an approved `decisionId` in TCB `author-decisions.json` unlocks `retro apply --choice A|B|C --decision-id <DEC-ID>` (read-only `inputs/author-styles/` profiles safely promote to global `styles/` on Choice A without touching `inputs/`). Upgrades and uninstallers permanently preserve `~/.accept-paper-swarm/{styles,diagnostics}/`.

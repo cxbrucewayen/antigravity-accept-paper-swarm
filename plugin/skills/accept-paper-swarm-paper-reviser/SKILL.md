@@ -22,6 +22,7 @@ description: >-
 >   4. **（Mode E 必读）** `../accept-paper-swarm/references/reviewer-response-playbook.md`（`main.aux` 真编号桥接、禁句内 `...` 涂抹、零本地文件名/裸 BibKey/生硬拒引词，以及**海量清单审稿**与**强引无关文献**两套高情商话术模板）。
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" ...`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守铁律（`prose` / `figure-table` / `structure-rigor` / `rebuttal`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，必须在双层范围锁与出厂学术底线之上同步在正附精修与审稿回信中落实激活风格规则（严禁写 TCB 风格/复盘账本）。
 
 ## 1. 输入（按章最小挂载）与独占输出
 

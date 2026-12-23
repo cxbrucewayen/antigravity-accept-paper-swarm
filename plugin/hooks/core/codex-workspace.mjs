@@ -18,6 +18,7 @@ export const CODEX_HOOK_MARKER = 'accept-paper-swarm guard';
 
 const EVENTS = Object.freeze([
   ['PreToolUse', 'pre-tool', 'Bash|apply_patch|Edit|Write|swarm|mcp__.*__swarm'],
+  ['UserPromptSubmit', null, null],
   ['SubagentStart', 'subagent-start', null],
   ['SubagentStop', 'subagent-stop', null],
   ['Stop', 'stop', null],
@@ -32,18 +33,34 @@ function psSingleQuote(value) {
   return `'${String(value).replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
 }
 
-function handler(hookEntryAbs, event, { pinNode = false, nodeBin = '' } = {}) {
-  const entry = path.resolve(hookEntryAbs).replace(/\\/g, '/');
-  const winNode = nodeBin
+function resolveWinNode(pinNode, nodeBin) {
+  return nodeBin
     ? `& ${psSingleQuote(nodeBin)}`
     : pinNode
       ? `& ${psSingleQuote(process.execPath)}`
       : 'node';
+}
+
+function handler(hookEntryAbs, event, { pinNode = false, nodeBin = '' } = {}) {
+  const entry = path.resolve(hookEntryAbs).replace(/\\/g, '/');
+  const winNode = resolveWinNode(pinNode, nodeBin);
   return {
     type: 'command',
     command: `node "${entry}" --host codex --event ${event}`,
     commandWindows: `${winNode} ${psSingleQuote(entry)} --host codex --event ${event}`,
     timeout: 15,
+    statusMessage: CODEX_HOOK_MARKER,
+  };
+}
+
+function prePromptHandler(prePromptAbs, { pinNode = false, nodeBin = '' } = {}) {
+  const entry = path.resolve(prePromptAbs).replace(/\\/g, '/');
+  const winNode = resolveWinNode(pinNode, nodeBin);
+  return {
+    type: 'command',
+    command: `node "${entry}" --host codex`,
+    commandWindows: `${winNode} ${psSingleQuote(entry)} --host codex`,
+    timeout: 5,
     statusMessage: CODEX_HOOK_MARKER,
   };
 }
@@ -87,13 +104,18 @@ function stripOurs(doc) {
 }
 
 /** Merges our handlers into `<ws>/.codex/hooks.json` (idempotent). Returns `{ host, file, events, gitignoreHint }`. */
-export function installCodexWorkspaceHooks({ workspace, hookEntry, pinNode = false, nodeBin = '' }) {
+export function installCodexWorkspaceHooks({ workspace, hookEntry, prePromptEntry = '', pinNode = false, nodeBin = '' }) {
   if (!workspace) throw new Error('installCodexWorkspaceHooks: workspace is required');
   if (!hookEntry || !fs.existsSync(hookEntry)) throw new Error(`installCodexWorkspaceHooks: hook entry not found: ${hookEntry}`);
+  const resolvedPrePrompt = prePromptEntry
+    ? path.resolve(prePromptEntry)
+    : path.join(path.dirname(path.resolve(hookEntry)), 'pre-prompt-update.mjs');
   const file = codexWorkspaceHooksFile(workspace);
   const doc = stripOurs(readHooksFile(file));
   for (const [event, flag, matcher] of EVENTS) {
-    const h = handler(hookEntry, flag, { pinNode, nodeBin });
+    const h = flag === null
+      ? prePromptHandler(resolvedPrePrompt, { pinNode, nodeBin })
+      : handler(hookEntry, flag, { pinNode, nodeBin });
     const group = matcher ? { matcher, hooks: [h] } : { hooks: [h] };
     doc.hooks[event] = [...(Array.isArray(doc.hooks[event]) ? doc.hooks[event] : []), group];
   }

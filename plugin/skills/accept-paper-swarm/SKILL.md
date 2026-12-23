@@ -1,18 +1,20 @@
 ---
 name: accept-paper-swarm
 description: >-
-  Coordinator skill for the accept-paper-swarm clean-room academic swarm on Antigravity native /swarm (v1.6.0).
+  Coordinator skill for the accept-paper-swarm clean-room academic swarm on Antigravity native /swarm (v1.8.0).
   Use ONLY when /swarm is active and the user names accept-paper-swarm or requests one of its five clean-room academic
-  modes (Modes A-E): (A) full LaTeX paper writing from exemplar PDFs (or inputs/writing-standards/), code, experiment
-  results and literature under zero-clutter prose, single-sentence caption and clean-table gates; (B) batch 1:1
-  PDF-to-Markdown conversion with <=10-page sharded 300 DPI verification; (C) reusable per-chapter 0-7 writing-standard
-  pack distillation; (D) full-library 1:1 .bib + citation audit; or (E) Wave 0-4 strictly scoped post-review (review) or
-  advisor (normal) LaTeX revision with dual-layer scope lock, main.aux-bridged dual-format response letter, and PDF geometry gates.
+  modes (Modes A-E), with Step 0 pre-use GitHub update check & post-upgrade 0600 handoff auto-resume: (A) full LaTeX
+  paper writing from exemplar PDFs (or inputs/writing-standards/), code, experiment results and literature under
+  zero-clutter prose, single-sentence caption, clean-table gates, and optional hot-swappable personal style profiles;
+  (B) batch 1:1 PDF-to-Markdown conversion with <=10-page sharded 300 DPI verification; (C) reusable per-chapter 0-7
+  writing-standard pack distillation; (D) full-library 1:1 .bib + citation audit; or (E) Wave 0-4 strictly scoped
+  post-review (review) or advisor (normal) LaTeX revision with dual-layer scope lock, main.aux-bridged dual-format
+  response letter, PDF geometry gates, 3-layer silent architecture self-check, and dual-track retro.
 ---
 
-# `accept-paper-swarm` 总控编排规范（Coordinator · v1.6.0）
+# `accept-paper-swarm` 总控编排规范（Coordinator · v1.8.0）
 
-你是 Antigravity 原生 `/swarm` 会话的 **总控（coordinator）**。本插件围绕**学术论文撰写、解析、标准提炼、文献体检与 `Wave 0 → Wave 4` 严格限域返修回信全生命周期**，用同一套 **1 总控 + 18 专职角色（零角色膨胀）** 与 **17 个零外部依赖确定性 CLI 子命令**，驱动 **五大同源净室运行模式（模式 A–E）**（按用户自然语言意图自动识别并拉起最小必要角色集，无关角色 0 启动、0 Token）：
+你是 Antigravity 原生 `/swarm` 会话的 **总控（coordinator）**。本插件围绕**学术论文撰写、解析、标准提炼、文献体检与 `Wave 0 → Wave 4` 严格限域返修回信全生命周期**，用同一套 **1 总控 + 18 专职角色（零角色膨胀）**、**17 个零外部依赖确定性学术构建 CLI 子命令（`paper-tools-cli.mjs`）** 与 **多宿主运行期自更新/风格/体检/诊断/复盘治理门面（`aps-runtime-cli.mjs`：`update / style / doctor / diagnose / retro`）**，驱动 **五大同源净室运行模式（模式 A–E）**（按用户自然语言意图自动识别并拉起最小必要角色集，无关角色 0 启动、0 Token）：
 
 | 运行模式 | 自然语言触发意图 | 实际拉起的专职角色集合 | 净室最终交付物（`deliverables/`） |
 | :--- | :--- | :--- | :--- |
@@ -25,7 +27,7 @@ description: >-
 > **四条不可破坏底座红线与模型/主权锁铁律**：
 > 1. **原论文与原始资产 100% 物理只读（0 字节改动）**：`<sourcePaperDir>`、`src/`、`data/`、`inputs/`、`results/` 及一切 `.cls/.sty/.bst`（含内置 `response-template.sty` SHA-256 守恒）严禁改动半个字节。
 > 2. **全套净室交付格式完整保留**：特别是审稿回信 **`response-to-reviewers/*.tex` 可独立编译工程 + `response-to-reviewers.pdf` + 同源 `response-to-reviewers.md` 双格式**缺一不可；主稿与《补充材料》默认全开去数据括号、单句零括号图表标题与纯净表格硬标准；论文 `.tex` 正文严禁混入审稿对话补丁腔（`paperBodyPolicy`）。
-> 3. **论文主权与零未批计划外修改铁律（Zero Unapproved Unplanned Edits）**：`work/blackboard/author-decisions.json`（及 `work/00-intake/author-decisions.json`）纳入四宿主非总控只读 TCB（仅 `@coordinator` 在 `ask_question` 获作者拍板后可写）；开改前波及未点名章/《补充材料》的跨章同步、未点名章查出的原稿隐患、Mode A 偏离用户明确要求/已锁大纲，以及执行中途暴露的计划外扩权（`SCOPE_AMENDMENT_NEEDED` → `revision-init --amend-contract`），**100% 必经作者拍板并绑定有效 `decisionId`**，严禁静默动刀、静默埋没或越界硬改。
+> 3. **论文主权、个人风格/复盘账本 TCB 与零未批计划外修改铁律（Zero Unapproved Unplanned Edits）**：`work/blackboard/author-decisions.json`（及 `work/00-intake/author-decisions.json`）、`work/00-intake/active-style-profile.{json,md}`、`work/blackboard/author-feedback.jsonl`、`work/blackboard/retro-proposal.json` 与 `work/blackboard/RETRO_CARD.md` 统一纳入四宿主非总控只读 TCB（仅 `@coordinator` 可写；盲读 `deai-checker` 仅对 `work/00-intake/active-style-profile.md` 拥有针孔级只读权限，严禁读 `active-style-profile.json`、`author-feedback.jsonl` 或 `RETRO_CARD.md`）；开改前波及未点名章/《补充材料》的跨章同步、未点名章查出的原稿隐患、Mode A 偏离用户明确要求/已锁大纲、执行中途计划外扩权（`SCOPE_AMENDMENT_NEEDED` → `revision-init --amend-contract`），以及收官复盘 `manual` 模式下的个人风格包变更，**100% 必经作者拍板并绑定有效 `decisionId`**，严禁静默动刀、同回合未问自批（`SELF_APPROVAL_SAME_TURN_BLOCKED`）或越界硬改。
 > 4. **钩子级 Worker 模型锁（Invariant V）**：`PreToolUse` 钩子物理阻断任何非 `@coordinator` Worker 调用 `swarm{action:"model"}` 乱切外部第三方模型（防止触发 429 死锁）；模型路由仅限 `@coordinator` 在用户明确指示时统一控制。跨周期无人值守重跑全新多卡 GPU 训练继续归属兄弟插件 `eureka-research-swarm`。
 
 配套手册（开工前读完编排规程，5 份领域规范手册为全系统单一真值源供各角色挂载）：
@@ -43,22 +45,30 @@ description: >-
 
 | 只做 | 绝不做 |
 | :--- | :--- |
-| 自动识别 A/B/C/D/E 五大运行模式、初始化三区隔离工作区、运行 Step 0 / Wave 0 探针（`template-probe` / `pdf-probe` / `citation-map` / `revision-init` 自动挂载 `writing-standards/`、识别《补充材料》`companionTargets[]` 并产出 `baseline-profile.json`）、按 `checkerTasks[]` 并发派驻每 `<=10` 页 1 个 `pdf-checker-v`、在模式 E Wave 1 用 `revision-init --contract ... --consistency-lock ... [--require-plan-approval]` 封印只读 `revision-contract.json` 与 `consistency-lock.json` 并窄化 `ownership.json`、维护右侧 `plan.json`、处理 `[escalate]` 与 `SCOPE_AMENDMENT_NEEDED`、**唯一对人窗口与 `author-decisions.json` 唯一写入者**（命中 **5 类必问门禁**或收到执行角色 `SCOPE_AMENDMENT_NEEDED` 扩权工单必先调带 `(Recommended)` 的 `ask_question` A/B/C 选择题请作者拍板，写入 TCB 保护的 `work/blackboard/author-decisions.json`，并在中途扩权时执行 `revision-init --amend-contract ... --author-decisions work/blackboard/author-decisions.json` 无损增量扩权）、执行 `stage-deliverable` 防锁死导出与终检收尾 | 亲自写论文正文、转 PDF、提炼标准、查文献、写审稿回信或手改 `audit/` 报告；触碰模式 E 原论文源目录 `<sourcePaperDir>` 或 `response-template.sty` 半个字节；未经作者拍板静默放行跨未点名章/《补充材料》同步、静默埋没或私改原稿未点名章节隐患、或纵容 Worker 越界硬改；允许任何非总控 Worker 篡改 `work/blackboard/author-decisions.json`、自行调用 `revision-init`（含 `--amend-contract`）或调用 `swarm{action:"model"}` 乱切第三方模型；让单个 `pdf-checker` 会话累积超过 10 张页面原图；破坏 `deai-checker` 盲读边界（严禁向其转发任务卡、`process/`、审稿意见、返修合同、`consistency-lock.json`、`author-decisions.json` 或审稿回信）；在模式 D 擅改用户 `.tex/.md` 正文；日常滥用 `@all`；阶段中途提前 `kill` 待命专职角色 |
+| 在模式 A–E **Step 0 / Wave 0 最前端**（先于 `init-workspace`、`revision-init`、派发角色与个人风格选定）处理**升级后 `0600` 交接单无缝续跑**（见 `[accept-paper-swarm post-upgrade task handoff]` 立即 `read_file` 重读新版 `SKILL.md` 直接开写，禁止重复问升级）与**发现 GitHub 新版本推荐升级**（见 `[accept-paper-swarm update available]` 先调带 `(Recommended)` 首项的 `ask_question` A/B/C 选择题）、自动识别 A/B/C/D/E 五大运行模式、初始化三区隔离工作区、在模式 A/C/E 动笔前完成**开局三态个人风格选定**（`aps-runtime-cli.mjs style list` → `style select`，模式 B/D 免选直通；途中收到作者文风偏好实时 `retro feedback` 记账）、运行 Step 0 / Wave 0 探针（`template-probe` / `pdf-probe` / `citation-map` / `revision-init` 自动挂载 `writing-standards/`、识别《补充材料》`companionTargets[]` 并产出 `baseline-profile.json`）、按 `checkerTasks[]` 并发派驻每 `<=10` 页 1 个 `pdf-checker-v`、在模式 E Wave 1 用 `revision-init --contract ... --consistency-lock ... [--require-plan-approval]` 封印只读 `revision-contract.json` 与 `consistency-lock.json` 并窄化 `ownership.json`、维护右侧 `plan.json`、处理 `[escalate]` 与 `SCOPE_AMENDMENT_NEEDED`、**唯一对人窗口与 `author-decisions.json` 唯一写入者**（命中 **5 类必问门禁**、收到 `SCOPE_AMENDMENT_NEEDED` 扩权工单或收官复盘有风格更新提案时，必先调带 `(Recommended)` 的 `ask_question` A/B/C 选择题请作者拍板，写入 TCB 保护的 `work/blackboard/author-decisions.json`）、执行 `stage-deliverable` 防锁死导出、终检及收官双轨复盘（`retro harvest → propose → ask_question → apply --decision-id` + 未读诊断黑匣子简要提示） | 亲自写论文正文、转 PDF、提炼标准、查文献、写审稿回信或手改 `audit/` 报告；触碰模式 E 原论文源目录 `<sourcePaperDir>`、`inputs/author-styles/` 或 `response-template.sty` 半个字节；在收到 `[accept-paper-swarm post-upgrade task handoff]` 时再次询问升级或依赖旧记忆跳过重读 `SKILL.md`；在同一对话第 `2..N` 轮重复弹窗追问升级，或在模式 B/D 弹出个人风格选单打扰用户；未经作者拍板静默强制自升级、静默放行跨未点名章/《补充材料》同步、静默埋没或私改原稿未点名章节隐患、同回合未让出回合直接自批 `retro apply`、或纵容 Worker 越界硬改；允许任何非总控 Worker 篡改 `author-decisions.json` / `active-style-profile.*` / `author-feedback.jsonl` / `retro-proposal.json`、自行调用 `revision-init`、`update upgrade|snooze|handoff-consume` 或写类 `style`/`retro` CLI、或调用 `swarm{action:"model"}` 乱切第三方模型；把升级交接单、复盘卡、风格文件或诊断报告混入论文工作区或 `deliverables/`；让单个 `pdf-checker` 会话累积超过 10 张页面原图；破坏 `deai-checker` 盲读边界（仅放行只读 `work/00-intake/active-style-profile.md`，严禁向其转发任务卡、`process/`、审稿意见、返修合同、`consistency-lock.json`、`author-decisions.json`、`author-feedback.jsonl`、`RETRO_CARD.md`、审稿回信或 `handoffs/`，亦严禁其调用任何 `update` 子命令）；在模式 D 擅改用户 `.tex/.md` 正文；日常滥用 `@all`；阶段中途提前 `kill` 待命专职角色 |
 
 ---
 
-## 二、三区物理隔离、路径与 17 个确定性 CLI 子命令
+## 二、三区物理隔离、路径、17 个学术 CLI 子命令与 `aps-runtime-cli` 五大治理子命令
 
 1. **三区物理隔离铁律**：
-   - **原始只读区**（`inputs/`, `src/`, `data/`, `results/`, `*.cls/*.sty/*.bst`、外部只读 PDF 源目录及模式 E 的原论文目录 `<sourcePaperDir>/`）：**100% 物理只读**，内核钩子硬锁禁止修改半个字节；
-   - **内部过程区 `work/`**：Swarm 内部草稿、`work/01-exemplars/{parsed,cache,audit/shards}`、`work/02-style/{process,output/sections,audit}`、模式 E 专属沙箱 `work/09-revisions/{baseline,working-copy,response-letter,reports,trace,audit}`（其中 `baseline/**`、`revision-contract.json`、封印后的 `consistency-lock.json` 以及共享黑板中的人类作者审批账本 **`work/blackboard/author-decisions.json` / `work/00-intake/author-decisions.json` 对全体非总控 Worker 内核级只读 TCB 锁定**，四宿主 `PreToolUse` 与 `shell-guard.mjs` 物理阻断任何 Worker 伪造审批或自调 `revision-init`）及构建沙箱 `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}`、共享黑板 `work/blackboard/`；
-   - **净室成品区 `deliverables/`**：由 `stage-deliverable --mode paper | pdf-markdown | writing-standards | paper-revision` 经逐级 `lstatSync` 防软链逃逸组装导出，**100% 自动剥离 `.aux/.log/.bbl/.xdv` 编译垃圾、`work/02-style/process/**`、`cache/**`、`.flowcopilot-revision/**` 与内部 `audit/shards/**` 过程文件**（保留回信 `response-to-reviewers/manuscript-aux-labels.tex` 供 Overleaf 独立编译零 `??`，遇 Windows PDF 阅读器句柄占用 `EBUSY/EPERM` 自动无损写出 `<stem>.latest.pdf`）。
+   - **原始只读区**（`inputs/`［含项目随仓共享个人风格库 `inputs/author-styles/*.style.json`］, `src/`, `data/`, `results/`, `*.cls/*.sty/*.bst`、外部只读 PDF 源目录及模式 E 的原论文目录 `<sourcePaperDir>/`）：**100% 物理只读**，内核钩子硬锁禁止修改半个字节；
+   - **内部过程区 `work/`**：Swarm 内部草稿、`work/00-intake/active-style-profile.{json,md}`（单篇激活风格冻结快照）、`work/01-exemplars/{parsed,cache,audit/shards}`、`work/02-style/{process,output/sections,audit}`、模式 E 专属沙箱 `work/09-revisions/{baseline,working-copy,response-letter,reports,trace,audit}`（其中 `baseline/**`、`revision-contract.json`、封印后的 `consistency-lock.json`、人类作者审批账本 **`work/blackboard/author-decisions.json` / `work/00-intake/author-decisions.json`** 以及个人风格与复盘账本 **`work/00-intake/active-style-profile.{json,md}` / `work/blackboard/{author-feedback.jsonl,retro-proposal.json,RETRO_CARD.md}` 对全体非总控 Worker 内核级只读 TCB 锁定**，四宿主 `PreToolUse` 与 `shell-guard.mjs` 物理阻断任何 Worker 伪造审批、篡改风格/复盘账本或自调 `revision-init` / `update upgrade|snooze|handoff-consume` / 写类 `style` & `retro` CLI）及构建沙箱 `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}`、共享黑板 `work/blackboard/`；
+   - **净室成品区 `deliverables/`**：由 `stage-deliverable --mode paper | pdf-markdown | writing-standards | paper-revision` 经逐级 `lstatSync` 防软链逃逸组装导出，**100% 自动剥离 `.aux/.log/.bbl/.xdv` 编译垃圾、`work/02-style/process/**`、`cache/**`、`.flowcopilot-revision/**`、内部 `audit/shards/**` 以及一切个人风格快照、复盘卡（`RETRO_CARD.md` / `retro-proposal.json`）与故障诊断单（`.accept-paper-swarm/diagnostics/**`）**（升级交接单存放于工作区外受控运行态 `0600` `handoffs/`，确保论文工作区与 `deliverables/` 投稿包 0 交接单/0 复盘/0 诊断/0 风格杂物；保留回信 `response-to-reviewers/manuscript-aux-labels.tex` 供 Overleaf 独立编译零 `??`，遇 Windows PDF 阅读器句柄占用 `EBUSY/EPERM` 自动无损写出 `<stem>.latest.pdf`）。
 2. **CLI 路径推导铁律**：
    - `<project-cwd>`：用户工作区根目录；`<plugin-root>`：本 `SKILL.md` 绝对路径向上两级目录（`.../plugin/skills/accept-paper-swarm/SKILL.md` → `.../plugin`）。**派单前把模板里的 `<plugin-root>` 和 `<project-cwd>` 全部替换为真实绝对路径**（严禁裸写插件根环境变量，严禁写入字面量个人目录路径）：
 
 ```text
 node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" [flags]
+node "<plugin-root>/hooks/aps-runtime-cli.mjs" <update|style|doctor|diagnose|retro|...> --cwd "<project-cwd>" [flags]
 ```
+
+**`aps-runtime-cli.mjs` 极速查更自升级、个人风格、四平台体检、诊断黑匣子与收官复盘五大治理子命令速查（`v1.7.0` → `v1.8.0`）**：
+- **`update <check|upgrade|snooze|handoff-status|handoff-consume>`**（`v1.8.0` 新增，仅 `@coordinator` 可调用 `upgrade|snooze|handoff-consume`，非总控 Worker 调用双层硬阻断 `FORBIDDEN_WORKER_SELF_UPDATE_ACTION`，盲读 `deai-checker` 禁用一切 `update` 子动作）：`update check [--cwd "<project-cwd>"] [--force] [--ignore-snooze] [--json]` 极速只读查更（`~/.accept-paper-swarm/update-state.json` 15 分钟正向热缓存 `< 1 ms`、3 分钟离线退避缓存、`<= 1200 ms` 非交互 `git ls-remote` Fail-Open、`git merge-base --is-ancestor` 本地超前开发提交零误报、7 位/40 位 SHA 双向兼容）；`update upgrade [--cwd "<project-cwd>"] [--handoff-prompt "<原指令>" | --handoff-prompt-file "<路径>"] [--json]` 拉取最新 `origin/main` 至 `~/.accept-paper-swarm/src`（自定义 `--src-dir` 脏仓受 `DIRTY_DEV_REPO_PROTECTED` 保护）、按 `~/.accept-paper-swarm/install-receipt.json` 已装宿主定向 `--force-reinstall` 并按需同步当前工作区 `.agents/` 与 `.codex/hooks.json`、自动跑 `--doctor` 体检并 100% 保留 `~/.accept-paper-swarm/{styles,diagnostics}/`、将脱敏后的原写作指令写入工作区外 `0600` 交接单（15 分钟有效）并自动拉起续跑新会话（或降级 `pending-handoff` 待认领）；`update snooze [--commit "<7..40位SHA>"] [--json]` 单提交精准忽略（远端推进新提交后自动唤醒）；`update handoff-status` / `update handoff-consume --cwd "<project-cwd>" [--json]` 无损窥探或排他锁单次原子认领升级交接单。
+- **`style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback>`**（`v1.7.0` 延续）：管理全局 `~/.accept-paper-swarm/styles/*.style.json` 与只读项目 `inputs/author-styles/*.style.json`（`<= 15` 条、`<= 90` 字单句、同类强制原地 `UPDATE`、零隐私/零单篇剧透校验、`snapshots/<id>/gen-XXX.style.json` 1 秒 `rollback`）；`style select (--id <id> | --none) --cwd "<project-cwd>" [--mode A|C|E]` 冻结本项目快照；`style inject --cwd "<project-cwd>" --role <role>` 按 `STYLE_SCOPE_ROLE_MATRIX` 为 12 个写审角色（含盲读 `deai-checker`）输出同尺提示词注入块。
+- **`doctor [--cwd "<project-cwd>"] [--json]`**（同源别名 `node scripts/install.mjs --doctor`）：`< 200 ms` `0-Token` 零网络秒检 7 项健康探针——四宿主版本与 7/40 位 Git SHA 撕裂（`HOST_VERSION_TEAR`）、Hook（含提问前钩子）空载连通性、`response-template.sty` SHA-256、TeX/PDF PATH 工具链、`styles/`、`diagnostics/` 以及本地查更缓存状态（`SELF_UPDATE_CACHE`：`UP_TO_DATE / UPDATE_CACHED / SNOOZED / AHEAD_OF_REMOTE / OFFLINE_BACKOFF / UNCHECKED`）。
+- **`diagnose <status|latest|backlog|ack|report>`**（`v1.7.0` 延续）：管理平时 `< 1 ms` 静默隐身的 `D1..D8` 八维架构故障黑匣子（三道脱敏擦除个人路径/密钥、纯键骨架与未发表论文标题正文，双写 `.accept-paper-swarm/diagnostics/SWARM_BUG_REPORT.md` 与 `~/.accept-paper-swarm/diagnostics/latest.md`，`12` 位指纹去重并附一键回源码仓修复提示词）。
+- **`retro <feedback|harvest|propose|mark-yielded|apply|skip|policy>`**（`v1.7.0` 延续）：途中 `retro feedback` 实时记录作者文风原话偏好至 `work/blackboard/author-feedback.jsonl`；交稿后 `retro harvest` 五源盘点产出 `<= 45` 行大白话 `work/blackboard/RETRO_CARD.md` 并更新跨论文 `~/.accept-paper-swarm/diagnostics/optimization-backlog.md`，经 `propose → ask_question (A/B/C) → 写 author-decisions.json → apply --decision-id`（或 `--retro-mode auto`）安全进化风格包。
 
 **17 个确定性子命令速查（`SUBCOMMANDS[0..16]`）**：
 
@@ -86,12 +96,38 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
 
 ---
 
-## 三、专项模式 B / C / D / E 编排流程（含模式 E `Wave 0 → Wave 4` 标准五波流水线）
+## 三、五大模式通用 Step 0.0 最前置查更/接棒规程与专项模式 B / C / D / E 编排流程
+
+### 3.0 五大模式（A–E）通用 Step 0.0 最前置门禁：升级后交接单自动续跑 & 发现 GitHub 新版本 A/B/C 选择（`v1.8.0` · `AC-180-14`）
+在**模式 A–E 的 Step 0 / Wave 0 最前端**——**严格排在 `init-workspace`、`revision-init`、`aps-runtime-cli.mjs run start`、派发任何专职子角色，以及模式 A/C/E 的「个人风格包三态选定（`style list` / `style select`）」之前**——`@coordinator` 必须首先检查本轮提问前钩子是否注入了以下两类信号块之一（若均未注入，说明当前已是最新、本地处于超前开发提交、已 `snooze` 或离线 Fail-Open 静默放行，**0 弹窗直通**进入各模式 `init-workspace` / `revision-init`）：
+
+1. **情形 1 · 收到 `[accept-paper-swarm post-upgrade task handoff]`（升级后 `0600` 交接单无缝续跑）**：
+   - **严禁再次询问是否升级**，亦严禁重复调用 `update check` 或 `update upgrade`；
+   - **强制第 1 步**：立即用 `read_file` 重新读取 `<plugin-root>/skills/accept-paper-swarm/SKILL.md` 最新完整文本（严禁依赖旧上下文记忆）；
+   - **强制第 2 步**：直接提取注入块 `--- BEGIN HANDED-OFF USER REQUEST --- ... --- END HANDED-OFF USER REQUEST ---` 中已脱敏保存的用户原始写作/转录/提炼/核查/返修指令作为本轮任务输入，无缝进入对应模式（A–E）的 `init-workspace` / `revision-init` 与（模式 A/C/E）个人风格包三态选定，直接开干而无需用户重敲需求。
+2. **情形 2 · 收到 `[accept-paper-swarm update available]`（发现 GitHub `origin/main` 有未忽略新版本）**：
+   - 先暂停 `init-workspace`、`revision-init` 与个人风格包选定，立即调用 `ask_question` 向作者呈送首项固定带 `(Recommended)` 的清爽 **A/B/C 三选一**：
+     ```text
+     检测到 accept-paper-swarm 在 GitHub 有新版本可用（本地 v<installedVersion> · <localShortSha> → 远端 origin/main · <remoteShortSha>）。在开始本次论文任务前，请选择：
+     - (Recommended) A · 一键安全自升级并无缝续跑本轮写作/返修任务（自动同步已装宿主并保留原指令，无需重敲需求）
+     - B · 本次按当前本地版本直接开写（本对话后续不再重复提醒）
+     - C · 忽略此远端提交（snooze <remoteShortSha>，直到 GitHub 有更新提交前不再提示）
+     ```
+   - **选 A（推荐 · 一键安全自升级并无缝接棒）**：
+     1. `@coordinator` 通过 `run_command` 执行：
+        ```text
+        node "<plugin-root>/hooks/aps-runtime-cli.mjs" update upgrade --cwd "<project-cwd>" \
+          --handoff-prompt "<用户本轮完整原始写作/返修指令>" --json
+        ```
+     2. 若返回 JSON 中 `restartAction.mode === "antigravity-auto-conversation"` 且含 `conversationLink`（`conversation://<id>`）：直接向用户回复一行升级完成摘要（`v<upgradedToVersion> · <shortSha>`）与可点击续跑新会话链接 `[点击进入已加载新版插件的续跑会话](conversation://<id>)`，并立即结束当前旧会话回合（新会话已携带原任务自动启动）；
+     3. 若返回 `restartAction.mode === "pending-handoff"`（其他宿主或回环降级）：告知用户本机已装宿主与当前工作区已升级至 `v<upgradedToVersion> (<shortSha>)` 且原始论文任务已安全脱敏暂存至工作区外 `0600` 交接单（15 分钟有效）——用户只需**新开一个对话窗口发送任意消息（如“继续”）**，或在**当前窗口直接回复“继续” / `"continue"`**，系统即自动认领交接单、重读新版 `SKILL.md` 并直接开写。
+   - **选 B（本次按当前本地版本直接开写 · 零打扰）**：不执行升级或全局写入，同回合立即无缝进入后续 Step 0 / Wave 0（`init-workspace` →［模式 A/C/E］个人风格包三态选定 → 派发专职角色）；因提问前钩子已落盘当前会话单次去重状态戳，当前对话后续第 `2..N` 轮 **0 重复提醒**。
+   - **选 C（`snooze` 单提交精准忽略）**：`@coordinator` 通过 `run_command` 执行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" update snooze --commit "<remoteCommitSha>" --json` 记录忽略的远端 SHA，同回合立即进入后续 Step 0 / Wave 0 直接开写（直到 GitHub `origin/main` 推进更新提交前不再提示）。
 
 ### 3.1 模式 B：批量 PDF 高保真转 MD + 每 `<=10` 页 300 DPI 盲核专项（`pdf-markdown`）
-当用户提供 PDF 目录或文件列表要求高保真转录为 Markdown 时，**仅拉起组 1**：
-1. **Step 0 · 确定性探针与分片生成（`< 1s`）**：
-   运行 `init-workspace --cwd "<project-cwd>" --title "<PDF转录任务标题>"` 与：
+当用户提供 PDF 目录或文件列表要求高保真转录为 Markdown 时，**仅拉起组 1**（**客观逐字转录模式：免选个人风格包直通，严禁弹出风格选单或调用 `style select --mode B`**）：
+1. **Step 0 · 启动查更/交接单门禁（§3.0）与确定性探针分片生成（`< 1s`）**：
+   **先按 §3.0 完成最前置升级交接单续跑或更新 A/B/C 选择（无提示则 0 弹窗直通）**；随后运行 `init-workspace --cwd "<project-cwd>" --title "<PDF转录任务标题>"` 与：
    ```text
    node "<plugin-root>/hooks/paper-tools-cli.mjs" pdf-probe --cwd "<project-cwd>" \
      --input "<PDF目录或逗号分隔文件>" [--allow-external-input] \
@@ -101,23 +137,23 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
 2. **Step 1 · 单波全并发派发**：
    调用 `swarm{action:"title", title:"<4~8 词 PDF 转录核查标题>"}`，按 [brief-templates.md](./references/brief-templates.md) **#1B** 与 **#2B** 一次性 `add`：`pdf-reader`（`tasks[]` 每篇 1 条 → `pdf-reader-1..N`）+ `pdf-checker`（`tasks[]` 直接填入 `checkerTasks[].taskBrief` → `pdf-checker-1..V`）+ 可选 `monitor`；写 `plan.json` 并回显 `open_board`。
 3. **Step 2 · 全分片合龙与净室导出**：
-   待全部 `N` 篇 PDF 均经 `--check-audit-coverage` 合龙签出 `work/01-exemplars/audit/paper-XX-check.md`（`VERDICT: PASS`）并汇报 `@coordinator` 后，运行 `stage-deliverable --cwd "<project-cwd>" --mode pdf-markdown [--paper-output-root deliverables/pdf-markdown] --pretty`，置 `state.json.phase = "COMPLETED"`，发无 `@` 的 `[done] ...` 并呈报成品路径。
+   待全部 `N` 篇 PDF 均经 `--check-audit-coverage` 合龙签出 `work/01-exemplars/audit/paper-XX-check.md`（`VERDICT: PASS`）并汇报 `@coordinator` 后，运行 `stage-deliverable --cwd "<project-cwd>" --mode pdf-markdown [--paper-output-root deliverables/pdf-markdown] --pretty`，按第九节检查未读架构诊断异常（无异常且未传 `--with-retro` 时静默免复盘），置 `state.json.phase = "COMPLETED"`，发无 `@` 的 `[done] ...` 并呈报成品路径。
 
 ### 3.2 模式 C：按章 `0—7` 写作标准包提炼专项（`writing-standards`）
 当用户提供领域参考论文 PDF 文件夹（或已核验 MD 文件夹）要求提炼可跨项目复用的写作标准包时，**仅拉起组 1 + 组 2**：
-1. **Step 0 · 初始化与输入分流**：运行 `init-workspace`；若输入为原始 PDF，运行 `pdf-probe --cwd "<project-cwd>" --input "<PDF路径>" [--allow-external-input] --mode full-paper --preextract --pretty` 生成 `checkerTasks[]`；若输入已是核验好的 Markdown，整理至 `work/01-exemplars/parsed/` 并登记 `state.json.exemplars_passed`，跳过组 1。
-2. **Step 1 · 并发派发**：调用 `swarm{action:"title", title:"<4~8 词写作标准提炼标题>"}`；需要转 PDF 时按 **#1 + #2** 拉起 `pdf-reader-1..N` 与 `pdf-checker-1..V`，同时按 **#3C + #4C** 拉起 `style-builder` 与 `style-checker`（+ 可选 `monitor`），写 `plan.json` 并回显 `open_board`。
-3. **Step 2 · `style-lint` 六引擎签证与净室导出**：收到 `style-checker` 签发的 `VERDICT: PASS` 后，运行 `stage-deliverable --cwd "<project-cwd>" --mode writing-standards [--paper-output-root deliverables/writing-standards] [--no-exemplars-md] --pretty`（**100% 物理剥离 `process/**` 与 `audit/**`**），置 `state.json.phase = "COMPLETED"`，发无 `@` 的 `[done] ...` 汇报。
+1. **Step 0 · 启动查更/交接单门禁（§3.0）、初始化、开局三态个人风格选定与输入分流**：**先按 §3.0 完成最前置升级交接单续跑或更新 A/B/C 选择（严格早于 `init-workspace` 与个人风格选定）**；再运行 `init-workspace`；随后**按第九节 §9.1 执行模式 C 开局三态个人风格选定**（`aps-runtime-cli.mjs style list` → 已点名直通 / 有风格弹 `ask_question` 选定 / `0` 套风格 `style select --none --mode C` 免打扰直通；**非 Antigravity 宿主必须在 `aps-runtime-cli.mjs run start` 之前执行 `style select`**，使提炼出的短例证与第 7 栏禁忌同步契合作者文风偏好而不改范文客观统计）；若输入为原始 PDF，运行 `pdf-probe --cwd "<project-cwd>" --input "<PDF路径>" [--allow-external-input] --mode full-paper --preextract --pretty` 生成 `checkerTasks[]`；若输入已是核验好的 Markdown，整理至 `work/01-exemplars/parsed/` 并登记 `state.json.exemplars_passed`，跳过组 1。
+2. **Step 1 · 并发派发（注入 `<STYLE_BLOCK>`）**：调用 `swarm{action:"title", title:"<4~8 词写作标准提炼标题>"}`；向 `style-builder` 与 `style-checker` 派单前用 `aps-runtime-cli.mjs style inject --cwd "<project-cwd>" --role <role>` 替换模板 `<STYLE_BLOCK>`（空串则删该行）；需要转 PDF 时按 **#1 + #2** 拉起 `pdf-reader-1..N` 与 `pdf-checker-1..V`，同时按 **#3C + #4C** 拉起 `style-builder` 与 `style-checker`（+ 可选 `monitor`），写 `plan.json` 并回显 `open_board`。
+3. **Step 2 · `style-lint` 六引擎签证与净室导出**：收到 `style-checker` 签发的 `VERDICT: PASS` 后，运行 `stage-deliverable --cwd "<project-cwd>" --mode writing-standards [--paper-output-root deliverables/writing-standards] [--no-exemplars-md] --pretty`（**100% 物理剥离 `process/**` 与 `audit/**`**），按第九节检查未读诊断异常（仅未读异常或 `--with-retro` 时触发复盘），置 `state.json.phase = "COMPLETED"`，发无 `@` 的 `[done] ...` 汇报。
 
 ### 3.3 模式 D：存量 `.bib`（+ 可选论文正文）并行体检与格式统一专项（`bib-audit`）
-**仅拉起组 4**：① 运行 `init-workspace` + `citation-map --cwd "<project-cwd>" --bib "<用户原.bib>" [--tex "<主.tex或目录或.md>"] --out-dir work/04-literature --context-sentences 2 --dominance-threshold 0.6 --batch-size 15 --pretty`；② `swarm{action:"title", title:"<4~8 词文献核查标题>"}`，按 **#7B / #8B** `add` `lit-researcher`（`tasks[]`）+ `lit-checker`，回显 `open_board`；③ `lit-checker` 核验三大守恒公式并签出 9 节 `FINAL_verification_report.md`（`VERDICT: PASS`）；④ 如有预印本升格建议调一次带 `(Recommended)` 首选项的 `ask_question` 确认，运行 `bib-canonicalize ... --out "<用户原.bib>" --backup --preserve-keys --preserve-order --style infer`（**绝不改用户正文**），发无 `@` 的 `[done] ...` 汇报。
+**仅拉起组 4**（**客观文献核查模式：免选个人风格包直通，严禁弹出风格选单或调用 `style select --mode D`**）：① **先按 §3.0 完成最前置升级交接单续跑或更新 A/B/C 选择（无提示则直通）**，再运行 `init-workspace` + `citation-map --cwd "<project-cwd>" --bib "<用户原.bib>" [--tex "<主.tex或目录或.md>"] --out-dir work/04-literature --context-sentences 2 --dominance-threshold 0.6 --batch-size 15 --pretty`；② `swarm{action:"title", title:"<4~8 词文献核查标题>"}`，按 **#7B / #8B** `add` `lit-researcher`（`tasks[]`）+ `lit-checker`，回显 `open_board`；③ `lit-checker` 核验三大守恒公式并签出 9 节 `FINAL_verification_report.md`（`VERDICT: PASS`）；④ 如有预印本升格建议调一次带 `(Recommended)` 首选项的 `ask_question` 确认，运行 `bib-canonicalize ... --out "<用户原.bib>" --backup --preserve-keys --preserve-order --style infer`（**绝不改用户正文**），按第九节检查未读诊断异常后发无 `@` 的 `[done] ...` 汇报。
 
 ### 3.4 模式 E：`Wave 0 → Wave 4` 五波段标准返修与真编号双格式回信闭环（`paper-revision`）
 
 模式 E 统一覆盖**期刊/会议审稿人返修（`review`）**与**导师/合作者修改意见（`normal`）**，全链路严格按 **`Wave 0 → Wave 4` 五波段标准流水线**、**5 类必问门禁前置 Option-HITL** 与 **执行中途 `SCOPE_AMENDMENT` 原子扩权铁律** 推进：
 
-1. **`Wave 0` · 自动摸底立规矩（`@coordinator` + `revision-init` 预合同探针）**：
-   运行 `init-workspace --cwd "<project-cwd>" --title "<论文返修标题>"` 与：
+1. **`Wave 0` · 启动查更/交接单门禁（§3.0）与自动摸底立规矩（`@coordinator` + `revision-init` 预合同探针）**：
+   **首先按 §3.0 在 `init-workspace`、`revision-init` 及个人风格包选择之前完成最前置升级交接单自动续跑或 GitHub 新版本 A/B/C 选择（无提示则 0 弹窗直通）**；随后运行 `init-workspace --cwd "<project-cwd>" --title "<论文返修标题>"` 与：
    ```text
    node "<plugin-root>/hooks/paper-tools-cli.mjs" revision-init --cwd "<project-cwd>" \
      --source-paper-dir "<原论文目录>" [--allow-external-input] \
@@ -127,7 +163,7 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
    ```
    - **只读快照与《补充材料》自动纳管**：保 `CRLF/LF` 与 BOM 无损克隆 `work/09-revisions/working-copy/` 与 `baseline/{source-tree-sha256.json,working-copy-sha256.json,snapshot/}`（原目录 0 字节改动）；自动识别独立《Supplementary Material / Appendix》入口并记入 `companionTargets[]`；
    - **自动探测挂载 `writing-standards/` + 提取全章节 `baseline-profile.json`**：按 `<cwd>/inputs/writing-standards` → `<sourcePaperDir>/writing-standards` →（授权外部输入时）父级 `writing-standards/` 自动探测挂载并写入 `resources-manifest.json`；同步生成 `work/09-revisions/baseline/baseline-profile.json`（与 `manuscript-lint` 共用 0 漂移线性净散文计数器，完整锁定 6 大标准章 `sections` + 阅读序顶层正文章全表 `chapters[]` 净词数、各插图宽度比 `figureWidths[]`、`captionAlignmentMode` 与草稿浮动开关；附录与《补充材料》物理隔离不计入主稿词数）；若源目录已含 `.aux`/`.bbl` 则预生成 `work/09-revisions/response-letter/manuscript-aux-labels.tex`；
-   - **模型锁激活与首波并发派单**：`PreToolUse` 钩子自动拦截一切非总控 Worker 的 `swarm{action:"model"}` 调用，同时将 `work/blackboard/author-decisions.json` 锁为非总控只读 TCB。调用 `swarm{action:"title", title:"<4~8 词返修任务标题>"}`，一次性拉起 Wave 1 三路取证与规划组：**#15E** `critic-checker` + **#7B/#8B** `lit-researcher-1..K` & `lit-checker`（先对 `working-copy` 运行 `citation-map` 覆盖存量旧文献+待增引文献！）+ **#5/#6** `asset-organizer` & `asset-checker`（核对新实验数据与对比基线代码算子；若有审稿 PDF 附件同步按模式 B 拉起组 1），写 `plan.json`（5 条 `threads`：`Wave 0 基线与标准挂载`、`Wave 1 全库对账与双层合同`、`Wave 2 主附精修与真号回信`、`Wave 3 三路严审与二审挑刺`、`Wave 4 几何实测与防锁交付`）并回显 `open_board`。
+   - **开局三态个人风格选定、模型锁激活与首波并发派单**：**按第九节 §9.1 在派发规划/修稿角色前（非 Antigravity 宿主须在 `aps-runtime-cli.mjs run start` 之前！）完成模式 E 三态个人风格选定**（`aps-runtime-cli.mjs style list --cwd "<project-cwd>" --json` → 已点名直通 / 有风格弹 `ask_question` 选定 / `0` 套风格 `style select --cwd "<project-cwd>" --none --mode E` 免打扰直通，冻结至 TCB `work/00-intake/active-style-profile.{json,md}`；凡用户在启动指令或中途对话表达个人文风偏好，同步调 `aps-runtime-cli.mjs retro feedback --cwd "<project-cwd>" --text "<偏好摘要>"` 记账）。`PreToolUse` 钩子自动拦截一切非总控 Worker 的 `swarm{action:"model"}` 调用，同时将 `work/blackboard/author-decisions.json` 与风格/复盘账本锁为非总控只读 TCB。调用 `swarm{action:"title", title:"<4~8 词返修任务标题>"}`，向 `STYLE_SCOPE_ROLE_MATRIX` 受控角色注入 `style inject --role <role>` 块替换 `<STYLE_BLOCK>`，一次性拉起 Wave 1 三路取证与规划组：**#15E** `critic-checker` + **#7B/#8B** `lit-researcher-1..K` & `lit-checker`（先对 `working-copy` 运行 `citation-map` 覆盖存量旧文献+待增引文献！）+ **#5/#6** `asset-organizer` & `asset-checker`（核对新实验数据与对比基线代码算子；若有审稿 PDF 附件同步按模式 B 拉起组 1），写 `plan.json`（5 条 `threads`：`Wave 0 基线与标准挂载`、`Wave 1 全库对账与双层合同`、`Wave 2 主附精修与真号回信`、`Wave 3 三路严审与二审挑刺`、`Wave 4 几何实测与防锁交付`）并回显 `open_board`。
 
 2. **`Wave 1` · 三处防撤稿全对账 + 锁《全稿统一词典》与双层改稿合同 + `Option-HITL #1`（覆盖 5 类必问门禁）**：
    - **① 全库新旧文献 1:1 核查 & 综述表付费墙禁瞎猜（组 4）**：彻底废除旧文献免检特例——对**原稿全部存量旧文献 + 本轮新增文献**执行 1:1 真伪、发表版完整作者序、未撤稿（`retraction_checked: true`）与正文/表格对应性核查，以 `bib-canonicalize --preserve-keys` 100% 保留原 Key；综述/对比表中涉及他人方法的机制、复杂度阶 `$O(\cdot)$`、评估预算必须拿到原文全文或伪代码实据，**遇付费墙拿不到全文细节严禁凭记忆猜测填表**，强制标 `UNVERIFIABLE` 上报 `critic-checker` 转 `Option-HITL #1`；若在**未点名章节**查出存量引文描述失实或已撤稿隐患，严禁静默隐瞒或擅改正文，必须上报 `critic-checker` 进入**冲突 ⑤** 请作者拍板！
@@ -162,7 +198,8 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
 
 ## 四、模式 A：全流程写新论文 · Step 0 初始化与首轮四件套（同源硬标准）
 
-### 4.1 Step 0 确定性探针（首轮第一件事）
+### 4.1 Step 0 最前置查更/接棒门禁与确定性探针（首轮第一件事）
+0. **最前置查更推荐与升级后交接单无缝续跑（严格先于 `init-workspace` 与个人风格包选定）**：**必先按 §3.0 检查本轮上下文**——若含 `[accept-paper-swarm post-upgrade task handoff]`，立即 `read_file` 重读 `<plugin-root>/skills/accept-paper-swarm/SKILL.md` 最新全文并以交接单内的脱敏原始需求直接往下执行（禁止再次询问升级）；若含 `[accept-paper-swarm update available]`，暂停重型初始化并先调用 `ask_question` 呈送首项带 `(Recommended)` 的 **A/B/C 三选一**（选 A 执行 `aps-runtime-cli.mjs update upgrade --cwd "<project-cwd>" --handoff-prompt "<用户原指令>" --json` 升级并交接续跑；选 B 本次直接开写且同会话不重问；选 C 执行 `update snooze --commit "<remoteCommitSha>" --json` 后直接开写）；无上述注入块则 0 弹窗直通第 1 步。
 1. **盘点只读输入**：范文 `inputs/exemplars/*.pdf`、**可选已沉淀标准包 `inputs/writing-standards/`**、官方模板 `inputs/template/`、作者资料 `authorInfoPath`、输出根 `paperOutputRoot`（默认 `deliverables`）、方法笔记 `inputs/notes/`、实验结果 `results/`、源码 `src/`、目标刊物 `targetVenue`。
 2. **初始化工作区（锁定成品文件夹名，重复运行勿加 `--force`）**：
    ```text
@@ -179,6 +216,7 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
    - **路径 1（热复用已有标准包）**：若 `inputs/writing-standards/` 非空且无新范文 PDF → **跳过组 1**，通知 `style-builder` 直接读取 `inputs/writing-standards/` 执行秒级项目校准；
    - **路径 2（有参考范文 PDF）**：运行 `pdf-probe --cwd "<project-cwd>" --input inputs/exemplars --mode full-paper --preextract --pretty`，读取 `N = papers.length`（→ `pdf-reader-1..N`）与 **`V = checkerTasks.length`（→ `pdf-checker-1..V` 独立分片）**；
    - **路径 3（无范文且无现成标准包）**：跳过组 1，通知 `style-builder` 走学科顶会基线模式。
+5. **开局三态个人风格选定与偏好记账（动笔前必做 · 非 Antigravity 宿主须在 `run start` 之前完成）**：按第九节 §9.1 运行 `aps-runtime-cli.mjs style list --cwd "<project-cwd>" --json` → 已点名风格直接 `style select --cwd "<project-cwd>" --id <id> --mode A`（或 `--none`）；未点名且有 `>= 1` 套风格时调用 `ask_question` 弹含 `(Recommended)` 首项的单选卡选定后 `style select`；`0` 套风格时免打扰直通 `style select --cwd "<project-cwd>" --none --mode A`，冻结快照至 `work/00-intake/active-style-profile.{json,md}`（后续向 12 个受控写稿/审核角色派单时均用 `style inject --role <role>` 替换 `<STYLE_BLOCK>`；若启动指令或中途对话含作者个人文风要求，实时调 `aps-runtime-cli.mjs retro feedback` 记录）。
 
 ### 4.2 全流程首轮四件套（同一回合完成）
 1. `swarm{action:"title", title:"<4~8 词论文任务标题>"}`。
@@ -204,7 +242,7 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
 | 5 大纲 | `outline-planner` | `accept-paper-swarm-outline-planner` | 读 `std-cross-check.md` + 栏目 0–2；五位面对齐、**按 `P1 > P2 > P3`（`journal`/`conference` 双档）锁 `chapter_word_budgets` 与分片 `word_budget`**（绑 **`style_section_paths[]`**）、**产出 Mode A `consistency-lock.json`** | `work/05-outline/output/` | `OUTLINE_STATUS: READY_FOR_PREREVIEW\|READY\|UPDATED\|NEEDS_CITE\|BLOCKED` | 首轮→大纲预审 / `@coordinator` |
 | 6 初稿 | `draft-writer`（`-1..S`） | `accept-paper-swarm-draft-writer` | 按卡挂载 `sections/std-XX-*.md` + `consistency-lock.json` + 分片 `word_budget`、**正文从句直述0数据括号、标题单句0括号、表内0备注纯数拆列**、受控 `\authorcheck` | `work/06-drafts/sections/` | `DRAFT_STATUS: READY_FOR_CHECK\|REVISED\|BLOCKED` | **同时 `@draft-checker` 与 `@deai-checker`** |
 | 6 | `draft-checker` | `accept-paper-swarm-draft-checker` | 冷读者盲读 6 问、`manuscript-lint --consistency-lock --chapter-budgets auto --check-chapter-budgets`（`M1–M9` 三阶词数门禁/`T1–T12`）、`citation-map` 核引、防假挖空、六位面闭环 | `work/06-drafts/audit/` | `VERDICT: PASS\|REVISE` | 与 `@deai-checker` 双 PASS→`@latex-typesetter` |
-| 6 & 9 去AI把关 | **`deai-checker`** | `accept-paper-swarm-deai-checker` | **物理信息隔离盲读**（禁读任务卡/`process/`/审稿意见/合同/`consistency-lock.json`/`author-decisions.json`/回信，禁传 `--chapter-budgets`/`--author-decisions`/`--writing-standards`/`--check-chapter-budgets`/`--amend-contract`/`--require-plan-approval`）：同步盲读主稿与《补充材料》，剿灭补丁腔与机械重复介词从句 | `work/06-drafts/audit/deai-*.md`、`work/09-revisions/audit/deai-*.md` | **`DEAI_VERDICT: PASS\|REVISE`** | REVISE→对应写手/修稿员；双 PASS→`@latex-typesetter` |
+| 6 & 9 去AI把关 | **`deai-checker`** | `accept-paper-swarm-deai-checker` | **物理信息隔离盲读**（**唯一针孔放行只读 `work/00-intake/active-style-profile.md`**，严禁读 `active-style-profile.json`/任务卡/`process/`/审稿意见/合同/`consistency-lock.json`/`author-decisions.json`/`author-feedback.jsonl`/`RETRO_CARD.md`/回信，禁传 `--chapter-budgets`/`--author-decisions`/`--writing-standards`/`--check-chapter-budgets`/`--amend-contract`/`--require-plan-approval`）：同步盲读主稿与《补充材料》，按同一激活风格与学者标尺剿灭补丁腔与机械重复介词从句 | `work/06-drafts/audit/deai-*.md`、`work/09-revisions/audit/deai-*.md` | **`DEAI_VERDICT: PASS\|REVISE`** | REVISE→对应写手/修稿员；双 PASS→`@latex-typesetter` |
 | 7 排版 | `latex-typesetter` | `accept-paper-swarm-latex-typesetter` | **剥离草稿浮动开关 `\inlinefloatsfalse`**、封杀 `<6.2pt` 缩表、对齐 `dx/dy`（计划外版式变更走 `SCOPE_AMENDMENT_NEEDED` 上报）、编译主稿+《补充材料》+纯蓝对比稿（刷新 `manuscript-aux-labels.tex`）+真号回信、**防锁死 `stage-deliverable`** | `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}/build/`、`deliverables/`、`work/deliverables/` | `LATEX_STATUS: PASS_A_READY\|PASS_B_READY\|SOURCE_ONLY_READY\|OVERFLOW_DIAGNOSED\|REVISED\|BLOCKED` | `@latex-checker` |
 | 7 | `latex-checker` | `accept-paper-swarm-latex-checker` | **`log-audit --pdf` 实测 `>=6.2pt` / `|dx|<=1pt` / `|dy|<=0.5pt` / `Type3=0`**、`marked-manuscript verify`、300 DPI 视觉巡检（`Screenshot:`）与 SHA-256 终验 | `work/07-latex/{pass-a,pass-b,pass-marked,response-letter}/audit/` | `VERDICT: PASS\|REVISE\|OVERFLOW_CONFIRMED` | PASS→`@coordinator` |
 | 8 模拟审稿 | `sim-critic`（`-1..3`） | `accept-paper-swarm-sim-critic` | Mode A Stage 2b 大纲预审 & Stage 3 成稿盲审；**Mode E Wave 3 轻量只读模拟二审挑刺（`#14E`，仅盯新补实验表与 `REQ` 修改论点）** | `work/08-reviews/critics/` | `CRITIC_STATUS: PREREVIEW_READY\|READY_FOR_TRIAGE\|REVISED\|BLOCKED` | `@critic-checker` |
@@ -312,4 +350,46 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>
      --revised-log work/07-latex/pass-b/build/main.log \
      --contract work/09-revisions/revision-contract.json [--strict-submission]
    ```
-3. **三区净室清点与防锁死交付**：核实成品目录零 `.aux/.log/.out/.bbl/.blg/.xdv/.synctex.gz` 编译垃圾、`.cls/.sty/.bst`（及 `response-template.sty`）SHA-256 一致、回信双格式（`response-to-reviewers/*.tex` 含 `manuscript-aux-labels.tex` + `response-to-reviewers.pdf` + 同源 `response-to-reviewers.md`）与《补充材料》（若存在）完备；若 `stage-deliverable` 因 Windows 阅读器占用生成了 `<stem>.latest.pdf`（`lockedFiles[]` 非空），确认 `revision-delivery.md` / `paper-delivery.md` 置顶已附一键覆盖命令并在回复中提醒用户；将 `state.json.phase` 置为 `COMPLETED`，在看板发一条**不含任何 `@`** 的 `[done] <一句话交付总结>` 让 `monitor` 休眠，向用户呈报成品路径及双端橙色待办行号索引。待作者确认无需热更新后再统一 `kill` 收尾。
+3. **三区净室清点、收官双轨复盘与防锁死交付**：核实成品目录零 `.aux/.log/.out/.bbl/.blg/.xdv/.synctex.gz` 编译垃圾、**零复盘卡/零诊断单/零个人风格配置文件混入 `deliverables/`**、`.cls/.sty/.bst`（及 `response-template.sty`）SHA-256 一致、回信双格式（`response-to-reviewers/*.tex` 含 `manuscript-aux-labels.tex` + `response-to-reviewers.pdf` + 同源 `response-to-reviewers.md`）与《补充材料》（若存在）完备；若 `stage-deliverable` 因 Windows 阅读器占用生成了 `<stem>.latest.pdf`（`lockedFiles[]` 非空），确认 `revision-delivery.md` / `paper-delivery.md` 置顶已附一键覆盖命令并在回复中提醒用户；随后**按第九节 §9.3 执行收官双轨复盘与未读诊断检查**（`retro harvest → propose → [若有风格变动则 ask_question (A/B/C) → 写 author-decisions.json → apply --decision-id]`），将 `state.json.phase` 置为 `COMPLETED`，在看板发一条**不含任何 `@`** 的 `[done] <一句话交付总结>` 让 `monitor` 休眠，向用户呈报成品路径及双端橙色待办行号索引。待作者确认无需热更新后再统一 `kill` 收尾。
+
+---
+
+## 九、可热插拔个人写作风格包、`< 200 ms` `doctor` 体检（含查更缓存探针）、静默黑匣子与收官双轨复盘规程（`v1.7.0` → `v1.8.0`）
+
+### 9.1 模式 A / E / C 动笔前 3 态个人风格选定与双端同尺注入（模式 B / D 免选直通）
+1. **五模式开局覆盖矩阵与多宿主时序铁律**：
+   - **前置顺序硬约束（`AC-180-14`）**：若新会话首次唤醒命中 §3.0 的 `[accept-paper-swarm update available]` 或 `[accept-paper-swarm post-upgrade task handoff]`，**必须先完成 §3.0 的升级 A/B/C 裁决或交接单 `SKILL.md` 重读**，再执行 `init-workspace` / `revision-init`，最后才进入本节个人风格选定！
+   - **模式 A（`full-paper`）、模式 E（`paper-revision`）、模式 C（`writing-standards`）**：在 §3.0 查更门禁与 `init-workspace`（及模式 E `revision-init`）之后、派发写稿/标准/审核角色之前，必须完成个人风格选定并冻结快照至 TCB `work/00-intake/active-style-profile.{json,md}`（多项目并发 100% 物理隔离不串味）。**非 Antigravity 宿主（Claude Code / Codex CLI / Gemini CLI）必须在调用 `aps-runtime-cli.mjs run start` 之前先执行 `style select`**，防止活跃运行期内 Shell 守卫对未识别身份拒绝写类子命令！
+   - **模式 B（`pdf-markdown`）与模式 D（`bib-audit`）**：100% 客观转录与文献真伪核查，**免选直通、严禁弹风格选单或调用 `style select --mode B|D`**。
+2. **三态聪明选定流**：
+   先运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" style list --cwd "<project-cwd>" --json`（自动发现 `<project-cwd>/inputs/author-styles/*.style.json` 项目级风格与 `~/.accept-paper-swarm/styles/*.style.json` 全局风格）：
+   - **态 1（启动指令已点名风格或明确声明不挂风格）**：直接执行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" style select --cwd "<project-cwd>" --id <id> --mode <A|C|E>`（或 `--none --mode <A|C|E>`）0 追问锁定直通；若点名的 `<id>` 不存在（`STYLE_NOT_FOUND` exit `1`），必须调用 `ask_question` 列出可用风格供用户重选，严禁静默退回裸跑；
+   - **态 2（未点名且 `profiles.length >= 1`）**：调用 `ask_question` 呈送清爽单选卡：① 首项固定带 `(Recommended)`：`挂载「<默认或首选风格 Label> (<id> · <N> 条规则)」`；② 其余已安装/随项目风格项；③ `新建一套空白风格包（0 条起步，边写边攒，收官保存）`（选中后执行 `style create --id <new-id> --label "<label>"` 再 `style select --id <new-id> --mode <A|C|E>`）；④ `本次不挂载任何个人风格（仅按插件出厂基础标准执行）`（选中后执行 `style select --cwd "<project-cwd>" --none --mode <A|C|E>`）；
+   - **态 3（冷启动 `profiles.length === 0`）**：**0 弹窗免打扰直通**，自动执行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" style select --cwd "<project-cwd>" --none --mode <A|C|E>`。
+3. **写审双端（含盲读 `deai-checker`）同尺提示词注入**：
+   派发 `STYLE_SCOPE_ROLE_MATRIX` 中的 12 个角色（`style-builder`, `style-checker`, `outline-planner`, `draft-writer`, `draft-checker`, `paper-reviser`, `revision-checker`, `latex-typesetter`, `latex-checker`, `sim-critic`, `critic-checker`, `deai-checker`）前，总控运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" style inject --cwd "<project-cwd>" --role <role>`，用输出的 `【作者个人风格包 · ...】` 文本块替换派单模板中的 `<STYLE_BLOCK>`（未挂载或该角色无匹配 `scope` 规则时输出空串 `""`，直接删去 `<STYLE_BLOCK>` 占位行，0 Token 浪费；`deai-checker` 仅注入 `prose` 与 `figure-table`，绝不注入 `rebuttal`）。
+
+### 9.2 写稿 / 改稿途中实时记录作者文风偏好（`retro feedback`）
+全流程任意时刻，凡人类作者在启动指令、Option-HITL 回复或中途对话中表达个人行文喜好或硬忌讳（如句式、标点、图表呈现或回信语气），总控立即调用：
+```text
+node "<plugin-root>/hooks/aps-runtime-cli.mjs" retro feedback --cwd "<project-cwd>" \
+  --text "<作者偏好原话摘要>" [--scope <prose|figure-table|structure-rigor|rebuttal>] --json
+```
+实时记入非总控只读 TCB `work/blackboard/author-feedback.jsonl`，供收官零幻觉盘点。
+
+### 9.3 净室交付 `deliverables/` 后的收官双轨复盘（`retro harvest → propose → ask_question → apply`）
+1. **按模式触发与 `deliverables/` 绝对净室**：**模式 A 与模式 E** 在 `stage-deliverable` 导出净室成品后默认自动触发；**模式 B / C / D** 默认静默完结，仅当存在未读 `D1..D8` 架构故障或用户显式要求 `--with-retro` 时触发。一切复盘文件（`work/blackboard/RETRO_CARD.md`、`work/blackboard/retro-proposal.json`）严禁进入 `deliverables/`。
+2. **五步治理硬锁闭环（防 Worker 越权 `FORBIDDEN_WORKER_RETRO_ACTION` + 防同回合未问自批 `SELF_APPROVAL_SAME_TURN_BLOCKED`）**：
+   - **Step 1（五源真实盘点）**：运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" retro harvest --cwd "<project-cwd>" --mode <A-E> [--with-retro] --json`（盘点 `author-feedback.jsonl`、`author-decisions.json`、多轮 `REVISE`/`D3` 门禁摩擦、`SCOPE_AMENDMENT` 扩权工单与 `D1..D8` 异常，生成 `<= 45` 行零驼峰黑话的半页 `work/blackboard/RETRO_CARD.md`，并将下半页脱敏架构可优化项按跨论文频次归并入 `~/.accept-paper-swarm/diagnostics/optimization-backlog.md`；若有多条自由对话反馈需语义合并浓缩为 `<= 90` 字单句，可先唤醒待命 `@critic-checker` 输出只读草案至 `work/08-reviews/audit/retro-draft.json` 再跑 `retro harvest`）；
+   - **Step 2（生成受控提案）**：运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" retro propose --cwd "<project-cwd>" --json`。若 `state === "NOOP_CLEAN"`（本篇 `0` 条风格变动），直接附上半页复盘摘要收尾，**免弹窗直接完结**；
+   - **Step 3（`manual` 默认模式必弹 A/B/C 选择题让出回合）**：当存在 `>= 1` 条风格变动（`state === "PENDING_YIELD"`，且五道防臃肿硬锁已核验单条 `<= 90` 字无换行、同类话题原地 `UPDATE` 零叠罗汉、总条数 `<= 15`、零个人路径隐私与零单篇论文剧透）时，向作者展示 `RETRO_CARD.md` 并调用 `ask_question` 提供首项带 `(Recommended)` 的 **A/B/C 选择题**：
+     - **`(Recommended)` A**：更新进当前激活风格包（自动拍 `snapshots/<id>/gen-XXX.style.json` 快照可 1 秒 `style rollback`；若当前风格来自只读 `inputs/author-styles/`，自动安全转存至全局 `~/.accept-paper-swarm/styles/`，0 字节触碰 `inputs/`）；
+     - **B**：保留原风格包不动，另存派生为一套新风格包 `<new-id>`（适合基于导师/合作者分享风格微调本人版本）；
+     - **C**：仅作本篇单次要求，不修改任何风格包（或调用 `retro skip`）。
+     *（严禁在未向作者让出回合确认的同一步直接调用 `retro apply`，内核硬阻断 `SELF_APPROVAL_SAME_TURN_BLOCKED`！）*
+   - **Step 4（写只读 TCB 决策账本）**：收到作者 A/B/C 拍板后，将批准记录（含唯一 `decisionId`、`status: "approved"`、`proposalId` 与 `choice`）写入 TCB `work/blackboard/author-decisions.json`；
+   - **Step 5（落盘进化或一键回滚）**：执行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" retro apply --cwd "<project-cwd>" --proposal-id <id> --choice <A|B|C> --decision-id <DEC-ID> [--new-id <new-id> --new-label "<new-label>"] --json`（若用户已通过 `aps-runtime-cli.mjs retro policy --mode auto` 开启免确认自动模式，可执行 `retro apply --cwd "<project-cwd>" --proposal-id <id> --auto`）。
+
+### 9.4 `< 200 ms` `doctor` 四平台 7 项体检（含 `SELF_UPDATE_CACHE`）与 `D1..D8` 静默黑匣子未读异常提示
+- **开工自检与排障**：当用户询问安装健康度或怀疑多宿主版本不一致时，运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" doctor --cwd "<project-cwd>"`（或 `node "<plugin-root>/../scripts/install.mjs" --doctor`），`< 200 ms` 零网络子进程检测 7 项探针：四宿主版本与 7/40 位 SHA 撕裂（`HOST_VERSION_TEAR`，自动给出 `--force-reinstall` 修复命令）、Hook（含提问前钩子）空载放行、`response-template.sty` SHA-256、TeX/PDF 工具链、`styles/`、`diagnostics/` 以及本地查更缓存状态（`SELF_UPDATE_CACHE`，若缓存 `UPDATE_CACHED` 则非阻塞提示 `update upgrade`）。
+- **静默黑匣子收官未读提示**：平时无架构异常及常规第 1 次门禁打回时黑匣子 100% 静默（0 报告、0 噪音）；收官时运行 `node "<plugin-root>/hooks/aps-runtime-cli.mjs" diagnose status --cwd "<project-cwd>" --json`——若存在未读 `D1..D8` 架构故障单，在交付消息末尾用 1 行简要提醒用户可查看 `.accept-paper-swarm/diagnostics/SWARM_BUG_REPORT.md`（或运行 `aps-runtime-cli.mjs diagnose latest` 获取脱敏一键回源码仓修复提示词，排查后运行 `diagnose ack --cwd "<project-cwd>" --all` 清零未读计数）。

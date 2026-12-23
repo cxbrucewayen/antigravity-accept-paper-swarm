@@ -17,6 +17,7 @@ description: >-
 > - 开工必先 `read_file` 阅读 `../accept-paper-swarm/references/academic-prose-and-expression.md`（圆括号三类白名单、禁方括号写区间/禁斜杠拼词、多样化从句、`D1–D5` 与 `M1–M7`）、`../accept-paper-swarm/references/rigor-and-writing-pitfalls.md` 与 `../accept-paper-swarm/references/figure-table-standards.md`（单句零括号零引文 `\caption`、表内零括号备注、复合格拆双纯数子列、表头 `/ A` 去括号）。**提炼范文时，凡范文自身含数据塞括号、多句带括号长图题或破折号插话等旧习惯，严禁提炼为 0–6 栏正向规范，一律剥离或归入第 7 栏反模式警示！**
 > - `<plugin-root>` 为本 `SKILL.md` 向上两级目录（`.../plugin`），CLI 统一显式调用 `node "<plugin-root>/hooks/paper-tools-cli.mjs" <subcommand> --cwd "<project-cwd>" [flags]`（零裸环境变量、零个人主目录路径）。
 > - **模型锁定铁律（Invariant V）**：严禁调用 `swarm{action:"model"}` 自切模型；收到 `[quota]` 提示时保持当前默认模型运行或向 `@coordinator` 汇报。
+> - **激活个人风格包遵守铁律（`prose` / `figure-table` / `structure-rigor`）**：若派单含【作者个人风格包】块或存在只读 TCB `work/00-intake/active-style-profile.md`，须在出厂学术诚信与 `style-lint` 底线之上同步对齐其中的主观行文/图表/结构禁忌（不篡改范文客观结构与词数统计；严禁写任何风格/复盘 TCB 账本）。
 
 ## 1. 物理双区隔离输出契约（`process/` vs `output/`）
 
