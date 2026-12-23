@@ -2,7 +2,7 @@
 /**
  * Antigravity Swarm Plugin Spec, Coexistence, 19-Skill Completeness & Hook Architecture Validator (v1.7.0).
  * Verifies official Antigravity 2.0 plugin constraints + multi-swarm coexistence +
- * accept-paper-swarm 1+18 specialist skill, playbook, 5 shared reference manuals,
+ * accept-paper-swarm 1+18 specialist skill, playbook, 6 shared reference manuals,
  * built-in XeLaTeX response-letter template SHA-256 integrity, 3-color DFS zero-cycle
  * ESM import graph (`CYCLES: []`), one-way layering purity (R1-R4), module line ceilings,
  * and 5-way 18-role registry parity contracts.
@@ -967,6 +967,7 @@ export function validatePlugin(pluginDir) {
           'rigor-and-writing-pitfalls.md',
           'figure-table-standards.md',
           'iclr-review-defect-catalog.md',
+          'review-judgment-guide.md',
           'reviewer-response-playbook.md',
         ];
         for (const manual of sharedManuals) {

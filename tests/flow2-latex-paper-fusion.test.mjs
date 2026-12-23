@@ -1200,7 +1200,7 @@ describe('Card 13: manuscript-lint 7 deterministic engines, <200ms 45KB ReDoS & 
       assert.ok(elapsedMs < 200, `45KB Flow 2 manuscript-lint took ${elapsedMs.toFixed(2)} ms (budget < 200 ms)`);
     }));
 
-  test('4 shared Flow 2 reference manuals & all 19 SKILL.md files pass validatePlugin and enforce zero personal paths', () => {
+  test('5 shared Flow 2 reference manuals & all 19 SKILL.md files pass validatePlugin and enforce zero personal paths', () => {
     const val = validatePlugin(PLUGIN_DIR);
     assert.equal(val.ok, true, `validatePlugin failed: ${val.errors.join('; ')}`);
     assert.equal(val.warnings.length, 0, `validatePlugin warnings: ${val.warnings.join('; ')}`);
@@ -1210,7 +1210,8 @@ describe('Card 13: manuscript-lint 7 deterministic engines, <200ms 45KB ReDoS & 
       'academic-prose-and-expression.md': [/M1/, /M7/, /D1/, /D5/, /operatorname/],
       'rigor-and-writing-pitfalls.md': [/adopted/i, /modified/i, /proposed/i, /pp\b/],
       'figure-table-standards.md': [/booktabs/i, /adjustbox/i, /IEEEtran/i, /cas-sc|cas-dc|pos=/i],
-      'iclr-review-defect-catalog.md': [/CAT-01/, /CAT-12/, /DOM-01/, /DOM-25/],
+      'iclr-review-defect-catalog.md': [/CAT-01/, /CAT-12/, /WRI-01/, /WRI-08/, /DOM-01/, /DOM-25/],
+      'review-judgment-guide.md': [/severity_raw/, /confidence/, /upheld/, /dismissed/, /CAT-12/, /WRI-08/],
     };
     for (const [manual, patterns] of Object.entries(expectedManuals)) {
       const p = path.join(refsDir, manual);
@@ -1221,7 +1222,7 @@ describe('Card 13: manuscript-lint 7 deterministic engines, <200ms 45KB ReDoS & 
       for (const re of patterns) assert.match(txt, re, `${manual} missing ${re}`);
     }
 
-    // Negative validator check: removing any of the 4 shared manuals causes validatePlugin to fail
+    // Negative validator check: removing any of the shared manuals causes validatePlugin to fail
     withTmp('f2-val-missing-manual-', (tmp) => {
       const clonedPlugin = path.join(tmp, 'plugin');
       fs.cpSync(PLUGIN_DIR, clonedPlugin, { recursive: true });

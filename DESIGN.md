@@ -251,8 +251,8 @@ Every Act has **one distinct job** and **a distinct spatial silhouette** — bre
 
 [Act 4] 19-Person Academic Editorial Newsroom
         ├── Top Full-Span Managing Editor Pod (1 位总编管家: 排期派活 + 重大分歧弹窗请作者拍板，绝不自作主张瞎编)
-        ├── 4 Pipeline Stage Headers (资料与立账 → 大纲与初稿去 AI 味 → 官方模板排版与模拟挑刺 → 指哪改哪与审稿回信)
-        ├── Asymmetric 3×3 Interactive Partner Bento (9 组 "1 人干活 ⇄ 1 人铁面挑刺" 专职搭档, click/Enter expands red-line rules)
+        ├── 4 Pipeline Stage Headers (资料与立账 → 大纲与初稿去 AI 味 → 官方模板排版与模拟审稿 → 指哪改哪与审稿回信)
+        ├── Asymmetric 3×3 Interactive Partner Bento (9 组 "1 人干活 ⇄ 1 人独立核对" 专职搭档, click/Enter expands red-line rules)
         └── 5 Real-World Emergency Coordination Strip (缺文献 / 代码对账 / 版面超页 / 审稿人误读 / 需作者拍板)
 
 [Act 5] 4 Anti-Crash Hard Guarantees + 22 Open-Source Tribute Ribbon + Optional Collapsed Geek Drawer

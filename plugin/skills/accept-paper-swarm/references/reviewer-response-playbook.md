@@ -1,6 +1,6 @@
 # 审稿回信同侪说服策略、`main.aux` 真编号桥接、内置 `response-template.sty` 宏与高情商话术手册（`reviewer-response-playbook.md` · v1.6.0）
 
-本手册供模式 E（`paper-revision`，`Wave 0 → Wave 4`）下的 `@critic-checker`（Strategy Mode）、`@paper-reviser-1..P`（Draft Mode）、`@revision-checker`（Audit Mode）、`@sim-critic`（Wave 3 只读二审挑刺）及 `@latex-typesetter` / `@latex-checker` 挂载遵循。
+本手册供模式 E（`paper-revision`，`Wave 0 → Wave 4`）下的 `@critic-checker`（Strategy Mode）、`@paper-reviser-1..P`（Draft Mode）、`@revision-checker`（Audit Mode）、`@sim-critic`（Wave 3 只读二审核对）及 `@latex-typesetter` / `@latex-checker` 挂载遵循。
 
 ---
 
@@ -29,7 +29,7 @@
 ### 2.1 五波段流水线中的回信职责分工
 - **`Strategy Mode`（`@critic-checker` · `Wave 1`）**：将编辑决定信视为最高裁决标尺（Decision Rubric），联动组 3（源码/CSV + **对比基线代码算子对账**）与组 4（**新旧文献全库 1:1 核查 + 综述表付费墙禁瞎猜**），构建 10 列问题矩阵（创新性质疑必建 5 列 `Nearest-Work Delta Table`），锁死《全稿统一词典》`consistency-lock.json` 与双层 `v1.2`（兼容 `v1.1`）返修合同，汇总 Wave 1 `Option-HITL #1`。
 - **`Draft Mode`（`@paper-reviser-1..P` · `Wave 2`）**：主稿与《补充材料》同权去括号精修后，由 `paper-reviser-1` 守住摘要/结论 `±15%` 词数包络、对齐 `consistency-lock.json`、通过 **`manuscript-aux-labels.tex` 桥接主稿 `main.aux` 真编号**，同步总装五段式 `response-letter/*.tex` 工程与同源 `reports/response-to-reviewers.md`。
-- **`Audit & Round-2 Challenge Mode`（`@revision-checker` ∥ `@deai-checker` ∥ 只读 `@sim-critic` · `Wave 3`）**：双层 `revision-scope-audit` + 主附 `manuscript-lint` + 升级版 `response-letter-lint`（`RL-1..RL-12` 含 `RL-3b`/`RL-6e`/严禁句内 `...`）+ 只读二审 `sim-critic` 专盯本轮新补实验表排查二审潜在逻辑追问破绽（按需触发 `Option-HITL #2` 点睛）。
+- **`Audit & Round-2 Challenge Mode`（`@revision-checker` ∥ `@deai-checker` ∥ 只读 `@sim-critic` · `Wave 3`）**：双层 `revision-scope-audit` + 主附 `manuscript-lint` + 升级版 `response-letter-lint`（`RL-1..RL-12` 含 `RL-3b`/`RL-6e`/严禁句内 `...`）+ 只读二审 `sim-critic` 核对本轮新增实验表与论述是否一致（按需触发 `Option-HITL #2` 补充说明）。
 - **`Production Typeset & Verification Mode`（`@latex-typesetter` ↔ `@latex-checker` · `Wave 4`）**：主稿编译后由 `marked-manuscript --action prepare` 自动刷新 `manuscript-aux-labels.tex`，XeLaTeX 双遍编译零 `??` 的 `response-to-reviewers.pdf`，经 `log-audit --pdf` 物理几何实测与 `stage-deliverable` 防 Windows 阅读器锁死（`.latest.pdf`）净室导出。
 
 ### 2.2 私有 10 列原子问题矩阵（Private Issue Matrix）
