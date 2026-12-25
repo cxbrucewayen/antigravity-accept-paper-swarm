@@ -67,6 +67,12 @@ describe('Reviewer objectivity', () => {
     }
   });
 
+  test('facts stated in the paper become issues instead of being parked in questions', () => {
+    assert.match(guide, /`questions` 只放原文无法判断的内容/);
+    assert.match(guide, /不能标为 `sufficient`/);
+    assert.match(reviewerBriefs, /原文已写明的事实写入 issues/);
+  });
+
   test('cost alone never filters a request that tests a main claim', () => {
     assert.match(guide, /成本高不是驳回理由/);
     assert.match(checker, /成本高不是过滤理由/);

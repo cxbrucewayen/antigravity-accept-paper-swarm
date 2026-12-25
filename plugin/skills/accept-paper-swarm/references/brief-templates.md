@@ -354,7 +354,7 @@ node "<plugin-root>/hooks/paper-tools-cli.mjs" stage-deliverable --cwd "<project
 <STYLE_BLOCK>
 【输入】work/07-latex/pass-a/build/paper.pdf 及对应 .tex、附录与页面渲染图像；work/07-latex/venue-profile.json。
 【独占输出】work/08-reviews/critics/critic-<你的分片号>.json。
-【任务】先列主要主张及依据状态（claim_assessment）和有原文依据的优点（strengths），再写问题（issues）。只选用与本文有关的检查维度，没有问题的直接通过，允许 issues 为空。提出“未定义/缺消融”前先通查全文与附录（MARG 准则），并为每条 major/moderate 意见查找反面证据。每条 issue 必填 severity_raw、confidence、affected_claim、location_anchor、verbatim_quote、falsifiable_evidence、counter_evidence、suggested_resolution、iclr_category（如 CAT-06 / WRI-08 / DOM-10）及 gap_nature（presentation_unclear | overclaimed_scope | missing_material）。拿不准的写入 questions。只评论论文，不评价作者或推测动机；不写客套话，不改稿。
+【任务】先列主要主张及依据状态（claim_assessment）和有原文依据的优点（strengths），再写问题（issues）。只选用与本文有关的检查维度，没有问题的直接通过，允许 issues 为空。提出“未定义/缺消融”前先通查全文与附录（MARG 准则），并为每条 major/moderate 意见查找反面证据。每条 issue 必填 severity_raw、confidence、affected_claim、location_anchor、verbatim_quote、falsifiable_evidence、counter_evidence、suggested_resolution、iclr_category（如 CAT-06 / WRI-08 / DOM-10）及 gap_nature（presentation_unclear | overclaimed_scope | missing_material）。原文无法判断的写入 questions；原文已写明的事实写入 issues，影响大小不确定时如实注明。只评论论文，不评价作者或推测动机；不写客套话，不改稿。
 【交付】@critic-checker，消息含 CRITIC_STATUS: READY_FOR_TRIAGE（被打回重审后 CRITIC_STATUS: REVISED）与意见条数。
 ```
 
