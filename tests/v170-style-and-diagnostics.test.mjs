@@ -377,9 +377,9 @@ describe('AC-170-01 .. AC-170-04: v1.7.0 Foundation Conservation, DFS Gate, Regi
     const stySha = sha256File(path.join(REPO_ROOT, 'plugin/assets/templates/response-letter/response-template.sty'));
     const agentsMd = readRepoText('plugin/rules/AGENTS.md');
 
-    assert.equal(pkg.version, '1.8.0');
+    assert.equal(pkg.version, '1.9.0');
     assert.equal(pkg.dependencies, undefined, 'zero external npm runtime dependencies');
-    assert.equal(pluginManifest.version, '1.8.0');
+    assert.equal(pluginManifest.version, '1.9.0');
     assert.ok(Array.isArray(pluginManifest.suggestedPrompts) && pluginManifest.suggestedPrompts.length <= 3);
     assert.deepEqual(DEFAULT_OWNERSHIP, exampleOwnership);
     assert.equal(stySha, LOCKED_RESPONSE_STY_SHA256);
@@ -399,13 +399,13 @@ describe('AC-170-01 .. AC-170-04: v1.7.0 Foundation Conservation, DFS Gate, Regi
     const archMd = readRepoText('ARCHITECTURE.md');
     const installMd = readRepoText('INSTALL.md');
 
-    assert.match(coordSkill, /1\.8\.0/);
+    assert.match(coordSkill, /1\.9\.0/);
     assert.match(coordSkill, /\bstyle\b/);
     assert.match(coordSkill, /\bdoctor\b/);
     assert.match(coordSkill, /\bretro\b/);
     assert.match(briefsMd, /active-style-profile\.md|个人风格|STYLE/i);
     assert.match(playbooksMd, /retro|复盘|风格/i);
-    assert.match(readmeMd, /1\.8\.0/);
+    assert.match(readmeMd, /1\.9\.0/);
     assert.match(archMd, /lib-style-profiles|lib-swarm-diagnostics|lib-retro-audit/);
     assert.match(installMd, /doctor|styles|diagnostics/i);
 
@@ -1409,7 +1409,7 @@ describe('AC-170-13 .. AC-170-18: <200ms 4-Host Doctor, Silent-Until-Broken D1-D
     };
     const receipt = readInstallReceipt({ env: receiptEnv });
     assert.ok(receipt && receipt.schema === 'aps-install-receipt/1');
-    assert.equal(receipt.version, '1.8.0');
+    assert.equal(receipt.version, '1.9.0');
     assert.equal(receipt.hosts['claude-code']?.installed, true);
     assert.equal(receipt.hosts.codex?.installed, false);
 
@@ -1422,7 +1422,7 @@ describe('AC-170-13 .. AC-170-18: <200ms 4-Host Doctor, Silent-Until-Broken D1-D
             cwd: ws,
             env: receiptEnv,
             pluginRootDir: PLUGIN_DIR,
-            currentVersion: '1.8.0',
+            currentVersion: '1.9.0',
             probes: {
               hookProbe: () => ({ ok: true, ms: 0.4 }),
               stylesHealth: () => checkStylesHealth({ cwd: ws, env: receiptEnv }),
@@ -1484,7 +1484,7 @@ describe('AC-170-13 .. AC-170-18: <200ms 4-Host Doctor, Silent-Until-Broken D1-D
         env: receiptEnv,
         host: 'claude-code',
         entry: { ...receipt.hosts['claude-code'], installed: true, version: '1.6.0' },
-        version: '1.8.0',
+        version: '1.9.0',
       });
     }
 
@@ -2361,7 +2361,7 @@ describe('AC-170-19 .. AC-170-24: Deliverables Cleanroom, 5-Source Retro, Turn-Y
     for (const host of ['claude-code', 'codex', 'gemini-cli']) {
       const hostBundleDir = path.join(outDir, host, SLUG);
       const bundleJson = JSON.parse(fs.readFileSync(path.join(hostBundleDir, 'aps-bundle.json'), 'utf8'));
-      assert.equal(bundleJson.version, '1.8.0');
+      assert.equal(bundleJson.version, '1.9.0');
       assert.equal(typeof bundleJson.gitCommit, 'string');
       for (const reqHook of ['lib-swarm-diagnostics.mjs', 'lib-style-profiles.mjs', 'lib-retro-audit.mjs']) {
         assert.equal(fs.existsSync(path.join(hostBundleDir, 'hooks', reqHook)), true, `${host} missing hooks/${reqHook}`);

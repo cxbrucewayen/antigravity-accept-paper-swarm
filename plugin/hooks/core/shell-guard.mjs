@@ -23,7 +23,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  CONTROL_PLANE_GLOBS,
+  CONTROL_PLANE_GLOBS, FORBIDDEN_OBJECT_KEYS,
   REVISION_TCB_READ_ONLY_GLOBS,
   USER_READ_ONLY_GLOBS,
   baseShardRole,
@@ -719,6 +719,31 @@ function evaluateReadTargetForDeai(rawTarget, ctx, effectiveCwd = ctx.cwd, op = 
 // CLI classifier (`paper-tools-cli.mjs`, `aps-runtime-cli.mjs`, `swarm-lock-cli.mjs`, BLOCKING-02)
 // ---------------------------------------------------------------------------------------------
 
+const RUNTIME_BOOLEAN_FLAGS = new Set([
+  'all', 'allow-same-session', 'asking-question', 'auto', 'backup-work', 'clear', 'dry-run',
+  'force', 'global', 'ignore-snooze', 'json', 'no-backup', 'none', 'overwrite', 'pin-node',
+  'revert', 'revert-soft', 'set-default', 'skip-doctor', 'strict', 'with-retro',
+]);
+
+function parseRuntimeCliArgs(argv = []) {
+  const out = Object.create(null), positionals = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (typeof a !== 'string') continue;
+    if (!a.startsWith('--')) { positionals.push(a); continue; }
+    const eqIdx = a.indexOf('=');
+    if (eqIdx > 2) { const k = a.slice(2, eqIdx); if (k && !FORBIDDEN_OBJECT_KEYS.has(k)) out[k] = a.slice(eqIdx + 1); continue; }
+    const k = a.slice(2), next = argv[i + 1], hasValue = typeof next === 'string' && !next.startsWith('--');
+    if (!k || FORBIDDEN_OBJECT_KEYS.has(k)) { if (hasValue) i++; continue; }
+    if (RUNTIME_BOOLEAN_FLAGS.has(k)) {
+      if (hasValue && (/^(?:true|false)$/i.test(next) || (k === 'asking-question' && (next === '1' || next === '0')))) { out[k] = next.toLowerCase(); i++; }
+      else out[k] = true;
+    } else if (hasValue) { out[k] = next; i++; } else out[k] = true;
+  }
+  Object.defineProperty(out, '_', { value: positionals, enumerable: false });
+  return out;
+}
+
 function inspectNodeCliInvocation(tokens) {
   if (tokens.length < 2) return null;
   const exe = cmdBaseName(tokens[0]);
@@ -732,17 +757,18 @@ function inspectNodeCliInvocation(tokens) {
     }
     const normScript = stripQuotes(t).replace(/\\/g, '/').toLowerCase();
     const rest = tokens.slice(i + 1);
-    const parsed = parseSafeFlags(rest);
-    const subcmd = String(parsed._[0] || '').toLowerCase();
-    const sub2 = String(parsed._[1] || '').toLowerCase();
+    const isRuntime = normScript === 'aps-runtime-cli.mjs' || normScript.endsWith('/aps-runtime-cli.mjs');
+    const parsed = isRuntime ? parseRuntimeCliArgs(rest) : parseSafeFlags(rest);
+    const subcmd = String(parsed._[0] || '').trim().toLowerCase();
+    const sub2 = String(parsed._[1] || '').trim().toLowerCase();
     if (normScript === 'paper-tools-cli.mjs' || normScript.endsWith('/paper-tools-cli.mjs')) {
-      return { kind: 'paper-tools', scriptIdx: i, subcmd, sub2, args: rest, flags: parsed };
+      return { kind: 'paper-tools', scriptIdx: i, subcmd, sub2, subaction: sub2, args: rest, parsed, flags: parsed };
     }
-    if (normScript === 'aps-runtime-cli.mjs' || normScript.endsWith('/aps-runtime-cli.mjs')) {
-      return { kind: 'aps-runtime', scriptIdx: i, subcmd, sub2, args: rest, flags: parsed };
+    if (isRuntime) {
+      return { kind: 'aps-runtime', scriptIdx: i, subcmd, sub2, subaction: sub2, args: rest, parsed, flags: parsed };
     }
     if (normScript === 'swarm-lock-cli.mjs' || normScript.endsWith('/swarm-lock-cli.mjs')) {
-      return { kind: 'swarm-lock', scriptIdx: i, subcmd, sub2, args: rest, flags: parsed };
+      return { kind: 'swarm-lock', scriptIdx: i, subcmd, sub2, subaction: sub2, args: rest, parsed, flags: parsed };
     }
     return null;
   }
@@ -751,8 +777,11 @@ function inspectNodeCliInvocation(tokens) {
 
 const KNOWN_NON_UPDATE_RUNTIME_CMDS = new Set([
   'board', 'role-gate', 'host-info', 'doctor', 'run', 'workspace-hooks',
-  'style', 'diagnose', 'retro', 'snapshot', 'ownership-audit',
+  'style', 'diagnose', 'retro', 'guide', 'snapshot', 'ownership-audit',
   'register-session', 'unregister-session',
+]);
+const KNOWN_NON_GUIDE_RUNTIME_CMDS = new Set([
+  'board', 'role-gate', 'host-info', 'doctor', 'run', 'workspace-hooks', 'style', 'diagnose', 'retro', 'update', 'snapshot', 'ownership-audit', 'register-session', 'unregister-session',
 ]);
 
 function touchesUpdateCli(cli) {
@@ -761,6 +790,14 @@ function touchesUpdateCli(cli) {
   if (sub === 'update') return true;
   if (KNOWN_NON_UPDATE_RUNTIME_CMDS.has(sub)) return false;
   return Array.isArray(cli.args) && cli.args.some((a) => stripQuotes(String(a || '')).toLowerCase() === 'update');
+}
+
+function touchesGuideCli(cli) {
+  if (!cli || cli.kind !== 'aps-runtime') return false;
+  const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+  if (sub === 'guide') return true;
+  if (KNOWN_NON_GUIDE_RUNTIME_CMDS.has(sub)) return false;
+  return Array.isArray(cli.args) && cli.args.some((a) => stripQuotes(String(a || '')).toLowerCase() === 'guide');
 }
 
 /** Validates `--cwd` passed to a plugin CLI so it cannot escape workspace or point into read-only/control-plane dirs. */
@@ -952,6 +989,15 @@ function evaluateDeaiShellCommand(command, ctx) {
           `Invariant IV (Blind De-AI Shell Guard) [FORBIDDEN_WORKER_SELF_UPDATE_ACTION]: "@${ctx.role}" is forbidden from invoking "aps-runtime-cli.mjs update${uSub ? ` ${uSub}` : ''}".`
         );
       }
+      if (touchesGuideCli(cli)) {
+        const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+        const sub2 = stripQuotes(String(cli.sub2 || '')).toLowerCase();
+        const gSub = sub === 'guide' ? sub2 : sub;
+        return deny(
+          ctx.slug,
+          `Invariant IV (Blind De-AI Shell Guard) [FORBIDDEN_WORKER_GUIDE_ACTION]: "@${ctx.role}" is forbidden from invoking "aps-runtime-cli.mjs guide${gSub ? ` ${gSub}` : ''}".`
+        );
+      }
       const cwdCheck = validatePluginCliCwd(typeof cli.flags.cwd === 'string' ? cli.flags.cwd : '', ctx, effectiveCwd, { exactWorkspace: true });
       if (!cwdCheck.allowed) return { allowed: false, reason: cwdCheck.reason };
       const cliCwd = cwdCheck.cliCwd;
@@ -993,7 +1039,7 @@ function evaluateDeaiShellCommand(command, ctx) {
           const roleVals = getFlagValue(cli.args, ['--role', '-role']).map((v) =>
             stripQuotes(v).trim().toLowerCase().replace(/^@+/, '').replace(/^aps[-_]/, '')
           );
-          const okRole = roleVals.length > 0 && roleVals.every((v) => baseShardRole(v) === 'deai-checker');
+          const okRole = typeof cli.flags.role === 'string' && roleVals.length > 0 && roleVals.every((v) => baseShardRole(v) === 'deai-checker');
           if (!okRole) {
             return deny(
               ctx.slug,
@@ -1394,9 +1440,19 @@ function inspectApsRuntimeCli(cli, ctx, effectiveCwd) {
       );
     }
   }
+  if (touchesGuideCli(cli)) {
+    const sub = stripQuotes(String(cli.subcmd || '')).toLowerCase();
+    const sub2 = stripQuotes(String(cli.sub2 || '')).toLowerCase();
+    const isSafeReadOnly =
+      sub === 'guide' && (sub2 === 'intake' || sub2 === 'next') && !cli.args.some((a) => stripQuotes(String(a || '')).toLowerCase() === 'init-folders');
+    if (!isSafeReadOnly) {
+      const gSub = sub === 'guide' ? sub2 : sub;
+      return deny(ctx.slug, `Control-Plane TCB Guard [FORBIDDEN_WORKER_GUIDE_ACTION]: non-coordinator agents cannot invoke "aps-runtime-cli.mjs guide${gSub ? ` ${gSub}` : ''}".`);
+    }
+  }
   const cwdCheck = validatePluginCliCwd(typeof cli.flags.cwd === 'string' ? cli.flags.cwd : '', ctx, effectiveCwd);
   if (!cwdCheck.allowed) return { allowed: false, reason: cwdCheck.reason };
-  if (touchesUpdateCli(cli)) return { allowed: true };
+  if (touchesUpdateCli(cli) || touchesGuideCli(cli)) return { allowed: true };
 
   // Strict subcommand allowlist for ALL non-coordinator actors (worker, other-agent, active-run unknown)
   if (cli.subcmd === 'board' && (cli.sub2 === 'post' || cli.sub2 === 'read')) return { allowed: true };

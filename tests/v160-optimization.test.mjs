@@ -381,9 +381,9 @@ describe('AC-160-01 & AC-160-02: Foundation Red Lines, CSO L5–L7 Contracts & 4
     const stySha = sha256File(path.join(REPO_ROOT, 'plugin/assets/templates/response-letter/response-template.sty'));
     const exampleOwnership = JSON.parse(readRepoText('examples/swarm-ownership.example.json'));
 
-    assert.equal(pkg.version, '1.8.0');
+    assert.equal(pkg.version, '1.9.0');
     assert.equal(pkg.dependencies, undefined, 'zero external npm dependencies');
-    assert.equal(pluginManifest.version, '1.8.0');
+    assert.equal(pluginManifest.version, '1.9.0');
     assert.deepEqual(DEFAULT_OWNERSHIP, exampleOwnership, 'DEFAULT_OWNERSHIP === examples/swarm-ownership.example.json');
 
     // plugin/hooks.json PreToolUse matcher includes swarm

@@ -1,14 +1,8 @@
 /**
- * accept-paper-swarm v1.7.0 — Silent 8-Dimension Architecture Blackbox, Install Receipt & Doctor Core.
- *
- * Guarantees (Node.js >= 20 built-ins only, zero external npm dependencies):
- *   1. Strict R3 Layering Purity: imports ONLY `node:*`, `./lib-swarm-scope.mjs`, and `./core/host-profile.mjs`.
- *   2. Silent-Until-Broken: runtime observers wrap all logic/I/O in `try/catch` and never throw; clean runs and
- *      1st-round gate rejections emit 0 bug reports (< 1 ms, friction stored in `<diagnosticsHome>/friction/<wsKey>.json`).
- *   3. CSO L2 Safety: step-by-step `fs.lstatSync` blocks symlinks/junctions, ADS streams, null bytes, and reserved
- *      Windows device names (`CON/PRN/AUX/NUL/COM1-9/LPT1-9`). Diagnostic writes fail-safe silently; receipt writes throw.
- *   4. CSO L3 Linear O(N) Redaction (< 100 ms on 60 KB adversarial single-line inputs, zero `[\s\S]*?` or backtracking)
- *      + Three-Tier Privacy & Unpublished Manuscript Zero-Spoiler Pipeline (never logs workspace folder names).
+ * accept-paper-swarm — Silent 8-Dimension Architecture Blackbox, Install Receipt & Doctor Core.
+ * Strict R3 Layering Purity: imports ONLY `node:*`, `./lib-swarm-scope.mjs`, and `./core/host-profile.mjs`.
+ * Silent-Until-Broken (< 1 ms), CSO L2 step-by-step `fs.lstatSync` anti-symlink/ADS/reserved-device safety,
+ * and CSO L3 linear O(N) three-tier privacy & unpublished manuscript zero-spoiler redaction.
  */
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -34,13 +28,8 @@ export const DIAGNOSTIC_DIMENSIONS = Object.freeze({
 });
 
 export const VALID_DIAGNOSTIC_SEVERITIES = new Set(['P0', 'P1', 'P2']);
-export const LINT_FRICTION_TOOLS = Object.freeze([
-  'manuscript-lint', 'response-letter-lint', 'style-lint', 'pdf-md-lint', 'bib-audit', 'log-audit', 'revision-scope-audit',
-]);
-export const DELIVERABLE_FORBIDDEN_NAMES = Object.freeze([
-  'RETRO_CARD.md', 'retro-proposal.json', 'author-feedback.jsonl', 'active-style-profile.json',
-  'active-style-profile.md', 'SWARM_BUG_REPORT.md', 'incidents.jsonl', 'friction-state.json',
-]);
+export const LINT_FRICTION_TOOLS = Object.freeze(['manuscript-lint', 'response-letter-lint', 'style-lint', 'pdf-md-lint', 'bib-audit', 'log-audit', 'revision-scope-audit']);
+export const DELIVERABLE_FORBIDDEN_NAMES = Object.freeze(['RETRO_CARD.md', 'retro-proposal.json', 'author-feedback.jsonl', 'active-style-profile.json', 'active-style-profile.md', 'SWARM_BUG_REPORT.md', 'incidents.jsonl', 'friction-state.json']);
 
 export class DiagnosticsError extends Error {
   constructor(code, message, exitCode = 1, details = {}) {
@@ -58,20 +47,11 @@ const INSTALL_RECEIPT_SCHEMA = 'aps-install-receipt/1';
 const SEVERITY_RANK = Object.freeze({ P0: 3, P1: 2, P2: 1 });
 const LINT_FRICTION_SET = new Set(LINT_FRICTION_TOOLS);
 const DELIVERABLE_FORBIDDEN_LOWER = new Set(DELIVERABLE_FORBIDDEN_NAMES.map((n) => n.toLowerCase()));
-const EXPECTED_CLI_ERROR_NAMES = new Set([
-  'PaperToolsError', 'RuntimeCliError', 'StyleProfileError', 'RetroError', 'DiagnosticsError', 'SelfUpdateError', 'UsageError',
-]);
-const SAFE_GENERIC_BASENAMES = new Set([
-  'plugin', 'hooks', 'core', 'adapters', 'work', 'tests', 'scripts', 'docs',
-  'workspace', 'project', 'root', 'temp', 'tmp', 'deliverables', 'inputs',
-]);
+const EXPECTED_CLI_ERROR_NAMES = new Set(['PaperToolsError', 'RuntimeCliError', 'StyleProfileError', 'RetroError', 'DiagnosticsError', 'SelfUpdateError', 'UsageError']);
+const SAFE_GENERIC_BASENAMES = new Set(['plugin', 'hooks', 'core', 'adapters', 'work', 'tests', 'scripts', 'docs', 'workspace', 'project', 'root', 'temp', 'tmp', 'deliverables', 'inputs']);
 const TEX_REDACTED_MACROS = new Set(['title', 'author', 'caption', 'section', 'subsection', 'subsubsection']);
-const TARGET_FLAG_PRIORITY = Object.freeze([
-  'tex', 'md', 'bib', 'response', 'log', 'pdf', 'style-dir', 'working-copy', 'tex-dir', 'revised-dir', 'revised-tex-dir',
-]);
-const VIOLATION_ARRAY_FIELDS = Object.freeze([
-  'errors', 'styleViolations', 'tableFigureViolations', 'violations', 'bodyCleanlinessViolations',
-]);
+const TARGET_FLAG_PRIORITY = Object.freeze(['tex', 'md', 'bib', 'response', 'log', 'pdf', 'style-dir', 'working-copy', 'tex-dir', 'revised-dir', 'revised-tex-dir']);
+const VIOLATION_ARRAY_FIELDS = Object.freeze(['errors', 'styleViolations', 'tableFigureViolations', 'violations', 'bodyCleanlinessViolations']);
 const RESERVED_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
 const HOME_USER_SEGMENT_RE = /([A-Za-z]:[\\/]+Users[\\/]+|\/(?:Users|home)\/)(?!<user>\b)[A-Za-z0-9._-]+/g;
 const WORKSPACE_BEFORE_STAGE_RE = /[\\/](?!<workspace>[\\/])[^\\/\s"'`<>]{1,160}(?=[\\/](?:work|\.[a-z0-9_-]*paper-swarm)(?:[\\/]|$))/gi;
@@ -82,9 +62,7 @@ const STRING_ERROR_PREFIX_RE = /^\[?([A-Z][A-Z0-9_-]{1,40})\]?(?:[\s:—-]|$)/;
 const MAX_FRICTION_KEYS = 200;
 const MAX_GLOBAL_REPORTS = 200;
 
-function safeLstat(targetPath) {
-  try { return fs.lstatSync(targetPath); } catch { return null; }
-}
+const safeLstat = (targetPath) => { try { return fs.lstatSync(targetPath); } catch { return null; } };
 
 function hasInvalidPathSyntax(rawPath, resolvedPath = '') {
   if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.includes('\0')) return true;
@@ -1356,11 +1334,20 @@ function probeRecordedHostBundle(recordedPath, slug, env) {
   return { exists: true, foundAny, version, gitCommit };
 }
 
-function checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit }) {
+function checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit, probes = {} }) {
   const receipt = readInstallReceipt({ env });
-  if (!receipt) return { id: 'HOST_VERSION_TEAR', status: 'WARN', detail: 'NO_INSTALL_RECEIPT: 未检测到安装回执 install-receipt.json（首次运行或仅工作区安装）。' };
-  const installedHosts = HOSTS.filter((h) => receipt.hosts?.[h]?.installed === true);
-  if (installedHosts.length === 0) return { id: 'HOST_VERSION_TEAR', status: 'PASS', detail: '安装回执中当前无已标记安装的全局宿主。' };
+  let discovered = null;
+  try {
+    discovered = typeof probes?.hostDiscovery === 'function' ? probes.hostDiscovery() : isPlainObject(probes?.hostDiscovery) ? probes.hostDiscovery : null;
+  } catch { discovered = null; }
+  const diskHosts = HOSTS.filter((h) => discovered?.[h]?.installedOnDisk === true);
+  if (!receipt && diskHosts.length === 0) {
+    return { id: 'HOST_VERSION_TEAR', status: 'WARN', detail: 'NO_INSTALL_RECEIPT: 未检测到安装回执 install-receipt.json（首次运行或仅工作区安装）。' };
+  }
+  const installedHosts = receipt ? HOSTS.filter((h) => receipt.hosts?.[h]?.installed === true) : [];
+  if (receipt && installedHosts.length === 0 && diskHosts.length === 0) {
+    return { id: 'HOST_VERSION_TEAR', status: 'PASS', detail: '安装回执中当前无已标记安装的全局宿主。' };
+  }
 
   const tornHosts = new Set();
   const reasons = [];
@@ -1370,14 +1357,12 @@ function checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit }) 
     const recVer = typeof entry.version === 'string' ? entry.version.trim() : '';
     const recCommit = normalizeHexSha(entry.gitCommitSha, 40, 40) || (typeof entry.gitCommit === 'string' ? entry.gitCommit.trim() : '');
     if (effectiveVersion && effectiveVersion !== 'unknown' && recVer && recVer !== effectiveVersion) {
-      tornHosts.add(h);
-      reasons.push(`${h} 回执版本 (${recVer}) != 当前版本 (${effectiveVersion})`);
+      tornHosts.add(h); reasons.push(`${h} 回执版本 (${recVer}) != 当前版本 (${effectiveVersion})`);
     }
     if (recCommit && recCommit !== 'unknown') {
       seenCommits.set(h, recCommit);
       if (effectiveCommit && effectiveCommit !== 'unknown' && !commitsCompatible(recCommit, effectiveCommit)) {
-        tornHosts.add(h);
-        reasons.push(`${h} 回执 gitCommit (${recCommit}) != 当前 (${effectiveCommit})`);
+        tornHosts.add(h); reasons.push(`${h} 回执 gitCommit (${recCommit}) != 当前 (${effectiveCommit})`);
       }
     }
     const recPath = entry.targetPath || entry.stagingPath || '';
@@ -1387,22 +1372,18 @@ function checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit }) 
       else if (!probed.foundAny) { tornHosts.add(h); reasons.push(`${h} 已安装目录缺少 plugin.json / aps-bundle.json`); }
       else {
         if (effectiveVersion && effectiveVersion !== 'unknown' && probed.version && probed.version !== effectiveVersion) {
-          tornHosts.add(h);
-          reasons.push(`${h} 落盘版本 (${probed.version}) != 当前版本 (${effectiveVersion})`);
+          tornHosts.add(h); reasons.push(`${h} 落盘版本 (${probed.version}) != 当前版本 (${effectiveVersion})`);
         } else if (recVer && probed.version && probed.version !== recVer) {
-          tornHosts.add(h);
-          reasons.push(`${h} 落盘版本 (${probed.version}) != 回执版本 (${recVer})`);
+          tornHosts.add(h); reasons.push(`${h} 落盘版本 (${probed.version}) != 回执版本 (${recVer})`);
         }
         if (probed.gitCommit && probed.gitCommit !== 'unknown') {
           if (recCommit && recCommit !== 'unknown' && !commitsCompatible(recCommit, probed.gitCommit)) {
-            tornHosts.add(h);
-            reasons.push(`${h} 落盘 gitCommit (${probed.gitCommit}) != 回执 (${recCommit})`);
+            tornHosts.add(h); reasons.push(`${h} 落盘 gitCommit (${probed.gitCommit}) != 回执 (${recCommit})`);
           }
           const prevSeen = seenCommits.get(h) || '';
           seenCommits.set(h, probed.gitCommit.length > prevSeen.length ? probed.gitCommit : prevSeen || probed.gitCommit);
           if (effectiveCommit && effectiveCommit !== 'unknown' && !commitsCompatible(probed.gitCommit, effectiveCommit)) {
-            tornHosts.add(h);
-            reasons.push(`${h} 落盘 gitCommit (${probed.gitCommit}) != 当前 (${effectiveCommit})`);
+            tornHosts.add(h); reasons.push(`${h} 落盘 gitCommit (${probed.gitCommit}) != 当前 (${effectiveCommit})`);
           }
         }
       }
@@ -1422,10 +1403,26 @@ function checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit }) 
     if (tornHosts.size === 0 && commitEntries.length > 0) tornHosts.add(commitEntries[0][0]);
     reasons.push(`已安装宿主间 gitCommit 不一致 (${commitEntries.map(([h, c]) => `${h}:${c}`).join(', ')})`);
   }
-  if (tornHosts.size > 0) {
-    return { id: 'HOST_VERSION_TEAR', status: 'FAIL', detail: `HOST_VERSION_TEAR: ${reasons.join('；')}`, fix: [...tornHosts].map((h) => `node scripts/install.mjs --host ${h} --force-reinstall`).join(' && ') };
+  for (const h of diskHosts) {
+    const info = discovered[h] || {};
+    const diskVers = Array.isArray(info.versions) ? info.versions.filter((v) => typeof v === 'string' && v.trim()) : [];
+    const cacheDirs = Array.isArray(info.cacheVersionDirs) ? info.cacheVersionDirs : [];
+    if (!receipt || receipt.hosts?.[h]?.installed !== true) {
+      tornHosts.add(h); reasons.push(`${h} 磁盘存在全局安装但安装回执未登记 installed: true`);
+    }
+    if (info.multiVersionCache === true) {
+      tornHosts.add(h); reasons.push(`${h} 存在多版本缓存并存 (${cacheDirs.map((d) => path.basename(d)).join(', ')})`);
+    }
+    if (effectiveVersion && effectiveVersion !== 'unknown' && diskVers.some((v) => v !== effectiveVersion)) {
+      tornHosts.add(h); reasons.push(`${h} 磁盘落盘版本 (${diskVers.join(', ')}) != 当前版本 (${effectiveVersion})`);
+    }
   }
-  return { id: 'HOST_VERSION_TEAR', status: 'PASS', detail: `已安装宿主 (${installedHosts.join(', ')}) 版本与回执一致 (v${effectiveVersion})。` };
+  if (tornHosts.size > 0) {
+    const ordered = HOSTS.filter((h) => tornHosts.has(h));
+    return { id: 'HOST_VERSION_TEAR', status: 'FAIL', detail: `HOST_VERSION_TEAR: ${reasons.join('；')}`, fix: ordered.map((h) => `node scripts/install.mjs --host ${h} --force-reinstall`).join(' && ') };
+  }
+  const active = HOSTS.filter((h) => installedHosts.includes(h) || diskHosts.includes(h));
+  return { id: 'HOST_VERSION_TEAR', status: 'PASS', detail: `已安装宿主 (${active.join(', ')}) 版本与回执一致 (v${effectiveVersion})。` };
 }
 
 function checkHookConnectivity(probes) {
@@ -1592,7 +1589,7 @@ export function runDoctorChecks({ cwd = process.cwd(), env = process.env, plugin
     const effectiveVersion = (typeof currentVersion === 'string' && currentVersion.trim()) || bundleInfo.version;
     const effectiveCommit = (typeof currentGitCommit === 'string' && currentGitCommit.trim()) || bundleInfo.gitCommitSha || bundleInfo.gitCommit;
     const checks = [
-      checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit }), checkHookConnectivity(probes),
+      checkHostVersionTear({ env, slug, effectiveVersion, effectiveCommit, probes }), checkHookConnectivity(probes),
       checkResponseTemplateSha256(pluginRootDir), checkTexToolchain(env), checkStylesHealthProbe(cwd, env, probes),
       checkDiagnosticsHealth(cwd, env), checkSelfUpdateCacheProbe(env, effectiveVersion, effectiveCommit, probes),
     ];

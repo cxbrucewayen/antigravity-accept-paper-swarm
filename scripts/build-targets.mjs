@@ -245,7 +245,7 @@ export function rewriteSkillForHost(content, hostOrOpts, maybeMeta = {}) {
   if (!host || host === 'antigravity') return String(content);
 
   const role = opts.role ? String(opts.role) : '';
-  const version = opts.version ? String(opts.version).replace(/^v/i, '') : '1.8.0';
+  const version = opts.version ? String(opts.version).replace(/^v/i, '') : '1.9.0';
   const hostLabel = HOST_PROFILES[host]?.label || host;
   const scratchDir = role ? `work/.scratch/${role}` : 'work/.scratch/<your-role>';
   const editTool = host === 'claude-code' ? 'Edit' : host === 'codex' ? 'apply_patch' : 'replace';

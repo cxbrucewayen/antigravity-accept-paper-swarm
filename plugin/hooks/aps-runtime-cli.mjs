@@ -18,6 +18,7 @@
  *   node aps-runtime-cli.mjs diagnose <status|latest|backlog|ack|report> [...]
  *   node aps-runtime-cli.mjs retro <feedback|harvest|propose|mark-yielded|apply|skip|policy> [...]
  *   node aps-runtime-cli.mjs update <check|upgrade|snooze|handoff-status|handoff-consume> [...]
+ *   node aps-runtime-cli.mjs guide <intake|next|init-folders> [...]
  *
  * Exit codes: 0 ok / gate passed / audit clean, 1 gate blocked / audit violations / validation rejected / doctor FAIL, 2 bad arguments.
  */
@@ -26,9 +27,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  CONTROL_PLANE_GLOBS, COORDINATOR_LEDGER_GLOBS, REVISION_TCB_READ_ONLY_GLOBS, TEMPLATE_READ_ONLY_EXT_RE,
+  CONTROL_PLANE_GLOBS, COORDINATOR_LEDGER_GLOBS, FORBIDDEN_OBJECT_KEYS, REVISION_TCB_READ_ONLY_GLOBS, TEMPLATE_READ_ONLY_EXT_RE,
   USER_READ_ONLY_GLOBS, WORKSPACE_SCRATCH_GLOBS, atomicWriteJson, baseShardRole, evaluateRoleAgnosticWrite, evaluateWorkerWrite,
-  hasWindowsAdsStream, isPlainObject, parseSafeFlags, pluginRoot, pluginSlug, readDynamicSourcePaperGlobs, relGlobToRegExp,
+  hasWindowsAdsStream, isPlainObject, pluginRoot, pluginSlug, readDynamicSourcePaperGlobs, relGlobToRegExp,
 } from './lib-swarm-scope.mjs';
 import { evaluateDeliveryText } from './stop-gate.mjs';
 import { evaluateAntigravityPreTool } from './pre-tool-write.mjs';
@@ -51,9 +52,12 @@ import {
   renderOptimizationBacklogMarkdown, runRetroHarvest, skipRetro,
 } from './lib-retro-audit.mjs';
 import {
-  checkRemoteUpdateFast, consumePendingUpgradeHandoff, inspectSelfUpdateCacheForDoctor,
+  checkRemoteUpdateFast, consumePendingUpgradeHandoff, discoverInstalledHostsOnDisk, inspectSelfUpdateCacheForDoctor,
   peekPendingUpgradeHandoff, runSafeSelfUpgrade, snoozeUpdateCommit,
 } from './lib-self-update.mjs';
+import {
+  WorkflowGuideError, hasReservedWindowsDeviceSegment, initGuideFolders, renderGuideNext, runGuideIntake, validateSafeCwdSyntax,
+} from './lib-workflow-guide.mjs';
 
 export class RuntimeCliError extends Error {
   constructor(message, exitCode = 2, code = '', details = {}) {
@@ -74,6 +78,7 @@ function resolveCwd(flags) {
   if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0')) throw usage('--cwd <dir> must be a valid directory path', 'INVALID_CWD_PATH');
   const cwd = path.resolve(raw);
   if (hasWindowsAdsStream(raw, cwd)) throw usage('--cwd: NTFS Alternate Data Stream path syntax is forbidden', 'UNSAFE_CWD_PATH');
+  if (hasReservedWindowsDeviceSegment(raw, cwd)) throw usage('--cwd: Windows reserved device name is forbidden', 'UNSAFE_CWD_PATH');
   let isDir = false;
   try { isDir = fs.existsSync(cwd) && fs.statSync(cwd).isDirectory(); } catch { isDir = false; }
   if (!isDir) throw usage(`--cwd: not a directory: ${cwd}`);
@@ -144,6 +149,20 @@ export function assertCoordinatorSelfUpdateActor(env = process.env, actionLabel 
     throw new RuntimeCliError(
       `Worker "@${actor.role}" is forbidden from invoking "${actionLabel || 'self-update action'}". Only @coordinator may execute self-upgrades, snooze commits, or consume upgrade handoffs.`,
       1, 'FORBIDDEN_WORKER_SELF_UPDATE_ACTION', { role: actor.role, action: actionLabel }
+    );
+  }
+}
+
+/** Enforces Layer-1 workflow-guide privilege lock (v1.9.0 §3.1): blocks workers from guide init-folders and deai-checker from all guide subcommands. */
+export function assertCoordinatorGuideActor(env = process.env, actionLabel = '') {
+  const key = String(actionLabel || '').trim().toLowerCase();
+  const actor = resolveCliActor(env);
+  if (!actor.isWorker) return;
+  const isDeai = baseShardRole(actor.role) === 'deai-checker';
+  if (isDeai || !key || key === 'guide init-folders' || key === 'init-folders') {
+    throw new RuntimeCliError(
+      `Worker "@${actor.role}" is forbidden from invoking "${actionLabel || 'guide action'}".`,
+      1, 'FORBIDDEN_WORKER_GUIDE_ACTION', { role: actor.role, action: actionLabel }
     );
   }
 }
@@ -881,11 +900,12 @@ export function doctor({ cwd = process.cwd(), env = process.env } = {}) {
   };
   const stylesHealth = () => checkStylesHealth({ cwd: resolvedCwd, env });
   const selfUpdateCache = () => inspectSelfUpdateCacheForDoctor({ env, pluginDir: pluginRoot() });
+  const hostDiscovery = () => discoverInstalledHostsOnDisk({ env, slug: pluginSlug() });
   const res = runDoctorChecks({
     cwd: resolvedCwd,
     env: doctorEnv,
     pluginRootDir: pluginRoot(),
-    probes: { hookProbe, stylesHealth, selfUpdateCache },
+    probes: { hookProbe, stylesHealth, selfUpdateCache, hostDiscovery },
   });
   const checks = Array.isArray(res.checks) ? res.checks : [];
   const hasFail = !res.ok || checks.some((c) => c.status === 'FAIL');
@@ -1025,17 +1045,62 @@ function observeRunStopDiagnostics({ cwd, env = process.env }) {
 // ---------------------------------------------------------------------------------------------
 
 const HELP_LINE =
-  'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot [prune] | ownership-audit | register-session | unregister-session | workspace-hooks install|remove|uninstall|status | style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback> | doctor | diagnose <status|latest|backlog|ack|report> | retro <feedback|harvest|propose|mark-yielded|apply|skip|policy> | update <check|upgrade|snooze|handoff-status|handoff-consume>\n';
+  'Commands: host-info | run start|stop|status | board post|read | role-gate | snapshot [prune] | ownership-audit | register-session | unregister-session | workspace-hooks install|remove|uninstall|status | style <list|show|create|select|inject|export|import|clone|set-default|delete|rollback> | doctor | diagnose <status|latest|backlog|ack|report> | retro <feedback|harvest|propose|mark-yielded|apply|skip|policy> | update <check|upgrade|snooze|handoff-status|handoff-consume> | guide <intake|next|init-folders>\n';
+
+const RUNTIME_BOOLEAN_FLAGS = new Set([
+  'all', 'allow-same-session', 'asking-question', 'auto', 'backup-work', 'clear', 'dry-run',
+  'force', 'global', 'ignore-snooze', 'json', 'no-backup', 'none', 'overwrite', 'pin-node',
+  'revert', 'revert-soft', 'set-default', 'skip-doctor', 'strict', 'with-retro',
+]);
+
+export function parseRuntimeCliArgs(argv = []) {
+  const out = Object.create(null);
+  const positionals = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (typeof a !== 'string') continue;
+    if (a.startsWith('--')) {
+      const eqIdx = a.indexOf('=');
+      if (eqIdx > 2) {
+        const k = a.slice(2, eqIdx);
+        if (k && !FORBIDDEN_OBJECT_KEYS.has(k)) out[k] = a.slice(eqIdx + 1);
+        continue;
+      }
+      const k = a.slice(2);
+      const next = argv[i + 1];
+      const hasValue = typeof next === 'string' && !next.startsWith('--');
+      if (!k || FORBIDDEN_OBJECT_KEYS.has(k)) { if (hasValue) i++; continue; }
+      if (RUNTIME_BOOLEAN_FLAGS.has(k)) {
+        if (hasValue && (/^(?:true|false)$/i.test(next) || (k === 'asking-question' && (next === '1' || next === '0')))) {
+          out[k] = next.toLowerCase();
+          i++;
+        } else {
+          out[k] = true;
+        }
+      } else if (hasValue) {
+        out[k] = next;
+        i++;
+      } else {
+        out[k] = true;
+      }
+    } else {
+      positionals.push(a);
+    }
+  }
+  Object.defineProperty(out, '_', { value: positionals, enumerable: false });
+  return out;
+}
 
 function parseNonNegIntFlag(val, fallback, name) {
   if (val === undefined) return fallback;
-  const n = Number.parseInt(String(val), 10);
-  if (!Number.isFinite(n) || n < 0) throw usage(`${name}: must be a non-negative integer`);
+  const s = typeof val === 'string' ? val.trim() : typeof val === 'number' ? String(val) : '';
+  const n = /^\d+$/.test(s) ? Number.parseInt(s, 10) : NaN;
+  if (!Number.isSafeInteger(n) || n < 0) throw usage(`${name}: must be a non-negative integer`);
   return n;
 }
 
 function boolFlag(val) {
-  return val === true || val === 'true';
+  return val === true || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
 }
 
 function strFlag(flags, key) {
@@ -1355,13 +1420,60 @@ function dispatchUpdate(sub, flags, { asJson, env, stdout }) {
   }
 }
 
+function resolveRawGuideCwd(flags, requireDir = false, label = 'guide') {
+  const raw = flags.cwd === undefined || flags.cwd === null ? process.cwd() : flags.cwd;
+  const cwd = validateSafeCwdSyntax(raw, label);
+  if (requireDir) {
+    let isDir = false;
+    try { isDir = fs.existsSync(cwd) && fs.statSync(cwd).isDirectory(); } catch { isDir = false; }
+    if (!isDir) throw usage(`--cwd: not a directory: ${cwd}`, 'INVALID_CWD_PATH');
+  }
+  return cwd;
+}
+
+function dispatchGuide(sub, flags, { asJson, env, stdout }) {
+  const action = String(sub || '').trim().toLowerCase();
+  const flagOrStr = (key, def) => (flags[key] === undefined ? def : typeof flags[key] === 'string' ? flags[key] : String(flags[key]));
+  switch (action) {
+    case 'intake': {
+      assertCoordinatorGuideActor(env, 'guide intake');
+      const res = runGuideIntake({ cwd: resolveRawGuideCwd(flags, false, 'guide intake'), mode: flagOrStr('mode', 'auto'), host: flagOrStr('host', ''), env });
+      const lines = res.readiness === 'READY_DIRECT' && Array.isArray(res.fastPassSummaryLines) && res.fastPassSummaryLines.length > 0
+        ? res.fastPassSummaryLines : [String(res.onboardingMarkdown || '').trimEnd()];
+      print({ ok: true, ...res }, asJson, lines, stdout);
+      return 0;
+    }
+    case 'init-folders': {
+      assertCoordinatorGuideActor(env, 'guide init-folders');
+      const res = initGuideFolders({ cwd: resolveRawGuideCwd(flags, false, 'guide init-folders'), mode: flagOrStr('mode', 'A') });
+      print({ ok: true, ...res }, asJson, [String(res.summary || `APS_GUIDE_INIT_FOLDERS mode=${res.mode}`).trimEnd()], stdout);
+      return 0;
+    }
+    case 'next': {
+      assertCoordinatorGuideActor(env, 'guide next');
+      const res = renderGuideNext({
+        cwd: resolveRawGuideCwd(flags, true, 'guide next'), stage: flagOrStr('stage', ''), mode: flagOrStr('mode', 'auto'), host: flagOrStr('host', ''),
+        pendingChecks: parseNonNegIntFlag(flags['pending-checks'], undefined, 'guide next: --pending-checks'),
+        bibIssues: parseNonNegIntFlag(flags['bib-issues'], undefined, 'guide next: --bib-issues'),
+        askingQuestion: boolFlag(flags['asking-question']) || flags['asking-question'] === '1', env,
+      });
+      if (asJson) stdout.write(JSON.stringify({ ok: true, ...res }, null, 2) + '\n');
+      else if (!res.suppressed && res.markdown) stdout.write(String(res.markdown).trimEnd() + '\n');
+      return 0;
+    }
+    default:
+      assertCoordinatorGuideActor(env, '');
+      throw usage('guide: expected intake | next | init-folders', 'UNKNOWN_GUIDE_ACTION');
+  }
+}
+
 export function main(argv = process.argv.slice(2), { env = process.env, stdout = process.stdout, stderr = process.stderr } = {}) {
   let flags = null;
   let cmd = '';
   let sub = '';
-  let asJson = Array.isArray(argv) && argv.includes('--json');
+  let asJson = Array.isArray(argv) && argv.some((a) => a === '--json' || /^--json=true$/i.test(String(a || '')));
   const handleError = (err) => {
-    const isExpected = Number.isInteger(err?.exitCode);
+    const isExpected = err instanceof WorkflowGuideError || Number.isInteger(err?.exitCode);
     if (!isExpected) {
       let fallbackCwd = process.cwd();
       try {
@@ -1395,7 +1507,7 @@ export function main(argv = process.argv.slice(2), { env = process.env, stdout =
     return exitCode;
   };
   try {
-    flags = parseSafeFlags(argv);
+    flags = parseRuntimeCliArgs(argv);
     [cmd, sub] = flags._;
     asJson = boolFlag(flags.json);
     switch (cmd) {
@@ -1480,8 +1592,8 @@ export function main(argv = process.argv.slice(2), { env = process.env, stdout =
         const res = takeSnapshot({
           cwd,
           out: typeof flags.out === 'string' ? flags.out : '',
-          backup: !flags['no-backup'],
-          backupWork: Boolean(flags['backup-work']),
+          backup: !boolFlag(flags['no-backup']),
+          backupWork: boolFlag(flags['backup-work']),
           keep,
           env,
         });
@@ -1501,9 +1613,9 @@ export function main(argv = process.argv.slice(2), { env = process.env, stdout =
           cwd,
           before: flags.before,
           roles,
-          revert: Boolean(flags.revert),
-          revertSoft: Boolean(flags['revert-soft']),
-          strict: Boolean(flags.strict),
+          revert: boolFlag(flags.revert),
+          revertSoft: boolFlag(flags['revert-soft']),
+          strict: boolFlag(flags.strict),
           env,
         });
         const lines = [`APS_AUDIT ${res.ok ? 'CLEAN' : 'VIOLATIONS'} changed=${res.changed} hard=${res.hardViolations.length} soft=${res.softViolations.length}`];
@@ -1537,7 +1649,7 @@ export function main(argv = process.argv.slice(2), { env = process.env, stdout =
           action: sub,
           cwd,
           host: flags.host || 'codex',
-          pinNode: Boolean(flags['pin-node']),
+          pinNode: boolFlag(flags['pin-node']),
         });
         if (action === 'install') {
           print(res, asJson, handler.installNotes(res), stdout);
@@ -1573,6 +1685,8 @@ export function main(argv = process.argv.slice(2), { env = process.env, stdout =
         const ret = dispatchUpdate(sub, flags, { asJson, env, stdout });
         return ret && typeof ret.then === 'function' ? ret.catch(handleError) : ret;
       }
+      case 'guide':
+        return dispatchGuide(sub, flags, { asJson, env, stdout });
       default:
         if (cmd && asJson) {
           throw usage(`Unknown command "${cmd}"`, 'UNKNOWN_COMMAND', { command: cmd });

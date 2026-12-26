@@ -311,6 +311,7 @@ function checkCommon(host, bundleRoot, meta, errors) {
     'hooks/lib-swarm-diagnostics.mjs',
     'hooks/lib-style-profiles.mjs',
     'hooks/lib-retro-audit.mjs',
+    'hooks/lib-workflow-guide.mjs',
     `runtime/${host}.md`,
   ]) {
     if (!fs.existsSync(path.join(bundleRoot, ...f.split('/')))) errors.push(`${label}: missing ${f}`);

@@ -20,18 +20,11 @@ import { HOSTS, apsHomeMode, normalizeHost, resolveApsUserHome } from './core/ho
 export const UPDATE_STATE_SCHEMA = 'aps-update-state/1';
 export const HANDOFF_SCHEMA = 'aps-upgrade-handoff/1';
 export const DEFAULT_UPDATE_REMOTE_URL = 'https://github.com/cxbrucewayen/antigravity-accept-paper-swarm.git';
-export const DEFAULT_UPDATE_CHECK_TTL_MS = 15 * 60 * 1000;
-export const DEFAULT_NEGATIVE_BACKOFF_TTL_MS = 3 * 60 * 1000;
-export const DEFAULT_UPDATE_CHECK_TIMEOUT_MS = 1200;
-export const DEFAULT_HANDOFF_TTL_MS = 15 * 60 * 1000;
-export const MAX_HANDOFF_PROMPT_CHARS = 16000;
+export const DEFAULT_UPDATE_CHECK_TTL_MS = 15 * 60 * 1000, DEFAULT_NEGATIVE_BACKOFF_TTL_MS = 3 * 60 * 1000;
+export const DEFAULT_UPDATE_CHECK_TIMEOUT_MS = 1200, DEFAULT_HANDOFF_TTL_MS = 15 * 60 * 1000, MAX_HANDOFF_PROMPT_CHARS = 16000;
 
-const ANTIGRAVITY_CREATE_CONV_TIMEOUT_MS = 2500;
-const HANDOFF_LOCK_TIMEOUT_MS = 3000;
-const INSTALL_RECEIPT_SCHEMA = 'aps-install-receipt/1';
-const RESERVED_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
-const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
-const FULL_SHA_RE = /^[0-9a-f]{40}$/i;
+const ANTIGRAVITY_CREATE_CONV_TIMEOUT_MS = 2500, HANDOFF_LOCK_TIMEOUT_MS = 3000, INSTALL_RECEIPT_SCHEMA = 'aps-install-receipt/1';
+const RESERVED_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i, HEX_SHA_RE = /^[0-9a-f]{7,40}$/i, FULL_SHA_RE = /^[0-9a-f]{40}$/i;
 const SLEEP_SAB = new Int32Array(new SharedArrayBuffer(4));
 
 export class SelfUpdateError extends Error {
@@ -50,12 +43,9 @@ const toPosix = (p) => String(p || '').replace(/\\/g, '/');
 const trimStr = (v) => (typeof v === 'string' ? v.trim() : '');
 const safeLstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
 const tryChmod = (p, mode) => { try { fs.chmodSync(p, mode); } catch { /* ignore */ } };
-const SHORT_STAT_TTL_MS = 250;
-const SHORT_CACHE_CAP = 128;
-const JSON_STAT_CACHE = new Map();
-const SHORT_LSTAT_CACHE = new Map();
-const SAFE_REMOTE_URL_CACHE = new Map();
-const SHORT_REALPATH_CACHE = new Map();
+const SHORT_STAT_TTL_MS = 250, SHORT_CACHE_CAP = 128, REAL_TMP_ABS = path.resolve(os.tmpdir());
+const JSON_STAT_CACHE = new Map(), SHORT_LSTAT_CACHE = new Map(), SAFE_REMOTE_URL_CACHE = new Map(), SHORT_REALPATH_CACHE = new Map(), DIR_SCAN_CACHE = new Map();
+let cachedUserInfoFn = null, cachedTrueOsHome = '';
 
 function cacheKey(rawPath) {
   const abs = path.resolve(String(rawPath));
@@ -91,26 +81,189 @@ export function primeShortPathLstat(targetPath, customSt) {
 
 export function invalidateShortPathCache(targetPath) {
   const key = cacheKey(targetPath);
-  SHORT_LSTAT_CACHE.delete(key);
-  JSON_STAT_CACHE.delete(key);
-  SHORT_REALPATH_CACHE.delete(key);
+  SHORT_LSTAT_CACHE.delete(key); JSON_STAT_CACHE.delete(key); SHORT_REALPATH_CACHE.delete(key); DIR_SCAN_CACHE.delete(key);
 }
 
-const tryUnlink = (p) => {
-  try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch { /* ignore */ }
-  try { invalidateShortPathCache(p); } catch { /* ignore */ }
-};
+const tryUnlink = (p) => { try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch { /* ignore */ } try { invalidateShortPathCache(p); } catch { /* ignore */ } };
 
 function normPathEq(a, b) {
   if (!a || !b) return false;
-  const pa = path.resolve(String(a)).replace(/[\\/]+$/, '');
-  const pb = path.resolve(String(b)).replace(/[\\/]+$/, '');
+  const pa = path.resolve(String(a)).replace(/[\\/]+$/, ''), pb = path.resolve(String(b)).replace(/[\\/]+$/, '');
   return process.platform === 'win32' ? pa.toLowerCase() === pb.toLowerCase() : pa === pb;
 }
 
 function isInsideOrEqualRoot(targetAbs, rootAbs) {
   const rel = path.relative(rootAbs, targetAbs);
   return !rel || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function isUnderRealOsHomeNotTmp(targetAbs, realOsHome) {
+  if (!targetAbs || !realOsHome || !isInsideOrEqualRoot(targetAbs, realOsHome)) return false;
+  return !(isInsideOrEqualRoot(REAL_TMP_ABS, realOsHome) && isInsideOrEqualRoot(targetAbs, REAL_TMP_ABS));
+}
+
+function resolveTrueOsAccountHome() {
+  if (cachedTrueOsHome && cachedUserInfoFn === os.userInfo) return cachedTrueOsHome;
+  try { const fn = os.userInfo, h = trimStr(fn?.()?.homedir); if (h) { cachedUserInfoFn = fn; return (cachedTrueOsHome = path.resolve(h)); } } catch { /* fallback */ }
+  return path.resolve(os.homedir());
+}
+
+function findColocatedApsHome(env, safeSlug) {
+  const rawAps = trimStr(env?.APS_HOME);
+  if (!rawAps) return '';
+  const hit = [trimStr(env?.USERPROFILE), trimStr(env?.HOME)].find((h) => h && normPathEq(rawAps, path.join(h, `.${safeSlug}`)));
+  return hit ? path.resolve(hit) : '';
+}
+
+function makePerCallDiskScanner(safeSlug) {
+  const lstatMap = new Map(), nowPerf = performance.now();
+  const lstat = (p) => {
+    if (lstatMap.has(p)) return lstatMap.get(p);
+    const key = cacheKey(p), hit = DIR_SCAN_CACHE.get(key);
+    if (hit && nowPerf - hit.at <= 50) { lstatMap.set(p, hit.st); return hit.st; }
+    const st = safeLstat(p);
+    if (st && !st.isSymbolicLink() && st.isDirectory()) setBoundedMap(DIR_SCAN_CACHE, key, { st, at: nowPerf });
+    lstatMap.set(p, st);
+    return st;
+  };
+  const validChain = (baseAbs, targetAbs, expectDir = true) => {
+    if (!baseAbs || !targetAbs || !isInsideOrEqualRoot(targetAbs, baseAbs)) return false;
+    const baseSt = lstat(baseAbs);
+    if (!baseSt || baseSt.isSymbolicLink() || !baseSt.isDirectory()) return false;
+    const rel = path.relative(baseAbs, targetAbs);
+    if (!rel) return expectDir ? baseSt.isDirectory() : baseSt.isFile();
+    const segs = rel.split(path.sep).filter(Boolean);
+    let cur = baseAbs;
+    for (let i = 0; i < segs.length; i++) {
+      cur = path.join(cur, segs[i]);
+      const st = lstat(cur);
+      if (!st || st.isSymbolicLink() || (i < segs.length - 1 ? !st.isDirectory() : expectDir ? !st.isDirectory() : !st.isFile())) return false;
+    }
+    return true;
+  };
+  const readJson = (baseAbs, fileAbs) => (validChain(baseAbs, path.dirname(fileAbs), true) ? readJsonObjectNonSymlink(fileAbs, '', { bypassShortTtl: true }) : null);
+  const probeManifest = (baseAbs, dirAbs, relCandidates) => {
+    if (!validChain(baseAbs, dirAbs, true)) return { found: false, version: '' };
+    let found = false;
+    for (const segs of relCandidates) {
+      const obj = readJson(dirAbs, path.join(dirAbs, ...segs));
+      if (!obj) continue;
+      found = true;
+      const directVer = trimStr(obj.version);
+      if (directVer && directVer !== 'unknown') return { found: true, version: directVer };
+      const matched = Array.isArray(obj.plugins) ? obj.plugins.find((p) => isPlainObject(p) && p.name === safeSlug) || obj.plugins[0] : null;
+      const mVer = trimStr(matched?.version);
+      if (mVer && mVer !== 'unknown') return { found: true, version: mVer };
+    }
+    return { found, version: '' };
+  };
+  return { lstat, validChain, readJson, probeManifest };
+}
+
+export function discoverInstalledHostsOnDisk({ env = process.env, optHomeDir = '', slug = pluginSlug() } = {}) {
+  const safeSlug = trimStr(slug) || pluginSlug(), realOsHome = resolveTrueOsAccountHome();
+  const rawOptHome = trimStr(optHomeDir), rawUp = trimStr(env?.USERPROFILE), rawHome = trimStr(env?.HOME);
+  const colocatedHome = findColocatedApsHome(env, safeSlug);
+  const inProcessTest = trimStr(env?.APS_FORCE_GLOBAL_HOME) !== '1' && (Boolean(trimStr(process.env?.NODE_TEST_CONTEXT)) || trimStr(process.env?.npm_lifecycle_event) === 'test' || Boolean(trimStr(env?.NODE_TEST_CONTEXT)) || trimStr(env?.npm_lifecycle_event) === 'test');
+  let effectiveUserHome = '', isIsolatedSandbox = true;
+  if (rawOptHome) { effectiveUserHome = path.resolve(rawOptHome); isIsolatedSandbox = !normPathEq(effectiveUserHome, realOsHome); }
+  else if (rawUp && !normPathEq(rawUp, realOsHome)) effectiveUserHome = path.resolve(rawUp);
+  else if (rawHome && !normPathEq(rawHome, realOsHome)) effectiveUserHome = path.resolve(rawHome);
+  else if (colocatedHome) { effectiveUserHome = colocatedHome; isIsolatedSandbox = !normPathEq(colocatedHome, realOsHome); }
+  else if (apsHomeMode({ env }) === 'real' && !inProcessTest) { effectiveUserHome = path.resolve(rawUp || rawHome || realOsHome); isIsolatedSandbox = false; }
+
+  const allowSandboxPath = (abs) => Boolean(abs && (!isIsolatedSandbox || !isUnderRealOsHomeNotTmp(abs, realOsHome) || (effectiveUserHome && isInsideOrEqualRoot(abs, effectiveUserHome))));
+  const resolveToolDir = (rawVal, dotDir) => {
+    const abs = trimStr(rawVal) ? path.resolve(trimStr(rawVal)) : '';
+    return allowSandboxPath(abs) ? abs : effectiveUserHome ? path.join(effectiveUserHome, dotDir) : '';
+  };
+  const claudeDir = resolveToolDir(env?.CLAUDE_CONFIG_DIR, '.claude');
+  const codexDir = resolveToolDir(env?.CODEX_HOME, '.codex');
+  let apsRoot = '';
+  if (trimStr(env?.APS_HOME)) apsRoot = path.resolve(trimStr(env.APS_HOME));
+  else if (effectiveUserHome && isIsolatedSandbox && !trimStr(env?.SWARM_STATE_ROOT)) apsRoot = path.join(effectiveUserHome, '.accept-paper-swarm');
+  else { try { const cand = resolveApsUserHome({ kind: 'root', env, slug: safeSlug }); if (allowSandboxPath(cand)) apsRoot = cand; } catch { apsRoot = ''; } }
+
+  const sc = makePerCallDiskScanner(safeSlug);
+  const makeAcc = () => ({ installedOnDisk: false, versions: [], cacheSet: new Set(), pathSet: new Set() });
+  const pushVer = (acc, v) => { const s = trimStr(v); if (s && s !== 'unknown' && !acc.versions.includes(s)) acc.versions.push(s); };
+  const probeHit = (acc, baseAbs, dirAbs, rels) => {
+    if (!baseAbs) return;
+    const r = sc.probeManifest(baseAbs, dirAbs, rels);
+    if (r.found) { acc.installedOnDisk = true; acc.pathSet.add(dirAbs); pushVer(acc, r.version); }
+  };
+  const scanCache = (acc, toolBaseDir, rels) => {
+    if (!toolBaseDir) return;
+    for (const parent of [path.join(toolBaseDir, 'plugins', 'cache', `${safeSlug}-local`, safeSlug), path.join(toolBaseDir, 'plugins', 'cache', safeSlug)]) {
+      if (!sc.validChain(toolBaseDir, parent, true)) continue;
+      let entries = [];
+      try { entries = fs.readdirSync(parent).sort(); } catch { continue; }
+      for (const name of entries) {
+        const verDir = path.join(parent, name), st = sc.lstat(verDir);
+        if (!st || st.isSymbolicLink() || !st.isDirectory()) continue;
+        acc.installedOnDisk = true; acc.cacheSet.add(verDir); acc.pathSet.add(verDir);
+        pushVer(acc, sc.probeManifest(parent, verDir, rels).version || name);
+      }
+    }
+  };
+  const finalize = (acc) => {
+    const cacheVersionDirs = [...acc.cacheSet].sort();
+    return { installedOnDisk: acc.installedOnDisk, versions: acc.versions, cacheVersionDirs, multiVersionCache: cacheVersionDirs.length > 1, paths: [...acc.pathSet] };
+  };
+
+  const agy = makeAcc(), cc = makeAcc(), cx = makeAcc(), gm = makeAcc();
+  probeHit(agy, effectiveUserHome, effectiveUserHome ? path.join(effectiveUserHome, '.gemini', 'config', 'plugins', safeSlug) : '', [['plugin.json'], ['aps-bundle.json']]);
+
+  const ccRels = [[safeSlug, 'aps-bundle.json'], [safeSlug, 'plugin.json'], [safeSlug, '.claude-plugin', 'plugin.json'], ['plugins', safeSlug, 'aps-bundle.json'], ['plugins', safeSlug, 'plugin.json'], ['plugins', safeSlug, '.claude-plugin', 'plugin.json'], ['aps-bundle.json'], ['plugin.json'], ['.claude-plugin', 'plugin.json'], ['.claude-plugin', 'marketplace.json']];
+  probeHit(cc, apsRoot, apsRoot ? path.join(apsRoot, 'marketplaces', 'claude-code') : '', ccRels);
+  scanCache(cc, claudeDir, [['aps-bundle.json'], ['.claude-plugin', 'plugin.json'], ['plugin.json'], [safeSlug, 'aps-bundle.json'], [safeSlug, '.claude-plugin', 'plugin.json']]);
+  if (claudeDir) {
+    const instFile = path.join(claudeDir, 'plugins', 'installed_plugins.json');
+    const instObj = sc.readJson(claudeDir, instFile);
+    if (instObj) {
+      const pluginId = `${safeSlug}@${safeSlug}-local`, rawEntries = [];
+      if (isPlainObject(instObj.plugins)) {
+        for (const [k, val] of Object.entries(instObj.plugins)) {
+          if (k === pluginId || k === safeSlug || k.startsWith(`${safeSlug}@`)) rawEntries.push(...(Array.isArray(val) ? val.filter(isPlainObject) : isPlainObject(val) ? [val] : []));
+        }
+      } else if (Array.isArray(instObj.plugins) || Array.isArray(instObj.installed)) {
+        for (const it of Array.isArray(instObj.plugins) ? instObj.plugins : instObj.installed) {
+          if (isPlainObject(it) && (it.id === pluginId || it.pluginId === pluginId || it.name === pluginId || it.name === safeSlug || (typeof it.id === 'string' && it.id.startsWith(`${safeSlug}@`)))) rawEntries.push(it);
+        }
+      }
+      for (const entry of rawEntries) {
+        const scope = trimStr(entry.scope).toLowerCase();
+        if (scope && scope !== 'user') continue;
+        cc.installedOnDisk = true; cc.pathSet.add(instFile);
+        if (trimStr(entry.version)) pushVer(cc, entry.version);
+        const instAbs = trimStr(entry.installPath || entry.path) ? path.resolve(trimStr(entry.installPath || entry.path)) : '';
+        const instSt = instAbs ? sc.lstat(instAbs) : null;
+        if (instSt && !instSt.isSymbolicLink() && instSt.isDirectory() && !sc.lstat(path.dirname(instAbs))?.isSymbolicLink()) {
+          cc.pathSet.add(instAbs);
+          if (!trimStr(entry.version)) pushVer(cc, sc.probeManifest(path.dirname(instAbs), instAbs, [['aps-bundle.json'], ['.claude-plugin', 'plugin.json'], ['plugin.json']]).version);
+        }
+      }
+    }
+  }
+
+  const cxRels = [['aps-bundle.json'], ['plugin.json'], ['.codex-plugin', 'plugin.json']];
+  probeHit(cx, apsRoot, apsRoot ? path.join(apsRoot, 'marketplaces', 'codex', safeSlug) : '', cxRels);
+  scanCache(cx, codexDir, [['plugin.json'], ['aps-bundle.json'], ['.codex-plugin', 'plugin.json'], [safeSlug, 'aps-bundle.json'], [safeSlug, 'plugin.json']]);
+  if (codexDir) {
+    const agentsDir = path.join(codexDir, 'agents');
+    if (sc.validChain(codexDir, agentsDir, true)) {
+      let files = [];
+      try { files = fs.readdirSync(agentsDir); } catch { files = []; }
+      if (files.some((f) => /^aps-[a-z0-9_-]+\.toml$/i.test(f) && ((st) => Boolean(st && !st.isSymbolicLink() && st.isFile()))(sc.lstat(path.join(agentsDir, f))))) {
+        cx.installedOnDisk = true; cx.pathSet.add(agentsDir);
+      }
+    }
+  }
+
+  const gmRels = [['gemini-extension.json'], ['aps-bundle.json'], ['plugin.json']];
+  probeHit(gm, apsRoot, apsRoot ? path.join(apsRoot, 'marketplaces', 'gemini-cli', safeSlug) : '', gmRels);
+  probeHit(gm, effectiveUserHome, effectiveUserHome ? path.join(effectiveUserHome, '.gemini', 'extensions', safeSlug) : '', gmRels);
+  return { antigravity: finalize(agy), 'claude-code': finalize(cc), codex: finalize(cx), 'gemini-cli': finalize(gm) };
 }
 
 function isPidAlive(pid) {
@@ -661,17 +814,12 @@ export function snoozeUpdateCommit({ commitSha = '', env = process.env, slug = p
 
   const prevRemote = normalizeHexSha(prevState.remoteCommitSha);
   const nextState = {
-    schema: UPDATE_STATE_SCHEMA,
-    remoteUrl: trimStr(prevState.remoteUrl) || DEFAULT_UPDATE_REMOTE_URL,
-    installedVersion: trimStr(prevState.installedVersion) || 'unknown',
-    installedCommitSha: normalizeHexSha(prevState.installedCommitSha),
-    remoteCommitSha: prevRemote,
-    aheadOfRemote: Boolean(prevState.aheadOfRemote),
+    schema: UPDATE_STATE_SCHEMA, remoteUrl: trimStr(prevState.remoteUrl) || DEFAULT_UPDATE_REMOTE_URL,
+    installedVersion: trimStr(prevState.installedVersion) || 'unknown', installedCommitSha: normalizeHexSha(prevState.installedCommitSha),
+    remoteCommitSha: prevRemote, aheadOfRemote: Boolean(prevState.aheadOfRemote),
     updateAvailable: prevRemote && isCommitSnoozed(prevRemote, candidate) ? false : Boolean(prevState.updateAvailable),
-    lastCheckFailed: Boolean(prevState.lastCheckFailed),
-    failureReason: typeof prevState.failureReason === 'string' ? prevState.failureReason : null,
-    snoozedCommitSha: candidate,
-    snoozedAt: new Date(nowMs).toISOString(),
+    lastCheckFailed: Boolean(prevState.lastCheckFailed), failureReason: typeof prevState.failureReason === 'string' ? prevState.failureReason : null,
+    snoozedCommitSha: candidate, snoozedAt: new Date(nowMs).toISOString(),
     checkedAt: typeof prevState.checkedAt === 'string' ? prevState.checkedAt : null,
     lastUpgradedAt: typeof prevState.lastUpgradedAt === 'string' ? prevState.lastUpgradedAt : null,
   };
@@ -739,19 +887,12 @@ export function sanitizeHandoffPrompt(rawPrompt, maxChars = MAX_HANDOFF_PROMPT_C
   const parsedMax = Number(maxChars);
   const cap = Number.isFinite(parsedMax) && parsedMax >= 8 ? Math.min(MAX_HANDOFF_PROMPT_CHARS, Math.floor(parsedMax)) : MAX_HANDOFF_PROMPT_CHARS;
   const boundedInput = rawPrompt.length > 262_144 ? rawPrompt.slice(0, 262_144) : rawPrompt;
-  const s = boundedInput
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
-    .replace(/\bgithub_pat_[A-Za-z0-9_]{8,}\b/g, '[REDACTED]')
-    .replace(/\bgh[pousr]_[A-Za-z0-9_]{8,}\b/g, '[REDACTED]')
-    .replace(/\bglpat-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
-    .replace(/\bAIzaSy[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
-    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
-    .replace(/\bA[KS]IA[0-9A-Z]{12,24}\b/g, '[REDACTED]')
-    .replace(/\bxox[abprs]-[A-Za-z0-9-]{8,}\b/g, '[REDACTED]')
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
+  // eslint-disable-next-line no-control-regex
+  const s = boundedInput.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{8,}\b/g, '[REDACTED]').replace(/\bgh[pousr]_[A-Za-z0-9_]{8,}\b/g, '[REDACTED]')
+    .replace(/\bglpat-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]').replace(/\bAIzaSy[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
+    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]').replace(/\bA[KS]IA[0-9A-Z]{12,24}\b/g, '[REDACTED]')
+    .replace(/\bxox[abprs]-[A-Za-z0-9-]{8,}\b/g, '[REDACTED]').replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
     .replace(/\b(api[_-]?key|secret|password|passwd|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*([:=])\s*(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s'",;)}\]]+)/gi, '$1$2[REDACTED]')
     .trim();
   return s.length > cap ? `${s.slice(0, cap - 3)}...` : s;
@@ -991,29 +1132,30 @@ export function postAntigravityCreateConversation({
   });
 }
 
-function buildIsolatedInstallChildEnv({ env, optHomeDir, apsRoot }) {
-  const childEnv = { ...env };
-  const realOsHome = os.homedir();
-  if (trimStr(optHomeDir)) {
-    const abs = path.resolve(trimStr(optHomeDir));
-    childEnv.HOME = abs;
-    childEnv.USERPROFILE = abs;
-    return { childEnv, effectiveUserHome: abs };
-  }
-  const rawUp = trimStr(env?.USERPROFILE);
-  const rawHome = trimStr(env?.HOME);
-  const upIsolated = Boolean(rawUp && !normPathEq(rawUp, realOsHome));
-  const homeIsolated = Boolean(rawHome && !normPathEq(rawHome, realOsHome));
-  if (upIsolated && !homeIsolated) { const abs = path.resolve(rawUp); childEnv.HOME = abs; childEnv.USERPROFILE = abs; return { childEnv, effectiveUserHome: abs }; }
-  if (homeIsolated && !upIsolated) { const abs = path.resolve(rawHome); childEnv.HOME = abs; childEnv.USERPROFILE = abs; return { childEnv, effectiveUserHome: abs }; }
-  if (!upIsolated && !homeIsolated && apsHomeMode({ env }) !== 'real') {
+function buildIsolatedInstallChildEnv({ env, optHomeDir, apsRoot, slug = pluginSlug() }) {
+  const safeSlug = trimStr(slug) || pluginSlug(), childEnv = { ...env }, realOsHome = resolveTrueOsAccountHome();
+  const sanitizeToolVars = (effHome) => {
+    if (!normPathEq(effHome, realOsHome)) {
+      for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME']) {
+        const abs = trimStr(childEnv[k]) ? path.resolve(trimStr(childEnv[k])) : '';
+        if (abs && isUnderRealOsHomeNotTmp(abs, realOsHome) && !isInsideOrEqualRoot(abs, effHome)) delete childEnv[k];
+      }
+    }
+    return { childEnv, effectiveUserHome: effHome };
+  };
+  const pinHome = (abs) => { childEnv.HOME = abs; childEnv.USERPROFILE = abs; return sanitizeToolVars(abs); };
+  if (trimStr(optHomeDir)) return pinHome(path.resolve(trimStr(optHomeDir)));
+  const rawUp = trimStr(env?.USERPROFILE), rawHome = trimStr(env?.HOME);
+  const upIsolated = Boolean(rawUp && !normPathEq(rawUp, realOsHome)), homeIsolated = Boolean(rawHome && !normPathEq(rawHome, realOsHome));
+  if (upIsolated || homeIsolated) return pinHome(path.resolve(upIsolated ? rawUp : rawHome));
+  const colocatedHome = findColocatedApsHome(env, safeSlug);
+  if (colocatedHome) return pinHome(colocatedHome);
+  if (apsHomeMode({ env }) !== 'real') {
     const isolatedHome = path.join(apsRoot, 'isolated-user-home');
     fs.mkdirSync(isolatedHome, { recursive: true });
-    childEnv.HOME = isolatedHome;
-    childEnv.USERPROFILE = isolatedHome;
-    return { childEnv, effectiveUserHome: isolatedHome };
+    return pinHome(isolatedHome);
   }
-  return { childEnv, effectiveUserHome: path.resolve(rawUp || rawHome || homeDir()) };
+  return sanitizeToolVars(path.resolve(rawUp || rawHome || homeDir()));
 }
 
 function syncWorkspaceBundlesIfPresent({ resolvedCwd, targetSrcDir, installerPath, apsRoot, effectiveUserHome, installChildEnv, slug }) {
@@ -1076,16 +1218,9 @@ function syncWorkspaceBundlesIfPresent({ resolvedCwd, targetSrcDir, installerPat
   return { workspaceSynced, codexWorkspaceSynced };
 }
 
-export async function runSafeSelfUpgrade({
-  cwd = process.cwd(), handoffPrompt = '', remoteUrl: optRemoteUrl = '', srcDir: optSrcDir = '', title = '',
-  skipDoctor = false, originSessionKeys = [], host = '', homeDir: optHomeDir = '', env = process.env,
-  slug = pluginSlug(), pluginDir = pluginRoot(), nowMs = Date.now(),
-} = {}) {
+export async function runSafeSelfUpgrade({ cwd = process.cwd(), handoffPrompt = '', remoteUrl: optRemoteUrl = '', srcDir: optSrcDir = '', title = '', skipDoctor = false, originSessionKeys = [], host = '', homeDir: optHomeDir = '', env = process.env, slug = pluginSlug(), pluginDir = pluginRoot(), nowMs = Date.now() } = {}) {
   if (trimStr(optHomeDir)) assertValidPathSyntax(optHomeDir, path.resolve(optHomeDir), 'SYMLINK_FORBIDDEN_IN_SELF_UPDATE');
-  const effectiveEnv =
-    trimStr(optHomeDir) && !env?.APS_HOME && !env?.SWARM_STATE_ROOT
-      ? { ...env, HOME: path.resolve(trimStr(optHomeDir)), USERPROFILE: path.resolve(trimStr(optHomeDir)) }
-      : env || process.env;
+  const effectiveEnv = trimStr(optHomeDir) && !env?.APS_HOME && !env?.SWARM_STATE_ROOT ? { ...env, HOME: path.resolve(trimStr(optHomeDir)), USERPROFILE: path.resolve(trimStr(optHomeDir)) } : env || process.env;
 
   const rawCwd = String(cwd || process.cwd());
   const resolvedCwd = path.resolve(rawCwd);
@@ -1185,9 +1320,12 @@ export async function runSafeSelfUpgrade({
   const newVersion = trimStr(manifestObj.version) || 'unknown';
   const shortHead = headSha.slice(0, 7);
 
-  const installedHosts = HOSTS.filter((h) => preReceipt?.hosts?.[h]?.installed === true);
+  const discoveredOnDisk = discoverInstalledHostsOnDisk({ env: effectiveEnv, optHomeDir, slug });
+  const installedHosts = HOSTS.filter(
+    (h) => preReceipt?.hosts?.[h]?.installed === true || discoveredOnDisk?.[h]?.installedOnDisk === true
+  );
   const targetHosts = installedHosts.length > 0 ? installedHosts : [normalizeHost(host || effectiveEnv?.APS_HOST) || 'antigravity'];
-  const { childEnv: installChildEnv, effectiveUserHome } = buildIsolatedInstallChildEnv({ env: effectiveEnv, optHomeDir, apsRoot });
+  const { childEnv: installChildEnv, effectiveUserHome } = buildIsolatedInstallChildEnv({ env: effectiveEnv, optHomeDir, apsRoot, slug });
 
   const globalInstallRes = spawnSync(process.execPath, [installerPath, '--host', targetHosts.join(','), '--force-reinstall'], {
     cwd: targetSrcDir, encoding: 'utf8', timeout: 120_000, windowsHide: true, env: installChildEnv,

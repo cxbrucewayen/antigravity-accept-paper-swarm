@@ -221,19 +221,113 @@ function extractPluginArray(parsed) {
   return null;
 }
 
-function hasCodexPlugin(parsed, slug, id) {
+export function hasCodexPlugin(parsed, slug, id) {
   if (!parsed) return false;
   const list = extractPluginArray(parsed) || (Array.isArray(parsed.marketplaces)
     ? parsed.marketplaces.flatMap((m) => (Array.isArray(m?.plugins) ? m.plugins : []))
     : []);
   return list.some((p) => {
     if (!p || typeof p !== 'object') return false;
-    const matchId = p.id === id || p.name === id || p.name === slug;
+    const matchId = p.id === id || p.pluginId === id || p.name === id || p.name === slug;
     if (!matchId) return false;
     // If `--available` shape is ever present, honor `installed` boolean when explicitly false
     return p.installed !== false;
   });
 }
+
+function safeLstat(targetPath) {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch {
+    return null;
+  }
+}
+
+function assertTreeHasNoSymlinks(rootPath) {
+  const st = safeLstat(rootPath);
+  if (!st) return;
+  if (st.isSymbolicLink()) {
+    throw new Error(`SYMLINK_CACHE_BLOCKED: Refusing cache operation on symbolic link "${rootPath}".`);
+  }
+  if (!st.isDirectory()) return;
+  for (const name of fs.readdirSync(rootPath)) {
+    assertTreeHasNoSymlinks(path.join(rootPath, name));
+  }
+}
+
+export function assertSafeCachePathNoSymlink(baseDir, targetPath) {
+  const baseAbs = path.resolve(baseDir);
+  const targetAbs = path.resolve(targetPath);
+  const rel = path.relative(baseAbs, targetAbs);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`UNSAFE_CACHE_PATH: Cache target "${targetAbs}" escapes base directory "${baseAbs}".`);
+  }
+  const baseSt = safeLstat(baseAbs);
+  if (baseSt?.isSymbolicLink()) {
+    throw new Error(`SYMLINK_CACHE_BLOCKED: Refusing cache operation on symbolic link base "${baseAbs}".`);
+  }
+  const segs = rel ? rel.split(path.sep).filter(Boolean) : [];
+  let cur = baseAbs;
+  for (const seg of segs) {
+    cur = path.join(cur, seg);
+    const st = safeLstat(cur);
+    if (st?.isSymbolicLink()) {
+      throw new Error(`SYMLINK_CACHE_BLOCKED: Refusing cache operation on symbolic link "${cur}".`);
+    }
+  }
+  return targetAbs;
+}
+
+function safeRemoveCacheTarget(ctx, baseDir, targetPath, label) {
+  const abs = assertSafeCachePathNoSymlink(baseDir, targetPath);
+  const st = safeLstat(abs);
+  if (st) assertTreeHasNoSymlinks(abs);
+  if (ctx.dryRun || st) {
+    ctx.log(`clear ${label} plugin cache ${abs}`);
+    if (!ctx.dryRun && st) fs.rmSync(abs, { recursive: true, force: true });
+  }
+}
+
+function prunePluginCacheDir(ctx, baseDir, mkt, slug, keepVersion, hostLabel) {
+  const cacheBase = path.join(path.resolve(baseDir), 'plugins', 'cache');
+  assertSafeCachePathNoSymlink(baseDir, cacheBase);
+  const mktSlugDir = path.join(cacheBase, mkt, slug);
+  const legacySlugDir = path.join(cacheBase, slug);
+  for (const parentDir of [mktSlugDir, legacySlugDir]) {
+    assertSafeCachePathNoSymlink(baseDir, parentDir);
+    const parentSt = safeLstat(parentDir);
+    if (!parentSt || !parentSt.isDirectory()) continue;
+    for (const entryName of fs.readdirSync(parentDir)) {
+      const entryPath = path.join(parentDir, entryName);
+      assertSafeCachePathNoSymlink(baseDir, entryPath);
+      if (entryName !== keepVersion) {
+        assertTreeHasNoSymlinks(entryPath);
+        ctx.log(`prune ${hostLabel} plugin cache ${entryPath}`);
+        if (!ctx.dryRun) fs.rmSync(entryPath, { recursive: true, force: true });
+      }
+    }
+  }
+  if (!ctx.dryRun) {
+    const legSt = safeLstat(legacySlugDir);
+    if (legSt && !legSt.isSymbolicLink() && legSt.isDirectory() && fs.readdirSync(legacySlugDir).length === 0) {
+      try {
+        fs.rmdirSync(legacySlugDir);
+      } catch {
+        /* ignore non-empty race */
+      }
+    }
+  }
+}
+
+function claudeConfigDir() {
+  return process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(home(), '.claude');
+}
+
+function codexHomeDir() {
+  return process.env.CODEX_HOME ? path.resolve(process.env.CODEX_HOME) : path.join(home(), '.codex');
+}
+
+const VALID_CODEX_ROLE_TOMLS = new Set(PAPER_SWARM_ROLES.map((r) => `${agentNameForRole(r).toLowerCase()}.toml`));
 
 function stage(ctx, host) {
   const built = path.join(ctx.out, host);
@@ -282,20 +376,33 @@ function marketplaceName(meta) {
   return `${meta.slug}-local`;
 }
 
-function bustClaudePluginCache(ctx, meta, mkt) {
-  const claudeDir = process.env.CLAUDE_CONFIG_DIR || path.join(home(), '.claude');
+export function bustClaudePluginCache(ctx, meta, mkt) {
+  const claudeDir = claudeConfigDir();
   const cacheBase = path.join(claudeDir, 'plugins', 'cache');
-  const targets = [
-    path.join(cacheBase, mkt, meta.slug),
-    path.join(cacheBase, mkt),
-    path.join(cacheBase, meta.slug),
-  ];
-  for (const t of targets) {
-    if (ctx.dryRun || fs.existsSync(t)) {
-      ctx.log(`clear Claude plugin cache ${t}`);
-      if (!ctx.dryRun) fs.rmSync(t, { recursive: true, force: true });
-    }
+  assertSafeCachePathNoSymlink(claudeDir, cacheBase);
+  for (const t of [path.join(cacheBase, mkt, meta.slug), path.join(cacheBase, mkt), path.join(cacheBase, meta.slug)]) {
+    safeRemoveCacheTarget(ctx, claudeDir, t, 'Claude');
   }
+}
+
+export function pruneClaudePluginCache(ctx, meta, mkt) {
+  if (ctx.workspace) return;
+  prunePluginCacheDir(ctx, claudeConfigDir(), mkt, meta.slug, meta.version, 'Claude');
+}
+
+export function bustCodexPluginCache(ctx, meta, mkt) {
+  if (ctx.workspace) return;
+  const codexDir = codexHomeDir();
+  const cacheBase = path.join(codexDir, 'plugins', 'cache');
+  assertSafeCachePathNoSymlink(codexDir, cacheBase);
+  for (const t of [path.join(cacheBase, mkt, meta.slug), path.join(cacheBase, mkt), path.join(cacheBase, meta.slug)]) {
+    safeRemoveCacheTarget(ctx, codexDir, t, 'Codex');
+  }
+}
+
+export function pruneCodexPluginCache(ctx, meta, mkt) {
+  if (ctx.workspace) return;
+  prunePluginCacheDir(ctx, codexHomeDir(), mkt, meta.slug, meta.version, 'Codex');
 }
 
 function installClaude(ctx, meta) {
@@ -309,6 +416,10 @@ function installClaude(ctx, meta) {
   ];
   const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'claude-code');
   if (ctx.stageOnly || !probe.available) {
+    if (!ctx.workspace) {
+      if (ctx.forceReinstall) bustClaudePluginCache(ctx, meta, mkt);
+      pruneClaudePluginCache(ctx, meta, mkt);
+    }
     recordHostInstalled(ctx, meta, 'claude-code', { stagingPath: dir, scope });
     return ['Claude Code CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`)];
   }
@@ -348,6 +459,7 @@ function installClaude(ctx, meta) {
   } else {
     runCli(ctx, bin, ['plugin', 'install', id, '--scope', scope], { cwd });
   }
+  if (!ctx.workspace) pruneClaudePluginCache(ctx, meta, mkt);
   recordHostInstalled(ctx, meta, 'claude-code', { stagingPath: dir, scope });
 
   return [
@@ -393,6 +505,7 @@ function uninstallClaude(ctx, meta) {
   }
 
   if (removeGlobal) {
+    bustClaudePluginCache(ctx, meta, mkt);
     ctx.log(`remove ${dir}`);
     if (!ctx.dryRun) {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -412,7 +525,26 @@ function uninstallClaude(ctx, meta) {
 function codexAgentsDir(ctx) {
   return ctx.workspace
     ? path.join(ctx.workspace, '.codex', 'agents')
-    : path.join(process.env.CODEX_HOME || path.join(home(), '.codex'), 'agents');
+    : path.join(codexHomeDir(), 'agents');
+}
+
+function cleanCodexAgentTomls(ctx, agentsDir, { removeAll = false } = {}) {
+  const baseDir = ctx.workspace ? ctx.workspace : codexHomeDir();
+  assertSafeCachePathNoSymlink(baseDir, agentsDir);
+  const st = safeLstat(agentsDir);
+  if (!st || !st.isDirectory()) return;
+  for (const name of fs.readdirSync(agentsDir)) {
+    if (!/^aps-[a-z0-9_-]+\.toml$/i.test(name)) continue;
+    if (!removeAll && VALID_CODEX_ROLE_TOMLS.has(name.toLowerCase())) continue;
+    const full = path.join(agentsDir, name);
+    const fst = safeLstat(full);
+    if (fst?.isSymbolicLink()) {
+      throw new Error(`SYMLINK_CACHE_BLOCKED: Refusing to delete symbolic link agent file "${full}".`);
+    }
+    if (!fst || !fst.isFile()) continue;
+    ctx.log(`remove ${full}`);
+    if (!ctx.dryRun) fs.rmSync(full, { force: true });
+  }
 }
 
 function installCodex(ctx, meta) {
@@ -420,12 +552,17 @@ function installCodex(ctx, meta) {
   const mkt = marketplaceName(meta);
   const id = `${meta.slug}@${mkt}`;
   const agentsDir = codexAgentsDir(ctx);
+  cleanCodexAgentTomls(ctx, agentsDir, { removeAll: false });
   ctx.log(`copy ${PAPER_SWARM_ROLES.length} role agents -> ${agentsDir}`);
   if (!ctx.dryRun) {
     fs.mkdirSync(agentsDir, { recursive: true });
     for (const role of PAPER_SWARM_ROLES) {
       const f = `${agentNameForRole(role)}.toml`;
-      fs.copyFileSync(path.join(dir, meta.slug, 'codex-agents', f), path.join(agentsDir, f));
+      const destToml = path.join(agentsDir, f);
+      if (safeLstat(destToml)?.isSymbolicLink()) {
+        throw new Error(`SYMLINK_CACHE_BLOCKED: Refusing to overwrite symbolic link agent file "${destToml}".`);
+      }
+      fs.copyFileSync(path.join(dir, meta.slug, 'codex-agents', f), destToml);
     }
   }
   if (ctx.workspace) {
@@ -454,6 +591,10 @@ function installCodex(ctx, meta) {
 
   const probe = ctx.stageOnly ? { available: false } : probeCli(ctx, 'codex');
   if (ctx.stageOnly || !probe.available) {
+    if (!ctx.workspace) {
+      if (ctx.forceReinstall) bustCodexPluginCache(ctx, meta, mkt);
+      pruneCodexPluginCache(ctx, meta, mkt);
+    }
     recordHostInstalled(ctx, meta, 'codex', { stagingPath: dir, agentsDir });
     return ['Codex CLI not run. Install by hand:', ...manual.map((c) => `  ${c}`), ...notes];
   }
@@ -466,6 +607,9 @@ function installCodex(ctx, meta) {
   const alreadyInstalled = hasCodexPlugin(listed, meta.slug, id);
   if (alreadyInstalled || ctx.forceReinstall) {
     runCli(ctx, bin, ['plugin', 'remove', id], { allowFail: true });
+  }
+  if (!ctx.workspace && ctx.forceReinstall) {
+    bustCodexPluginCache(ctx, meta, mkt);
   }
   runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
   const mktAdd = runCli(ctx, bin, ['plugin', 'marketplace', 'add', dir], { allowFail: true });
@@ -482,6 +626,7 @@ function installCodex(ctx, meta) {
   if (added.status !== 0) {
     throw new Error(`Codex: plugin add failed (${added.status}): ${(added.stderr || added.stdout || '').trim()}`);
   }
+  if (!ctx.workspace) pruneCodexPluginCache(ctx, meta, mkt);
   recordHostInstalled(ctx, meta, 'codex', { stagingPath: dir, agentsDir });
   return [`Codex: installed ${id}; role agents in ${agentsDir}.`, ...notes];
 }
@@ -494,11 +639,7 @@ function uninstallCodex(ctx, meta) {
     // never touching the global Codex plugin, marketplace, or ~/.accept-paper-swarm/marketplaces/codex staging dir!
     ctx.log(`remove Codex workspace hooks in ${path.join(ctx.workspace, '.codex', 'hooks.json')}`);
     if (!ctx.dryRun) uninstallCodexWorkspaceHooks({ workspace: ctx.workspace });
-    for (const role of PAPER_SWARM_ROLES) {
-      const f = path.join(agentsDir, `${agentNameForRole(role)}.toml`);
-      ctx.log(`remove ${f}`);
-      if (!ctx.dryRun) fs.rmSync(f, { force: true });
-    }
+    cleanCodexAgentTomls(ctx, agentsDir, { removeAll: true });
     return [
       `Codex: removed workspace hooks and ${PAPER_SWARM_ROLES.length} role agents in ${ctx.workspace} (global plugin & staging preserved).`,
     ];
@@ -510,11 +651,8 @@ function uninstallCodex(ctx, meta) {
     runCli(ctx, bin, ['plugin', 'remove', `${meta.slug}@${mkt}`], { allowFail: true });
     runCli(ctx, bin, ['plugin', 'marketplace', 'remove', mkt], { allowFail: true });
   }
-  for (const role of PAPER_SWARM_ROLES) {
-    const f = path.join(agentsDir, `${agentNameForRole(role)}.toml`);
-    ctx.log(`remove ${f}`);
-    if (!ctx.dryRun) fs.rmSync(f, { force: true });
-  }
+  bustCodexPluginCache(ctx, meta, mkt);
+  cleanCodexAgentTomls(ctx, agentsDir, { removeAll: true });
   const dir = stagingRoot('codex');
   ctx.log(`remove ${dir}`);
   if (!ctx.dryRun) {

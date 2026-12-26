@@ -75,6 +75,9 @@ export const NEW_MODULE_DEPENDENCY_ALLOWLIST = Object.freeze({
       'lib-revision-baseline.mjs',
     ])
   ),
+  'lib-workflow-guide.mjs': Object.freeze(
+    new Set(['lib-swarm-scope.mjs', 'core/host-profile.mjs', 'core/run-state.mjs'])
+  ),
 });
 
 export const HOOK_MODULE_LINE_CEILINGS = Object.freeze({
@@ -83,6 +86,7 @@ export const HOOK_MODULE_LINE_CEILINGS = Object.freeze({
   'lib-swarm-diagnostics.mjs': 1620,
   'lib-style-profiles.mjs': 1600,
   'lib-retro-audit.mjs': 1400,
+  'lib-workflow-guide.mjs': 850,
   'aps-runtime-cli.mjs': 1720,
   'paper-tools-cli.mjs': 19450,
   'lib-swarm-scope.mjs': 1650,

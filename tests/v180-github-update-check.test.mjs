@@ -321,9 +321,9 @@ describe('AC-180-01 .. AC-180-04: v1.8.0 Conservation, Zero-Cycle DFS Gate, 4-Ho
     const agentsMd = readRepoText('plugin/rules/AGENTS.md');
     const stySha = sha256File(path.join(REPO_ROOT, 'plugin/assets/templates/response-letter/response-template.sty'));
 
-    assert.equal(pkg.version, '1.8.0');
+    assert.equal(pkg.version, '1.9.0');
     assert.equal(pkg.dependencies, undefined, 'zero runtime npm dependencies');
-    assert.equal(pluginManifest.version, '1.8.0');
+    assert.equal(pluginManifest.version, '1.9.0');
     assert.deepEqual(DEFAULT_OWNERSHIP, JSON.parse(readRepoText('examples/swarm-ownership.example.json')));
     assert.equal(stySha, LOCKED_RESPONSE_STY_SHA256);
 
@@ -380,7 +380,7 @@ describe('AC-180-01 .. AC-180-04: v1.8.0 Conservation, Zero-Cycle DFS Gate, 4-Ho
 
   test('AC-180-03 & K9: build-targets + validate-targets 4-host pre-prompt hook wiring, 40-char sourceMeta & stub-safe codex-workspace', () => {
     const meta = sourceMeta();
-    assert.equal(meta.version, '1.8.0');
+    assert.equal(meta.version, '1.9.0');
     assert.match(meta.gitCommitSha, /^[0-9a-f]{40}$/);
     assert.equal(resolveRepoGitCommitSha(REPO_ROOT), meta.gitCommitSha);
     assert.ok(resolveRepoRemoteUrl(REPO_ROOT, DEFAULT_UPDATE_REMOTE_URL).length > 10);
@@ -393,7 +393,7 @@ describe('AC-180-01 .. AC-180-04: v1.8.0 Conservation, Zero-Cycle DFS Gate, 4-Ho
     for (const host of BUILDABLE_HOSTS) {
       const bundleRoot = path.join(outDir, host, SLUG);
       const bundleJson = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'aps-bundle.json'), 'utf8'));
-      assert.equal(bundleJson.version, '1.8.0');
+      assert.equal(bundleJson.version, '1.9.0');
       assert.match(bundleJson.gitCommitSha, /^[0-9a-f]{40}$/);
       assert.equal(fs.existsSync(path.join(bundleRoot, 'hooks', 'lib-self-update.mjs')), true);
       assert.equal(fs.existsSync(path.join(bundleRoot, 'hooks', 'pre-prompt-update.mjs')), true);
@@ -1293,7 +1293,7 @@ describe('AC-180-14 & AC-180-16 .. AC-180-19: Step 0 Ordering, Dual Worker Lock,
     });
 
     assert.equal(res.ok, true);
-    assert.equal(res.upgradedToVersion, '1.8.0');
+    assert.equal(res.upgradedToVersion, '1.9.0');
     assert.equal(res.upgradedToCommit, shaNew);
     assert.deepEqual(res.syncedHosts, ['antigravity', 'claude-code']);
     assert.equal(res.workspaceSynced, true);
@@ -1305,7 +1305,7 @@ describe('AC-180-14 & AC-180-16 .. AC-180-19: Step 0 Ordering, Dual Worker Lock,
     // Managed src/ cloned latest commit & workspace bundles refreshed
     assert.equal(fs.existsSync(path.join(env.APS_HOME, 'src', 'UPGRADE_MARKER.txt')), true);
     const wsPluginManifest = JSON.parse(fs.readFileSync(path.join(ws, '.agents', 'plugins', SLUG, 'plugin.json'), 'utf8'));
-    assert.equal(wsPluginManifest.version, '1.8.0');
+    assert.equal(wsPluginManifest.version, '1.9.0');
     assert.deepEqual(codexWorkspaceHooksStatus({ workspace: ws }).events, [
       'PreToolUse',
       'UserPromptSubmit',
@@ -1317,7 +1317,7 @@ describe('AC-180-14 & AC-180-16 .. AC-180-19: Step 0 Ordering, Dual Worker Lock,
 
     // Receipt & update-state updated to 40-char shaNew, snoozedCommitSha cleared, follow-up check is upToDate
     const postReceipt = readInstallReceipt({ env });
-    assert.equal(postReceipt.version, '1.8.0');
+    assert.equal(postReceipt.version, '1.9.0');
     assert.equal(postReceipt.gitCommitSha, shaNew);
     assert.equal(postReceipt.hosts.antigravity.gitCommitSha, shaNew);
     assert.equal(postReceipt.hosts['claude-code'].gitCommitSha, shaNew);
@@ -1810,7 +1810,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     });
     assert.equal(globalRun.status, 0, globalRun.stderr + globalRun.stdout);
     const recNode = readInstallReceipt({ env: nodeInstEnv });
-    assert.equal(recNode?.version, '1.8.0');
+    assert.equal(recNode?.version, '1.9.0');
     assert.equal(recNode?.gitCommitSha, expectedSha40);
     assert.equal(recNode?.gitCommit, expectedSha40.slice(0, 7));
     assert.ok(recNode?.remoteUrl && recNode?.sourceRepoDir);
@@ -1850,7 +1850,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
       });
       assert.equal(psGlobal.status, 0, psGlobal.stderr + psGlobal.stdout);
       const recPs = readInstallReceipt({ env: psEnv });
-      assert.equal(recPs?.version, '1.8.0');
+      assert.equal(recPs?.version, '1.9.0');
       assert.equal(recPs?.gitCommitSha, expectedSha40);
       assert.equal(recPs?.hosts?.antigravity?.installed, true);
       assert.equal(recPs?.hosts?.antigravity?.gitCommitSha, expectedSha40);
@@ -1895,7 +1895,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
       });
       assert.equal(shGlobal.status, 0, shGlobal.stderr + shGlobal.stdout);
       const recSh = readInstallReceipt({ env: shEnv });
-      assert.equal(recSh?.version, '1.8.0');
+      assert.equal(recSh?.version, '1.9.0');
       assert.equal(recSh?.gitCommitSha, expectedSha40);
       assert.equal(recSh?.hosts?.antigravity?.installed, true);
       assert.equal(recSh?.hosts?.antigravity?.gitCommitSha, expectedSha40);
@@ -1914,9 +1914,9 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     mergeInstallReceiptHost({
       env,
       host: 'antigravity',
-      version: '1.8.0',
+      version: '1.9.0',
       gitCommitSha: shaA,
-      entry: { installed: true, version: '1.8.0', gitCommitSha: shaA },
+      entry: { installed: true, version: '1.9.0', gitCommitSha: shaA },
     });
 
     // 1. UNCHECKED (no update-state.json)
@@ -1929,7 +1929,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     const nowIso = new Date().toISOString();
     atomicWriteJson(stateFile, {
       schema: UPDATE_STATE_SCHEMA,
-      installedVersion: '1.8.0',
+      installedVersion: '1.9.0',
       installedCommitSha: shaA,
       remoteCommitSha: shaA,
       aheadOfRemote: false,
@@ -1945,7 +1945,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     // 3. AHEAD_OF_REMOTE (receipt has shaA, remote is older shaB != shaA, aheadOfRemote: true)
     atomicWriteJson(stateFile, {
       schema: UPDATE_STATE_SCHEMA,
-      installedVersion: '1.8.0',
+      installedVersion: '1.9.0',
       installedCommitSha: shaA,
       remoteCommitSha: shaB,
       aheadOfRemote: true,
@@ -1959,7 +1959,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     // 4. SNOOZED
     atomicWriteJson(stateFile, {
       schema: UPDATE_STATE_SCHEMA,
-      installedVersion: '1.8.0',
+      installedVersion: '1.9.0',
       installedCommitSha: shaA,
       remoteCommitSha: shaB,
       aheadOfRemote: false,
@@ -1973,7 +1973,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     // 5. OFFLINE_BACKOFF
     atomicWriteJson(stateFile, {
       schema: UPDATE_STATE_SCHEMA,
-      installedVersion: '1.8.0',
+      installedVersion: '1.9.0',
       installedCommitSha: shaA,
       remoteCommitSha: null,
       aheadOfRemote: false,
@@ -1988,7 +1988,7 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     // 6. UPDATE_CACHED -> WARN + upgrade fix hint, while doctor overall ok === true (exit 0) and runs in < 200 ms (< 1 ms probe)
     atomicWriteJson(stateFile, {
       schema: UPDATE_STATE_SCHEMA,
-      installedVersion: '1.8.0',
+      installedVersion: '1.9.0',
       installedCommitSha: shaA,
       remoteCommitSha: shaB,
       aheadOfRemote: false,
@@ -2033,14 +2033,14 @@ describe('AC-180-23 .. AC-180-24: Three Installers 40-Char Global Receipt (K7 Ze
     const instDocJson = JSON.parse(instDoc.stdout.trim());
     assert.equal(instDocJson.checks.find((c) => c.id === 'SELF_UPDATE_CACHE')?.status, 'WARN');
 
-    // orchestrator/aps-swarm.mjs prints non-blocking `[aps-swarm v1.8.0] update-cache: ...` summary line
+    // orchestrator/aps-swarm.mjs prints non-blocking `[aps-swarm v1.9.0] update-cache: ...` summary line
     const swarmEnv = { ...env, APS_CLAUDE_BIN: path.join(sb, 'missing-claude-worker.mjs') };
     const swarmDoc = spawnSync(process.execPath, [APS_SWARM_CLI, 'doctor', '--worker', 'claude-code', '--quick'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       env: swarmEnv,
     });
-    assert.match(swarmDoc.stdout, /\[aps-swarm v1\.8\.0\] update-cache: UPDATE_CACHED \(1111111 -> 2222222\)/);
+    assert.match(swarmDoc.stdout, /\[aps-swarm v1\.9\.0\] update-cache: UPDATE_CACHED \(1111111 -> 2222222\)/);
     assert.match(swarmDoc.stdout, /aps-runtime-cli\.mjs update upgrade/);
   });
 });

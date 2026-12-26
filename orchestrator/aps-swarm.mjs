@@ -146,7 +146,7 @@ function formatOrchestratorUpdateCacheLine(pluginDir, env = process.env) {
     const info = inspectSelfUpdateCacheForDoctor({ env, pluginDir });
     if (!info || typeof info !== 'object') return '';
     const ver =
-      typeof info.installedVersion === 'string' && info.installedVersion.trim() ? info.installedVersion.trim() : '1.8.0';
+      typeof info.installedVersion === 'string' && info.installedVersion.trim() ? info.installedVersion.trim() : '1.9.0';
     const state = typeof info.state === 'string' && info.state.trim() ? info.state.trim() : 'UNCHECKED';
     const localShort =
       typeof info.installedCommitSha === 'string' && info.installedCommitSha.trim()
